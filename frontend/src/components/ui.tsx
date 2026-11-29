@@ -9,7 +9,7 @@ const twMerge = extendTailwindMerge({
   extend: {
     theme: {
       color: ['ink', 'muted', 'line', 'paper', 'accent', 'accent-hover', 'accent-soft'],
-      radius: ['control', 'card', 'sheet'],
+      radius: ['control', 'card', 'sheet', 'media'],
       shadow: ['float'],
     },
   },

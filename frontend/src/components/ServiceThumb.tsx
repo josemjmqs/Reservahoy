@@ -25,7 +25,7 @@ export function ServiceThumb({
         src={src}
         alt=""
         onError={() => setFailed(src)}
-        className={`${className} shrink-0 rounded-control object-cover`}
+        className={`${className} shrink-0 rounded-media object-cover`}
       />
     );
 
@@ -34,7 +34,7 @@ export function ServiceThumb({
   return (
     <div
       aria-hidden
-      className={`${className} flex shrink-0 items-center justify-center rounded-control bg-gray-100 text-gray-400`}
+      className={`${className} flex shrink-0 items-center justify-center rounded-media bg-gray-100 text-gray-400`}
     >
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.5} className="h-6 w-6">
         <rect x="3" y="4" width="18" height="16" rx="2" />

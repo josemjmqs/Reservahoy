@@ -54,6 +54,10 @@
   --radius-control: 10px;
   --radius-card: 14px;
   --radius-sheet: 20px;
+  /* Fotos (miniaturas y detalle de un servicio): como un control en el estilo
+     clásico; aparte para que la Vitrina pueda hacer píldoras los controles sin
+     volver óvalos las fotos */
+  --radius-media: 10px;
 
   /* Sombra solo para lo que flota sobre la página */
   --shadow-float: 0 12px 32px -8px rgb(22 21 43 / 0.18), 0 2px 6px rgb(22 21 43 / 0.06);
@@ -81,6 +85,59 @@
   font-weight: 600;
   font-variant-numeric: tabular-nums;
   letter-spacing: -0.005em;
+}
+
+/* Estilo "Vitrina" de la página pública (Business.publicStyle SHOWCASE, lo
+   elige el dueño en Ajustes; el clásico no lleva atributo). Mismas pantallas y
+   clases: solo cambia los nombres del sistema dentro del contenedor, que
+   también define --brand (brandStyle). El color del negocio tiñe el fondo y los
+   grises, no solo la franja de arriba; las tarjetas son blancas sobre ese fondo,
+   casi sin borde, y lo que se toca es una píldora.
+   Los nombres con significado (ink, muted...) se vuelven a declarar: una
+   variable que usa otra se resuelve donde se declara (en :root) */
+[data-public-style="showcase"] {
+  --color-gray-50: color-mix(in oklab, var(--brand) 7%, white);
+  --color-gray-100: color-mix(in oklab, var(--brand) 10%, white);
+  --color-gray-200: color-mix(in oklab, var(--brand) 13%, white);
+  --color-gray-300: color-mix(in oklab, var(--brand) 14%, #d4d4d4);
+  --color-gray-400: color-mix(in oklab, var(--brand) 12%, #9a9a9a);
+  --color-gray-500: color-mix(in oklab, var(--brand) 10%, #626262);
+  --color-gray-600: color-mix(in oklab, var(--brand) 10%, #505050);
+  --color-gray-700: color-mix(in oklab, var(--brand) 10%, #3c3c3c);
+  --color-gray-800: color-mix(in oklab, var(--brand) 8%, #282828);
+  --color-gray-900: color-mix(in oklab, var(--brand) 8%, #161616);
+  --color-gray-950: color-mix(in oklab, var(--brand) 6%, #0b0b0b);
+  --color-ink: var(--color-gray-900);
+  --color-muted: var(--color-gray-600);
+  --color-line: var(--color-gray-200);
+  --color-paper: var(--color-gray-50);
+  /* El foco de los campos, en el color del negocio */
+  --color-accent: var(--brand-ring);
+  --color-accent-hover: var(--brand-ring);
+  --color-accent-soft: color-mix(in oklab, var(--brand) 18%, transparent);
+  --radius-control: 999px;
+  --radius-card: 22px;
+  --radius-sheet: 28px;
+  --radius-media: 14px;
+  background: var(--color-gray-50);
+  color: var(--color-ink);
+}
+
+/* El toldo de la Vitrina: de borde a borde arriba, a rayas en el color del
+   negocio y con el borde de abajo en ondas, como el de un local de barrio. Los
+   semicírculos siguen a las rayas (cada onda, del color de su raya) */
+.awning {
+  --stripe: 1.5rem;
+  --scallop: calc(var(--stripe) / 2);
+  --stripe-light: color-mix(in oklab, var(--brand) 78%, white);
+  height: calc(2.5rem + var(--scallop) + env(safe-area-inset-top, 0px));
+  background:
+    radial-gradient(circle at var(--scallop) 0, var(--brand) var(--scallop), transparent calc(var(--scallop) + 0.5px))
+      0 100% / calc(var(--stripe) * 2) var(--scallop) repeat-x,
+    radial-gradient(circle at calc(var(--stripe) + var(--scallop)) 0, var(--stripe-light) var(--scallop), transparent calc(var(--scallop) + 0.5px))
+      0 100% / calc(var(--stripe) * 2) var(--scallop) repeat-x,
+    repeating-linear-gradient(90deg, var(--brand) 0 var(--stripe), var(--stripe-light) var(--stripe) calc(var(--stripe) * 2))
+      0 0 / 100% calc(100% - var(--scallop)) no-repeat;
 }
 
 /* Aviso de navegador antiguo (app/layout.tsx): se ve solo donde Tailwind v4 no

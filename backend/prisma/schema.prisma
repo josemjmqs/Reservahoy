@@ -13,6 +13,11 @@ enum MemberRole {
 }
 
 // Qué reservas nuevas recibe un miembro por correo
+enum PublicStyle {
+  CLASSIC
+  SHOWCASE
+}
+
 enum NotifyScope {
   ALL // todas las del negocio (solo un dueño)
   OWN // solo las que atiende
@@ -31,6 +36,9 @@ model Business {
   logoKey    String?
   // Color de marca de la página pública, "#rrggbb" en minúsculas
   brandColor String?
+  // Estilo de la página pública: CLASSIC (franja de color arriba) o SHOWCASE
+  // ("Vitrina": toldo y página teñidos con el color de marca). Lo elige el dueño
+  publicStyle PublicStyle @default(CLASSIC)
   // Negocio de demostración (prisma/demo.mts): sus cuentas entran sin
   // contraseña con POST /auth/demo y no pueden cambiar nada, y su página
   // pública no guarda reservas

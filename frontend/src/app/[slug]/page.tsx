@@ -36,6 +36,93 @@ const longDate = (iso: string, timeZone: string) =>
 const headerBand =
   "-mx-6 -mt-10 px-6 pb-7 pt-[max(2.5rem,env(safe-area-inset-top))] sm:mx-0 sm:mt-0 sm:rounded-card sm:p-6";
 
+const isShowcase = (b: PublicBusiness) => b.publicStyle === "SHOWCASE";
+
+// Contenedor de la página con el color del negocio (brandStyle) y su estilo:
+// el clásico no cambia nada; la Vitrina (globals.css) tiñe todo el ancho de la
+// pantalla y pone el toldo arriba. Crece hasta abajo (body es flex) para que
+// el fondo teñido llegue al final aunque la página sea corta
+function PublicFrame({
+  business,
+  children,
+}: {
+  business: PublicBusiness;
+  children: React.ReactNode;
+}) {
+  const showcase = isShowcase(business);
+  return (
+    <div
+      style={brandStyle(business.brandColor)}
+      data-public-style={showcase ? "showcase" : undefined}
+      className="flex flex-1 flex-col"
+    >
+      {showcase && <div aria-hidden className="awning" />}
+      {children}
+    </div>
+  );
+}
+
+// Encabezado de la Vitrina: sin franja (el color ya está en el toldo y en el
+// fondo), el nombre en grande y angosto, como un letrero, y el logo colgando
+// del toldo. El contacto, en píldoras blancas sobre el fondo teñido
+function ShowcaseHeader({
+  name,
+  phone,
+  address,
+  logoUrl,
+  todayHours,
+}: Parameters<typeof BusinessHeader>[0]) {
+  const contact =
+    // 20 px de radio: píldora con una línea y sin volverse óvalo si la
+    // dirección ocupa dos
+    "inline-flex min-h-10 max-w-full items-center gap-2 rounded-[1.25rem] bg-white px-4 py-2 text-sm font-medium text-ink shadow-[0_1px_0_var(--color-line)] transition hover:bg-gray-100";
+  return (
+    <header className={logoUrl ? "-mt-[4.25rem]" : "-mt-2"}>
+      {logoUrl && (
+        // eslint-disable-next-line @next/next/no-img-element -- el logo ya viene reducido; no usamos el optimizador de Vercel
+        <img
+          src={logoUrl}
+          alt={`Logo de ${name}`}
+          className="relative h-20 w-20 rounded-full bg-white object-cover ring-4 ring-paper"
+        />
+      )}
+      <h1 className="mt-4 text-[2.5rem] leading-[1.02] font-bold tracking-[-0.02em] text-balance break-words [font-stretch:75%]">
+        {name}
+      </h1>
+      {todayHours !== undefined && (
+        <p className="mt-2 text-[15px] text-muted">
+          {todayHours ? (
+            <>
+              Hoy atiende de{" "}
+              <span className="time text-ink">{todayHours.opensAt}</span> a{" "}
+              <span className="time text-ink">{todayHours.closesAt}</span>
+            </>
+          ) : (
+            "Hoy no atiende"
+          )}
+        </p>
+      )}
+      {(phone || address) && (
+        <div className="mt-4 flex flex-wrap gap-2">
+          {phone && <PhoneLink phone={phone} className={contact} />}
+          {address && (
+            <a
+              href={mapsUrl(address)}
+              target="_blank"
+              rel="noopener noreferrer"
+              title="Ver en Google Maps"
+              className={`${contact} min-w-0`}
+            >
+              <MapPinIcon className="h-4 w-4 shrink-0 text-brand-ring" />
+              <span className="min-w-0 break-words">{address}</span>
+            </a>
+          )}
+        </div>
+      )}
+    </header>
+  );
+}
+
 function BusinessHeader({
   name,
   phone,
@@ -77,9 +164,13 @@ function BusinessHeader({
               {todayHours ? (
                 <>
                   Hoy atiende de{" "}
-                  <span className="time text-brand-fg">{todayHours.opensAt}</span>{" "}
+                  <span className="time text-brand-fg">
+                    {todayHours.opensAt}
+                  </span>{" "}
                   a{" "}
-                  <span className="time text-brand-fg">{todayHours.closesAt}</span>
+                  <span className="time text-brand-fg">
+                    {todayHours.closesAt}
+                  </span>
                 </>
               ) : (
                 "Hoy no atiende"
@@ -120,10 +211,7 @@ function SectionTitle({
 }) {
   return (
     <div className="mb-3 mt-8 flex items-baseline justify-between gap-3">
-      <h2
-        id={id}
-        className="scroll-mt-6 text-base font-semibold text-gray-900"
-      >
+      <h2 id={id} className="scroll-mt-6 text-base font-semibold text-gray-900">
         {children}
       </h2>
       {aside && <p className="text-right text-xs text-gray-500">{aside}</p>}
@@ -292,23 +380,24 @@ export default function PublicPage({
       </main>
     );
 
+  const Header = isShowcase(business) ? ShowcaseHeader : BusinessHeader;
+
   if (!business.acceptsBookings)
     return (
-      <main
-        style={brandStyle(business.brandColor)}
-        className="mx-auto w-full max-w-md px-6 py-10"
-      >
-        <BusinessHeader
-          name={business.name}
-          phone={business.phone}
-          address={business.address}
-          logoUrl={business.logoUrl}
-        />
-        <p className="mt-6 text-gray-600">
-          Este negocio todavía no recibe reservas online. Vuelve a intentarlo
-          pronto.
-        </p>
-      </main>
+      <PublicFrame business={business}>
+        <main className="mx-auto w-full max-w-md px-6 py-10">
+          <Header
+            name={business.name}
+            phone={business.phone}
+            address={business.address}
+            logoUrl={business.logoUrl}
+          />
+          <p className="mt-6 text-gray-600">
+            Este negocio todavía no recibe reservas online. Vuelve a intentarlo
+            pronto.
+          </p>
+        </main>
+      </PublicFrame>
     );
 
   const tz = business.timezone;
@@ -353,88 +442,89 @@ export default function PublicPage({
     const link = `${window.location.origin}/reserva/${done.manageToken}`;
 
     return (
-      <main
-        style={brandStyle(business.brandColor)}
-        className="mx-auto w-full max-w-md px-6 py-10"
-      >
-        {/* Un comprobante: arriba, sobre el color del negocio, el día y la
+      <PublicFrame business={business}>
+        <main className="mx-auto w-full max-w-md px-6 py-10">
+          {/* Un comprobante: arriba, sobre el color del negocio, el día y la
             hora en grande (lo que el cliente necesita recordar); abajo el
             detalle y, tras el corte punteado, el enlace para gestionarla */}
-        <div className="overflow-hidden rounded-card border border-line bg-white">
-          <div className="bg-brand px-6 pt-5 pb-6 text-brand-fg">
-            <h1 className="flex items-center gap-2 font-semibold">
-              <CheckIcon className="h-5 w-5 shrink-0" />
-              ¡Reserva confirmada!
-            </h1>
-            <p className="mt-5 text-brand-fg/85">
-              {capitalize(longDate(done.startsAt, tz))}
-            </p>
-            <p className="mt-1 time text-6xl leading-none">
-              {fmt(done.startsAt)}
-            </p>
-            <p className="mt-3 text-brand-fg/85">En {business.name}</p>
-          </div>
-
-          <dl className="divide-y divide-line px-6 text-sm">
-            <div className="flex justify-between gap-4 py-3">
-              <dt className="text-gray-600">
-                {selected.length > 1 ? "Servicios" : "Servicio"}
-              </dt>
-              <dd className="text-right font-medium">
-                {selected.map((s) => s.name).join(" + ")}
-              </dd>
+          <div className="overflow-hidden rounded-card border border-line bg-white">
+            <div className="bg-brand px-6 pt-5 pb-6 text-brand-fg">
+              <h1 className="flex items-center gap-2 font-semibold">
+                <CheckIcon className="h-5 w-5 shrink-0" />
+                ¡Reserva confirmada!
+              </h1>
+              <p className="mt-5 text-brand-fg/85">
+                {capitalize(longDate(done.startsAt, tz))}
+              </p>
+              <p className="mt-1 time text-6xl leading-none">
+                {fmt(done.startsAt)}
+              </p>
+              <p className="mt-3 text-brand-fg/85">En {business.name}</p>
             </div>
-            {member && (
+
+            <dl className="divide-y divide-line px-6 text-sm">
               <div className="flex justify-between gap-4 py-3">
-                <dt className="text-gray-600">Con</dt>
-                <dd className="text-right font-medium">{member.displayName}</dd>
-              </div>
-            )}
-            {business.address && (
-              <div className="flex justify-between gap-4 py-3">
-                <dt className="text-gray-600">Dónde</dt>
-                <dd className="text-right">
-                  <a
-                    href={mapsUrl(business.address)}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="font-medium underline decoration-gray-300 underline-offset-4 hover:decoration-current"
-                  >
-                    {business.address}
-                  </a>
+                <dt className="text-gray-600">
+                  {selected.length > 1 ? "Servicios" : "Servicio"}
+                </dt>
+                <dd className="text-right font-medium">
+                  {selected.map((s) => s.name).join(" + ")}
                 </dd>
               </div>
-            )}
-          </dl>
+              {member && (
+                <div className="flex justify-between gap-4 py-3">
+                  <dt className="text-gray-600">Con</dt>
+                  <dd className="text-right font-medium">
+                    {member.displayName}
+                  </dd>
+                </div>
+              )}
+              {business.address && (
+                <div className="flex justify-between gap-4 py-3">
+                  <dt className="text-gray-600">Dónde</dt>
+                  <dd className="text-right">
+                    <a
+                      href={mapsUrl(business.address)}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="font-medium underline decoration-gray-300 underline-offset-4 hover:decoration-current"
+                    >
+                      {business.address}
+                    </a>
+                  </dd>
+                </div>
+              )}
+            </dl>
 
-          <div className="border-t border-dashed border-gray-300 bg-paper px-6 py-5">
-            <p className="text-sm font-medium text-gray-800">
-              Guarda este enlace para ver o cancelar tu reserva
-            </p>
-            <p className="mt-1 break-all text-xs text-gray-500">{link}</p>
-            <div className="mt-3 flex gap-2">
-              <Link
-                href={`/reserva/${done.manageToken}`}
-                className="inline-flex min-h-10 items-center rounded-control bg-brand px-3 text-sm font-medium text-brand-fg hover:bg-brand-hover"
-              >
-                Abrir mi reserva
-              </Link>
-              <button
-                type="button"
-                onClick={() =>
-                  navigator.clipboard
-                    .writeText(link)
-                    .then(() => setCopied(true))
-                    .catch(() => {})
-                }
-                className="inline-flex min-h-10 items-center rounded-control border border-gray-300 bg-white px-3 text-sm font-medium text-gray-700 hover:bg-gray-50"
-              >
-                {copied ? "Copiado" : "Copiar enlace"}
-              </button>
+            <div className="border-t border-dashed border-gray-300 bg-paper px-6 py-5">
+              <p className="text-sm font-medium text-gray-800">
+                Guarda este enlace para ver o cancelar tu reserva
+              </p>
+              <p className="mt-1 break-all text-xs text-gray-500">{link}</p>
+              <div className="mt-3 flex gap-2">
+                <Link
+                  href={`/reserva/${done.manageToken}`}
+                  className="inline-flex min-h-10 items-center rounded-control bg-brand px-3 text-sm font-medium text-brand-fg hover:bg-brand-hover"
+                >
+                  Abrir mi reserva
+                </Link>
+                <button
+                  type="button"
+                  onClick={() =>
+                    navigator.clipboard
+                      .writeText(link)
+                      .then(() => setCopied(true))
+                      .catch(() => {})
+                  }
+                  className="inline-flex min-h-10 items-center rounded-control border border-gray-300 bg-white px-3 text-sm font-medium text-gray-700 hover:bg-gray-50"
+                >
+                  {copied ? "Copiado" : "Copiar enlace"}
+                </button>
+              </div>
             </div>
           </div>
-        </div>
-      </main>
+        </main>
+      </PublicFrame>
     );
   }
 
@@ -445,193 +535,200 @@ export default function PublicPage({
   const withThumbs = business.services.some((s) => s.imageUrl);
 
   return (
-    <main
-      // El color de marca del negocio reemplaza al índigo en lo elegido y en
-      // los botones principales (clases `bg-brand`, `text-brand-fg`...)
-      style={brandStyle(business.brandColor)}
-      className={`mx-auto w-full max-w-md px-6 py-10 ${showBar ? "pb-[calc(8rem+var(--safe-bottom-max))]" : ""}`}
-    >
-      <BusinessHeader
-        name={business.name}
-        phone={business.phone}
-        address={business.address}
-        logoUrl={business.logoUrl}
-        todayHours={business.todayHours}
-      />
-
-      {/* Negocio de demostración: el backend no guarda la reserva y responde
-          con un mensaje que se muestra al confirmar */}
-      {business.demo && (
-        <p className="mt-6 rounded-card border border-line bg-white p-4 text-sm text-muted">
-          <strong className="font-semibold text-ink">Negocio de demostración.</strong>{" "}
-          Puedes probar la reserva completa, pero no se guarda. ¿Quieres ver el
-          otro lado?{" "}
-          <Link href="/login" className="font-medium text-accent underline hover:no-underline">
-            Ver el panel del negocio
-          </Link>
-        </p>
-      )}
-
-      <SectionTitle
-        aside={
-          serviceIds.length >= MAX_SERVICES &&
-          `Máximo ${MAX_SERVICES} por reserva`
-        }
+    // El color de marca del negocio reemplaza al índigo en lo elegido y en
+    // los botones principales (clases `bg-brand`, `text-brand-fg`...)
+    <PublicFrame business={business}>
+      <main
+        className={`mx-auto w-full max-w-md px-6 py-10 ${showBar ? "pb-[calc(8rem+var(--safe-bottom-max))]" : ""}`}
       >
-        Servicios
-      </SectionTitle>
-      <ServicePicker
-        services={business.services}
-        selectedIds={serviceIds}
-        onToggle={toggleService}
-        maxReached={serviceIds.length >= MAX_SERVICES}
-      />
-
-      {showBar && detailsOpen && (
-        // desplegado, tocar fuera del detalle lo cierra
-        <div
-          aria-hidden
-          onClick={() => setDetailsOpen(false)}
-          className="fixed inset-0 z-10 bg-black/20"
+        <Header
+          name={business.name}
+          phone={business.phone}
+          address={business.address}
+          logoUrl={business.logoUrl}
+          todayHours={business.todayHours}
         />
-      )}
-      {showBar && (
-        // data-fixed-bottom: centerInView descuenta lo que tapa esta barra
-        <div
-          data-fixed-bottom
-          className="fixed inset-x-0 bottom-[calc(env(safe-area-inset-bottom,0px)-var(--safe-bottom-max))] z-20 border-t border-gray-200 bg-white/95 pb-[var(--safe-bottom-max)] backdrop-blur"
+
+        {/* Negocio de demostración: el backend no guarda la reserva y responde
+          con un mensaje que se muestra al confirmar */}
+        {business.demo && (
+          <p className="mt-6 rounded-card border border-line bg-white p-4 text-sm text-muted">
+            <strong className="font-semibold text-ink">
+              Negocio de demostración.
+            </strong>{" "}
+            Puedes probar la reserva completa, pero no se guarda. ¿Quieres ver
+            el otro lado?{" "}
+            <Link
+              href="/login"
+              className="font-medium text-accent underline hover:no-underline"
+            >
+              Ver el panel del negocio
+            </Link>
+          </p>
+        )}
+
+        <SectionTitle
+          aside={
+            serviceIds.length >= MAX_SERVICES &&
+            `Máximo ${MAX_SERVICES} por reserva`
+          }
         >
-          <div className="mx-auto w-full max-w-md px-6 py-3">
-            {detailsOpen && (
-              <div
-                id="booking-details"
-                // con muchos servicios se desplaza adentro: la barra no tapa
-                // toda la pantalla
-                className="mb-3 max-h-[min(55vh,26rem)] overflow-y-auto border-b border-gray-200 pb-3"
-              >
-                <p className="text-sm font-semibold text-gray-900">
-                  Lo que estás reservando
-                </p>
-                <ul className="mt-2 flex flex-col gap-3">
-                  {selected.map((s) => (
-                    <li key={s.id} className="flex items-start gap-3">
-                      {withThumbs && (
-                        <ServiceThumb
-                          src={s.imageUrl}
-                          blank
-                          className="h-10 w-10"
-                        />
-                      )}
-                      <div className="min-w-0 flex-1">
-                        <p className="text-sm font-medium text-gray-900">
-                          {s.name}
-                        </p>
-                        <p className="text-sm text-gray-500">
-                          {[
-                            publicDuration(s.durationMin, s.totalMin),
-                            s.price !== null &&
-                              `$${s.price.toLocaleString("es-CL")}`,
-                          ]
-                            .filter(Boolean)
-                            .join(" · ")}
-                        </p>
-                        {s.description && (
-                          // la completa está en el detalle de la lista
-                          <p className="mt-0.5 line-clamp-2 text-sm text-gray-600">
-                            {s.description}
-                          </p>
+          Servicios
+        </SectionTitle>
+        <ServicePicker
+          services={business.services}
+          selectedIds={serviceIds}
+          onToggle={toggleService}
+          maxReached={serviceIds.length >= MAX_SERVICES}
+        />
+
+        {showBar && detailsOpen && (
+          // desplegado, tocar fuera del detalle lo cierra
+          <div
+            aria-hidden
+            onClick={() => setDetailsOpen(false)}
+            className="fixed inset-0 z-10 bg-black/20"
+          />
+        )}
+        {showBar && (
+          // data-fixed-bottom: centerInView descuenta lo que tapa esta barra
+          <div
+            data-fixed-bottom
+            className="fixed inset-x-0 bottom-[calc(env(safe-area-inset-bottom,0px)-var(--safe-bottom-max))] z-20 border-t border-gray-200 bg-white/95 pb-[var(--safe-bottom-max)] backdrop-blur"
+          >
+            <div className="mx-auto w-full max-w-md px-6 py-3">
+              {detailsOpen && (
+                <div
+                  id="booking-details"
+                  // con muchos servicios se desplaza adentro: la barra no tapa
+                  // toda la pantalla
+                  className="mb-3 max-h-[min(55vh,26rem)] overflow-y-auto border-b border-gray-200 pb-3"
+                >
+                  <p className="text-sm font-semibold text-gray-900">
+                    Lo que estás reservando
+                  </p>
+                  <ul className="mt-2 flex flex-col gap-3">
+                    {selected.map((s) => (
+                      <li key={s.id} className="flex items-start gap-3">
+                        {withThumbs && (
+                          <ServiceThumb
+                            src={s.imageUrl}
+                            blank
+                            className="h-10 w-10"
+                          />
                         )}
-                      </div>
-                      <button
-                        type="button"
-                        aria-label={`Quitar ${s.name}`}
-                        onClick={() => {
-                          if (selected.length === 1) setDetailsOpen(false);
-                          toggleService(s.id);
-                        }}
-                        className="h-10 shrink-0 rounded-control border border-gray-300 bg-white px-3 text-sm font-medium text-gray-700 hover:bg-gray-50"
-                      >
-                        Quitar
-                      </button>
-                    </li>
-                  ))}
-                </ul>
-                {selected.length > 1 && (
-                  <p className="mt-3 text-sm text-gray-600">
-                    Se hacen seguidos, en este orden y con un mismo
-                    profesional.
-                  </p>
-                )}
-                {member && (
-                  <p className="mt-1 text-sm text-gray-600">
-                    Con {member.displayName}
-                  </p>
+                        <div className="min-w-0 flex-1">
+                          <p className="text-sm font-medium text-gray-900">
+                            {s.name}
+                          </p>
+                          <p className="text-sm text-gray-500">
+                            {[
+                              publicDuration(s.durationMin, s.totalMin),
+                              s.price !== null &&
+                                `$${s.price.toLocaleString("es-CL")}`,
+                            ]
+                              .filter(Boolean)
+                              .join(" · ")}
+                          </p>
+                          {s.description && (
+                            // la completa está en el detalle de la lista
+                            <p className="mt-0.5 line-clamp-2 text-sm text-gray-600">
+                              {s.description}
+                            </p>
+                          )}
+                        </div>
+                        <button
+                          type="button"
+                          aria-label={`Quitar ${s.name}`}
+                          onClick={() => {
+                            if (selected.length === 1) setDetailsOpen(false);
+                            toggleService(s.id);
+                          }}
+                          className="h-10 shrink-0 rounded-control border border-gray-300 bg-white px-3 text-sm font-medium text-gray-700 hover:bg-gray-50"
+                        >
+                          Quitar
+                        </button>
+                      </li>
+                    ))}
+                  </ul>
+                  {selected.length > 1 && (
+                    <p className="mt-3 text-sm text-gray-600">
+                      Se hacen seguidos, en este orden y con un mismo
+                      profesional.
+                    </p>
+                  )}
+                  {member && (
+                    <p className="mt-1 text-sm text-gray-600">
+                      Con {member.displayName}
+                    </p>
+                  )}
+                </div>
+              )}
+              <div className="flex items-center justify-between gap-3">
+                {/* tocar lo elegido despliega su detalle (y lo vuelve a cerrar) */}
+                <button
+                  type="button"
+                  aria-expanded={detailsOpen}
+                  aria-controls="booking-details"
+                  // nombre propio: si empezara con el del servicio se confundiría
+                  // con su fila de la lista
+                  aria-label={`Lo que estás reservando: ${selected.map((s) => s.name).join(" + ")}`}
+                  onClick={() => setDetailsOpen(!detailsOpen)}
+                  className="-m-1 flex min-w-0 flex-1 items-center gap-2 rounded-control p-1 text-left transition hover:bg-gray-50"
+                >
+                  <span className="min-w-0 flex-1">
+                    <span className="block truncate text-sm font-medium text-gray-900">
+                      {selected.map((s) => s.name).join(" + ")}
+                    </span>
+                    {noOneDoesAll ? (
+                      <span className="block text-sm text-amber-800">
+                        Ningún profesional hace todos estos servicios en una
+                        misma visita. Quita alguno o resérvalos por separado.
+                      </span>
+                    ) : (
+                      <span className="block text-sm text-gray-600">
+                        {summary}
+                      </span>
+                    )}
+                  </span>
+                  <svg
+                    aria-hidden
+                    viewBox="0 0 20 20"
+                    fill="currentColor"
+                    // hacia arriba: el detalle se despliega sobre la barra
+                    className={`h-5 w-5 shrink-0 text-gray-400 transition-transform ${detailsOpen ? "" : "rotate-180"}`}
+                  >
+                    <path
+                      fillRule="evenodd"
+                      d="M5.23 7.21a.75.75 0 0 1 1.06.02L10 11.17l3.71-3.94a.75.75 0 1 1 1.08 1.04l-4.25 4.5a.75.75 0 0 1-1.08 0l-4.25-4.5a.75.75 0 0 1 .02-1.06Z"
+                      clipRule="evenodd"
+                    />
+                  </svg>
+                </button>
+                {!noOneDoesAll && (
+                  <a
+                    href="#dia-y-hora"
+                    onClick={() => setDetailsOpen(false)}
+                    className="inline-flex min-h-10 shrink-0 items-center rounded-control bg-brand px-3 text-sm font-medium text-brand-fg hover:bg-brand-hover"
+                  >
+                    Ver horas
+                  </a>
                 )}
               </div>
-            )}
-            <div className="flex items-center justify-between gap-3">
-              {/* tocar lo elegido despliega su detalle (y lo vuelve a cerrar) */}
-              <button
-                type="button"
-                aria-expanded={detailsOpen}
-                aria-controls="booking-details"
-                // nombre propio: si empezara con el del servicio se confundiría
-                // con su fila de la lista
-                aria-label={`Lo que estás reservando: ${selected.map((s) => s.name).join(" + ")}`}
-                onClick={() => setDetailsOpen(!detailsOpen)}
-                className="-m-1 flex min-w-0 flex-1 items-center gap-2 rounded-control p-1 text-left transition hover:bg-gray-50"
-              >
-                <span className="min-w-0 flex-1">
-                  <span className="block truncate text-sm font-medium text-gray-900">
-                    {selected.map((s) => s.name).join(" + ")}
-                  </span>
-                  {noOneDoesAll ? (
-                    <span className="block text-sm text-amber-800">
-                      Ningún profesional hace todos estos servicios en una
-                      misma visita. Quita alguno o resérvalos por separado.
-                    </span>
-                  ) : (
-                    <span className="block text-sm text-gray-600">
-                      {summary}
-                    </span>
-                  )}
-                </span>
-                <svg
-                  aria-hidden
-                  viewBox="0 0 20 20"
-                  fill="currentColor"
-                  // hacia arriba: el detalle se despliega sobre la barra
-                  className={`h-5 w-5 shrink-0 text-gray-400 transition-transform ${detailsOpen ? "" : "rotate-180"}`}
-                >
-                  <path
-                    fillRule="evenodd"
-                    d="M5.23 7.21a.75.75 0 0 1 1.06.02L10 11.17l3.71-3.94a.75.75 0 1 1 1.08 1.04l-4.25 4.5a.75.75 0 0 1-1.08 0l-4.25-4.5a.75.75 0 0 1 .02-1.06Z"
-                    clipRule="evenodd"
-                  />
-                </svg>
-              </button>
-              {!noOneDoesAll && (
-                <a
-                  href="#dia-y-hora"
-                  onClick={() => setDetailsOpen(false)}
-                  className="inline-flex min-h-10 shrink-0 items-center rounded-control bg-brand px-3 text-sm font-medium text-brand-fg hover:bg-brand-hover"
-                >
-                  Ver horas
-                </a>
-              )}
             </div>
           </div>
-        </div>
-      )}
+        )}
 
-      {selected.length > 0 && !noOneDoesAll && (
-        <>
-          {eligible.length > 1 && (
-            <>
-              <SectionTitle>Profesional</SectionTitle>
-              <div className="flex flex-wrap gap-2">
-                {[{ id: "", displayName: "Sin preferencia" }, ...eligible].map(
-                  (m) => (
+        {selected.length > 0 && !noOneDoesAll && (
+          <>
+            {eligible.length > 1 && (
+              <>
+                <SectionTitle>Profesional</SectionTitle>
+                <div className="flex flex-wrap gap-2">
+                  {[
+                    { id: "", displayName: "Sin preferencia" },
+                    ...eligible,
+                  ].map((m) => (
                     <button
                       key={m.id || "any"}
                       type="button"
@@ -648,132 +745,134 @@ export default function PublicPage({
                     >
                       {m.displayName}
                     </button>
-                  ),
-                )}
-              </div>
-            </>
-          )}
+                  ))}
+                </div>
+              </>
+            )}
 
-          <SectionTitle id="dia-y-hora">Día y hora</SectionTitle>
-          {selected.some((s) => s.totalMin && s.totalMin !== s.durationMin) && (
-            <p className="mb-3 text-sm text-gray-600">
-              Elige la hora en que llegarás al local.
-            </p>
-          )}
-          <DayStrip
-            value={date}
-            onChange={setDate}
-            closedDays={business.closedDays}
-          />
-          <p className="mb-3 mt-4 text-sm font-medium text-gray-700">
-            {capitalize(longDate(`${date}T12:00:00`, tz))}
-          </p>
-
-          {slotsLoading ? (
-            // mismo tamaño que los botones: la página no salta al llegar las horas
-            <div
-              className="grid grid-cols-4 gap-2 sm:grid-cols-5"
-              aria-busy="true"
-              aria-label="Buscando horas"
-            >
-              {Array.from({ length: 8 }, (_, i) => (
-                <div
-                  key={i}
-                  className="h-10 animate-pulse rounded-control bg-gray-200/70"
-                />
-              ))}
-            </div>
-          ) : slots.length > 0 ? (
-            <div className="grid grid-cols-4 gap-2 sm:grid-cols-5">
-              {slots.map((s) => (
-                <button
-                  key={s}
-                  type="button"
-                  aria-pressed={startsAt === s}
-                  onClick={() => {
-                    scrollToDetails.current = true;
-                    setStartsAt(s);
-                  }}
-                  className={`h-10 rounded-control border text-[15px] time transition ${
-                    startsAt === s
-                      ? "border-brand bg-brand text-brand-fg"
-                      : "border-gray-200 bg-white hover:border-brand/40"
-                  }`}
-                >
-                  {fmt(s)}
-                </button>
-              ))}
-            </div>
-          ) : (
-            !error && (
-              <p className="rounded-card border border-dashed border-gray-300 p-4 text-center text-sm text-gray-600">
-                No hay horas disponibles ese día. Prueba con otro.
+            <SectionTitle id="dia-y-hora">Día y hora</SectionTitle>
+            {selected.some(
+              (s) => s.totalMin && s.totalMin !== s.durationMin,
+            ) && (
+              <p className="mb-3 text-sm text-gray-600">
+                Elige la hora en que llegarás al local.
               </p>
-            )
-          )}
-        </>
-      )}
+            )}
+            <DayStrip
+              value={date}
+              onChange={setDate}
+              closedDays={business.closedDays}
+            />
+            <p className="mb-3 mt-4 text-sm font-medium text-gray-700">
+              {capitalize(longDate(`${date}T12:00:00`, tz))}
+            </p>
 
-      {startsAt && (
-        <form onSubmit={submit}>
-          <SectionTitle id="tus-datos">Tus datos</SectionTitle>
-          <div className="mb-4 rounded-card border border-brand/20 bg-brand/5 p-3 text-sm">
-            <p className="font-medium text-gray-900">
-              {selected.map((s) => s.name).join(" + ")}
-            </p>
-            <p className="mt-0.5 text-gray-700">
-              {capitalize(longDate(startsAt, tz))}, a las {fmt(startsAt)}
-              {member && ` · con ${member.displayName}`}
-            </p>
-            <p className="mt-0.5 text-gray-600">{summary}</p>
-          </div>
-          <div className="flex flex-col gap-3">
-            <Field label="Nombre">
-              <Input
-                autoComplete="name"
-                value={form.name}
-                onChange={(e) => setForm({ ...form, name: e.target.value })}
-                required
-              />
-            </Field>
-            <Field label="Correo" hint="Te enviaremos la confirmación">
-              <Input
-                type="email"
-                autoComplete="email"
-                value={form.email}
-                onChange={(e) => setForm({ ...form, email: e.target.value })}
-                required
-              />
-            </Field>
-            <Field label="Teléfono (opcional)">
-              <Input
-                type="tel"
-                autoComplete="tel"
-                value={form.phone}
-                onChange={(e) => setForm({ ...form, phone: e.target.value })}
-              />
-            </Field>
-            {error && <p className="text-sm text-red-600">{error}</p>}
-            <Button
-              disabled={loading}
-              className="mt-1 h-11 w-full bg-brand text-brand-fg hover:bg-brand-hover"
-            >
-              {loading ? "Reservando..." : "Confirmar reserva"}
-            </Button>
-            <p className="text-xs text-gray-500">
-              Al reservar aceptas que {business.name} use tus datos para
-              gestionar tu reserva. Más información en la{" "}
-              <Link href="/privacidad" className="underline">
-                política de privacidad
-              </Link>
-              .
-            </p>
-          </div>
-        </form>
-      )}
-      {!startsAt && error && (
-        <p className="mt-3 text-sm text-red-600">{error}</p>
-      )}
-    </main>
+            {slotsLoading ? (
+              // mismo tamaño que los botones: la página no salta al llegar las horas
+              <div
+                className="grid grid-cols-4 gap-2 sm:grid-cols-5"
+                aria-busy="true"
+                aria-label="Buscando horas"
+              >
+                {Array.from({ length: 8 }, (_, i) => (
+                  <div
+                    key={i}
+                    className="h-10 animate-pulse rounded-control bg-gray-200/70"
+                  />
+                ))}
+              </div>
+            ) : slots.length > 0 ? (
+              <div className="grid grid-cols-4 gap-2 sm:grid-cols-5">
+                {slots.map((s) => (
+                  <button
+                    key={s}
+                    type="button"
+                    aria-pressed={startsAt === s}
+                    onClick={() => {
+                      scrollToDetails.current = true;
+                      setStartsAt(s);
+                    }}
+                    className={`h-10 rounded-control border text-[15px] time transition ${
+                      startsAt === s
+                        ? "border-brand bg-brand text-brand-fg"
+                        : "border-gray-200 bg-white hover:border-brand/40"
+                    }`}
+                  >
+                    {fmt(s)}
+                  </button>
+                ))}
+              </div>
+            ) : (
+              !error && (
+                <p className="rounded-card border border-dashed border-gray-300 p-4 text-center text-sm text-gray-600">
+                  No hay horas disponibles ese día. Prueba con otro.
+                </p>
+              )
+            )}
+          </>
+        )}
+
+        {startsAt && (
+          <form onSubmit={submit}>
+            <SectionTitle id="tus-datos">Tus datos</SectionTitle>
+            <div className="mb-4 rounded-card border border-brand/20 bg-brand/5 p-3 text-sm">
+              <p className="font-medium text-gray-900">
+                {selected.map((s) => s.name).join(" + ")}
+              </p>
+              <p className="mt-0.5 text-gray-700">
+                {capitalize(longDate(startsAt, tz))}, a las {fmt(startsAt)}
+                {member && ` · con ${member.displayName}`}
+              </p>
+              <p className="mt-0.5 text-gray-600">{summary}</p>
+            </div>
+            <div className="flex flex-col gap-3">
+              <Field label="Nombre">
+                <Input
+                  autoComplete="name"
+                  value={form.name}
+                  onChange={(e) => setForm({ ...form, name: e.target.value })}
+                  required
+                />
+              </Field>
+              <Field label="Correo" hint="Te enviaremos la confirmación">
+                <Input
+                  type="email"
+                  autoComplete="email"
+                  value={form.email}
+                  onChange={(e) => setForm({ ...form, email: e.target.value })}
+                  required
+                />
+              </Field>
+              <Field label="Teléfono (opcional)">
+                <Input
+                  type="tel"
+                  autoComplete="tel"
+                  value={form.phone}
+                  onChange={(e) => setForm({ ...form, phone: e.target.value })}
+                />
+              </Field>
+              {error && <p className="text-sm text-red-600">{error}</p>}
+              <Button
+                disabled={loading}
+                className="mt-1 h-11 w-full bg-brand text-brand-fg hover:bg-brand-hover"
+              >
+                {loading ? "Reservando..." : "Confirmar reserva"}
+              </Button>
+              <p className="text-xs text-gray-500">
+                Al reservar aceptas que {business.name} use tus datos para
+                gestionar tu reserva. Más información en la{" "}
+                <Link href="/privacidad" className="underline">
+                  política de privacidad
+                </Link>
+                .
+              </p>
+            </div>
+          </form>
+        )}
+        {!startsAt && error && (
+          <p className="mt-3 text-sm text-red-600">{error}</p>
+        )}
+      </main>
+    </PublicFrame>
   );
 }

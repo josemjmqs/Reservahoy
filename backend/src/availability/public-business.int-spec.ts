@@ -121,6 +121,7 @@ describe('AvailabilityService.getBusiness (página pública)', () => {
         'members',
         'name',
         'phone',
+        'publicStyle',
         'services',
         'slug',
         'timezone',
