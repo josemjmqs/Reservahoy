@@ -160,7 +160,7 @@ export interface Settings {
 }
 
 // Estilo de la página pública: el clásico (franja de color arriba) o "Vitrina"
-// (toldo y página teñidos con el color del negocio)
+// (logo en grande y página teñida con el color del negocio)
 export type PublicStyle = "CLASSIC" | "SHOWCASE";
 
 export interface BusinessInfo {

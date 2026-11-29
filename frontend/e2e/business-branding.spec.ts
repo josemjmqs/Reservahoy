@@ -160,7 +160,6 @@ test("el dueño elige la Vitrina en Ajustes y la página pública la usa; el cl�
       page.getByRole("heading", { name: "Peluquería Demo" }),
     ).toBeVisible();
     await expect(frame).toHaveAttribute("data-public-style", "showcase");
-    await expect(page.locator(".awning")).toBeVisible();
     // El fondo de toda la página lleva el tono del negocio (no el gris de siempre)
     expect(
       await frame.evaluate((n) => getComputedStyle(n).backgroundColor),
@@ -173,7 +172,7 @@ test("el dueño elige la Vitrina en Ajustes y la página pública la usa; el cl�
       ),
     ).toBeLessThanOrEqual(0);
 
-    // De vuelta al clásico desde Ajustes: sin toldo ni atributo
+    // De vuelta al clásico desde Ajustes: sin el atributo
     await page.goto("/dashboard/settings");
     await page.locator("label").filter({ has: classic }).click();
     await save();
@@ -182,7 +181,6 @@ test("el dueño elige la Vitrina en Ajustes y la página pública la usa; el cl�
       page.getByRole("heading", { name: "Peluquería Demo" }),
     ).toBeVisible();
     await expect(frame).toHaveCount(0);
-    await expect(page.locator(".awning")).toHaveCount(0);
   } finally {
     // Deja el negocio demo como estaba
     await page.request.patch("/api/business", {

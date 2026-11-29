@@ -4,7 +4,6 @@ import {
   useCallback,
   useEffect,
   useState,
-  type CSSProperties,
   type FormEvent,
 } from "react";
 import Link from "next/link";
@@ -196,12 +195,12 @@ const PUBLIC_STYLES: {
   {
     value: "SHOWCASE",
     name: "Vitrina",
-    description: "Un toldo de tu color arriba y toda la página con su tono.",
+    description: "Tu logo en grande arriba y toda la página con el tono de tu color.",
   },
 ];
 
 // Miniatura de cada estilo con el color del formulario (aunque no esté
-// guardado). La de la Vitrina usa sus mismas variables y su toldo (globals.css)
+// guardado). La de la Vitrina usa sus mismas variables (globals.css)
 function StylePreview({
   style,
   brandColor,
@@ -219,13 +218,11 @@ function StylePreview({
       className="flex h-24 flex-col overflow-hidden rounded-[10px] border border-line bg-gray-50"
     >
       {showcase ? (
-        <>
-          <span
-            className="awning block shrink-0"
-            style={{ "--stripe": "0.5rem", height: "1.1rem" } as CSSProperties}
-          />
-          <span className="mt-2 ml-3 block h-2.5 w-20 rounded-full bg-gray-900" />
-        </>
+        // El logo (un círculo del color del negocio) y el nombre, centrados
+        <span className="flex flex-col items-center gap-1.5 pt-2.5">
+          <span className="block size-7 rounded-full bg-brand ring-2 ring-white" />
+          <span className="block h-2.5 w-20 rounded-full bg-gray-900" />
+        </span>
       ) : (
         <span className="block h-9 shrink-0 bg-brand px-3 pt-3">
           <span className="block h-2.5 w-20 rounded-full bg-brand-fg/85" />

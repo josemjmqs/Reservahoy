@@ -123,23 +123,6 @@
   color: var(--color-ink);
 }
 
-/* El toldo de la Vitrina: de borde a borde arriba, a rayas en el color del
-   negocio y con el borde de abajo en ondas, como el de un local de barrio. Los
-   semicírculos siguen a las rayas (cada onda, del color de su raya) */
-.awning {
-  --stripe: 1.5rem;
-  --scallop: calc(var(--stripe) / 2);
-  --stripe-light: color-mix(in oklab, var(--brand) 78%, white);
-  height: calc(2.5rem + var(--scallop) + env(safe-area-inset-top, 0px));
-  background:
-    radial-gradient(circle at var(--scallop) 0, var(--brand) var(--scallop), transparent calc(var(--scallop) + 0.5px))
-      0 100% / calc(var(--stripe) * 2) var(--scallop) repeat-x,
-    radial-gradient(circle at calc(var(--stripe) + var(--scallop)) 0, var(--stripe-light) var(--scallop), transparent calc(var(--scallop) + 0.5px))
-      0 100% / calc(var(--stripe) * 2) var(--scallop) repeat-x,
-    repeating-linear-gradient(90deg, var(--brand) 0 var(--stripe), var(--stripe-light) var(--stripe) calc(var(--stripe) * 2))
-      0 0 / 100% calc(100% - var(--scallop)) no-repeat;
-}
-
 /* Aviso de navegador antiguo (app/layout.tsx): se ve solo donde Tailwind v4 no
    funciona. La condición es la de isOldBrowser (lib/overflow.ts). !important
    para ganarle al estilo en línea del aviso */
