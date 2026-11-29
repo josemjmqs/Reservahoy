@@ -76,6 +76,13 @@ async function loginWith(page: Page, file: string) {
 export const loginAsDemo = (page: Page) => loginWith(page, AUTH_FILE);
 export const loginAsStaff = (page: Page) => loginWith(page, STAFF_AUTH_FILE);
 
+// Opciones del correo de reservas nuevas en Ajustes. Solo las de ese grupo: el
+// dueño también tiene los radios de "Estilo de tu página"
+export const newBookingsRadios = (page: Page) =>
+  page
+    .getByRole("group", { name: "Correo cuando entra una reserva" })
+    .getByRole("radio");
+
 const slotButtons = (page: Page) =>
   page.getByRole("button", { name: /^\d{1,2}:\d{2}/ });
 

@@ -1,4 +1,5 @@
 import { expect, request, test } from "@playwright/test";
+import { newBookingsRadios } from "./helpers";
 
 // La puerta de entrada de un negocio nuevo: se registra, entra a su panel y,
 // hasta confirmar su correo, su página pública no recibe reservas
@@ -28,7 +29,7 @@ test("un negocio nuevo se registra y queda esperando confirmar su correo", async
   // Sin equipo, el correo de reservas nuevas es recibirlo o no (con equipo
   // elige entre todas, las suyas o ninguna: staff-panel.spec.ts)
   await page.getByRole("link", { name: "Ajustes" }).click();
-  await expect(page.getByRole("radio")).toHaveCount(2);
+  await expect(newBookingsRadios(page)).toHaveCount(2);
   await expect(page.getByRole("radio", { name: /^Recibir/ })).toBeChecked();
   await expect(page.getByRole("radio", { name: /^No recibir/ })).toBeVisible();
 

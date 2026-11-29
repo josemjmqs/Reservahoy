@@ -1,5 +1,12 @@
 import { expect, test, type Page } from "@playwright/test";
-import { AUTH_FILE, loginAsDemo, loginAsStaff, pickTime, STAFF } from "./helpers";
+import {
+  AUTH_FILE,
+  loginAsDemo,
+  loginAsStaff,
+  newBookingsRadios,
+  pickTime,
+  STAFF,
+} from "./helpers";
 
 // El panel según el rol: el profesional demo (Diego, STAFF) ve solo lo que
 // puede hacer; el dueño sigue viendo todo
@@ -147,7 +154,7 @@ test("en Ajustes el profesional ve solo su aviso, sin los datos del negocio", as
   const own = page.getByRole("radio", { name: "Solo las que atiendo yo" });
   const none = page.getByRole("radio", { name: "Ninguna" });
   await expect(own).toBeChecked();
-  await expect(page.getByRole("radio")).toHaveCount(2);
+  await expect(newBookingsRadios(page)).toHaveCount(2);
   await expect(page.getByText("Todas las reservas del negocio")).toHaveCount(0);
   await expect(page.getByText("Datos del negocio")).toHaveCount(0);
   await expect(page.getByLabel("Nombre del negocio")).toHaveCount(0);
@@ -172,7 +179,7 @@ test("en Ajustes el dueño elige entre todas las reservas, las suyas o ninguna",
   await page.getByRole("link", { name: "Ajustes" }).click();
   const all = page.getByRole("radio", { name: "Todas las reservas del negocio" });
   const own = page.getByRole("radio", { name: "Solo las que atiendo yo" });
-  await expect(page.getByRole("radio")).toHaveCount(3);
+  await expect(newBookingsRadios(page)).toHaveCount(3);
   await expect(all).toBeChecked();
 
   try {
