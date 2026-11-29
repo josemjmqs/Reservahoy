@@ -77,13 +77,16 @@ function ShowcaseHeader({
     // dirección ocupa dos
     "inline-flex min-h-10 max-w-full items-center gap-2 rounded-[1.25rem] bg-white px-4 py-2 text-sm font-medium text-ink shadow-[0_1px_0_var(--color-line)] transition hover:bg-gray-100";
   return (
-    <header className={logoUrl ? "-mt-[4.25rem]" : "-mt-2"}>
+    // Con logo, es lo primero y lo más grande de la página: centrado y
+    // colgando del toldo, con el nombre y el contacto centrados debajo. Sin
+    // logo, el nombre parte a la izquierda como el resto de la página
+    <header className={logoUrl ? "-mt-[4.25rem] text-center" : "-mt-2"}>
       {logoUrl && (
-        // eslint-disable-next-line @next/next/no-img-element -- el logo ya viene reducido; no usamos el optimizador de Vercel
+        // eslint-disable-next-line @next/next/no-img-element -- el logo ya viene reducido (512 px); no usamos el optimizador de Vercel
         <img
           src={logoUrl}
           alt={`Logo de ${name}`}
-          className="relative h-20 w-20 rounded-full bg-white object-cover ring-4 ring-paper"
+          className="relative mx-auto h-40 w-40 rounded-full bg-white object-cover ring-[6px] ring-paper"
         />
       )}
       <h1 className="mt-4 text-[2.5rem] leading-[1.02] font-bold tracking-[-0.02em] text-balance break-words [font-stretch:75%]">
@@ -103,7 +106,9 @@ function ShowcaseHeader({
         </p>
       )}
       {(phone || address) && (
-        <div className="mt-4 flex flex-wrap gap-2">
+        <div
+          className={`mt-4 flex flex-wrap gap-2 ${logoUrl ? "justify-center" : ""}`}
+        >
           {phone && <PhoneLink phone={phone} className={contact} />}
           {address && (
             <a
