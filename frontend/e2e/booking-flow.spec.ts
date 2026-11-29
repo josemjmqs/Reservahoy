@@ -95,6 +95,39 @@ test("las categorías parten cerradas", async ({ page }) => {
   ).toHaveCount(0);
 });
 
+// Las subcategorías (Cortes › Hombre y Mujer en el seed) se abren dentro de su
+// categoría, una a la vez, y cerrada la categoría dice cuántos hay elegidos
+test("las subcategorías se abren dentro de su categoría", async ({ page }) => {
+  await page.goto(`/${DEMO.slug}`);
+  const cortes = page.getByRole("button", { name: /^Cortes/ });
+  // dice qué trae: sus servicios y después sus subcategorías
+  await expect(cortes).toContainText("Corte de pelo, Hombre, Mujer");
+  await cortes.click();
+
+  const hombre = page.getByRole("button", { name: /^Hombre/ });
+  const mujer = page.getByRole("button", { name: /^Mujer/ });
+  await expect(page.getByText("Corte de pelo", { exact: true })).toBeVisible();
+  await expect(hombre).toHaveAttribute("aria-expanded", "false");
+  await expect(hombre).toContainText("Degradado, Pompadour, Rapado");
+  await expect(page.getByText("Degradado", { exact: true })).toHaveCount(0);
+
+  await hombre.click();
+  await expect(page.getByText("Degradado", { exact: true })).toBeVisible();
+  // abrir otra subcategoría cierra la anterior
+  await mujer.click();
+  await expect(hombre).toHaveAttribute("aria-expanded", "false");
+  await expect(page.getByText("Degradado", { exact: true })).toHaveCount(0);
+  await page.getByRole("button", { name: /^Corte bob/ }).click();
+  await page.getByRole("button", { name: "Seleccionar Corte bob" }).click();
+
+  // cerrar la categoría cierra también sus subcategorías; el elegido se cuenta
+  await cortes.click();
+  await expect(cortes).toContainText("1 elegido");
+  await cortes.click();
+  await expect(mujer).toHaveAttribute("aria-expanded", "false");
+  await expect(mujer).toContainText("1 elegido");
+});
+
 // La categoría muestra los nombres de sus servicios. Las miniaturas van por
 // categoría: donde algún servicio tiene foto, los demás dejan el espacio vacío
 // (sin inicial ni ícono); una categoría sin fotos va sin ese espacio

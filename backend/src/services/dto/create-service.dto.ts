@@ -1,5 +1,7 @@
 import { Transform } from 'class-transformer';
 import {
+  ArrayMaxSize,
+  IsArray,
   IsInt,
   IsOptional,
   IsString,
@@ -12,7 +14,9 @@ import {
 export const SERVICE_DESCRIPTION_MAX = 300;
 // Iguales en el formulario del panel (dashboard/services)
 export const SERVICE_NAME_MAX = 80;
-export const SERVICE_CATEGORY_MAX = 40;
+export const SERVICE_CATEGORY_MAX = 40; // también cada subcategoría
+// Niveles bajo la categoría (5 en total contando la categoría)
+export const SERVICE_SUBCATEGORIES_MAX = 4;
 export const SERVICE_TOTAL_MAX = 43200; // 30 días, en minutos
 
 const trim = ({ value }: { value: unknown }) =>
@@ -62,4 +66,28 @@ export class CreateServiceDto {
     message: `La categoría puede tener hasta ${SERVICE_CATEGORY_MAX} caracteres`,
   })
   category?: string | null;
+
+  // Niveles bajo la categoría, del más general al más específico (ej.
+  // ["Hombre", "Degradados"] en Cortes). Solo con categoría: lo revisa
+  // ServicesService (al editar puede venir solo uno de los dos)
+  @IsOptional()
+  @Transform(({ value }: { value: unknown }) =>
+    Array.isArray(value)
+      ? value.map((v) => (typeof v === 'string' ? v.trim() : v))
+      : value,
+  )
+  @IsArray()
+  @ArrayMaxSize(SERVICE_SUBCATEGORIES_MAX, {
+    message: `Puede haber hasta ${SERVICE_SUBCATEGORIES_MAX} niveles de subcategorías`,
+  })
+  @IsString({ each: true })
+  @MinLength(1, {
+    each: true,
+    message: 'Las subcategorías no pueden quedar vacías',
+  })
+  @MaxLength(SERVICE_CATEGORY_MAX, {
+    each: true,
+    message: `Cada subcategoría puede tener hasta ${SERVICE_CATEGORY_MAX} caracteres`,
+  })
+  subcategories?: string[] | null;
 }
