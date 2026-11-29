@@ -40,8 +40,9 @@ const isShowcase = (b: PublicBusiness) => b.publicStyle === "SHOWCASE";
 
 // Contenedor de la página con el color del negocio (brandStyle) y su estilo:
 // el clásico no cambia nada; la Vitrina (globals.css) tiñe todo el ancho de la
-// pantalla y pone el toldo arriba. Crece hasta abajo (body es flex) para que
-// el fondo teñido llegue al final aunque la página sea corta
+// pantalla y deja arriba el espacio de la cámara del teléfono (en el clásico lo
+// deja la franja). Crece hasta abajo (body es flex) para que el fondo teñido
+// llegue al final aunque la página sea corta
 function PublicFrame({
   business,
   children,
@@ -54,17 +55,16 @@ function PublicFrame({
     <div
       style={brandStyle(business.brandColor)}
       data-public-style={showcase ? "showcase" : undefined}
-      className="flex flex-1 flex-col"
+      className={`flex flex-1 flex-col ${showcase ? "pt-[env(safe-area-inset-top,0px)]" : ""}`}
     >
-      {showcase && <div aria-hidden className="awning" />}
       {children}
     </div>
   );
 }
 
-// Encabezado de la Vitrina: sin franja (el color ya está en el toldo y en el
-// fondo), el nombre en grande y angosto, como un letrero, y el logo colgando
-// del toldo. El contacto, en píldoras blancas sobre el fondo teñido
+// Encabezado de la Vitrina: sin franja (el color ya está en el fondo), el logo
+// en grande, el nombre grande y angosto, como un letrero, y el contacto en
+// píldoras blancas sobre el fondo teñido
 function ShowcaseHeader({
   name,
   phone,
@@ -77,16 +77,16 @@ function ShowcaseHeader({
     // dirección ocupa dos
     "inline-flex min-h-10 max-w-full items-center gap-2 rounded-[1.25rem] bg-white px-4 py-2 text-sm font-medium text-ink shadow-[0_1px_0_var(--color-line)] transition hover:bg-gray-100";
   return (
-    // Con logo, es lo primero y lo más grande de la página: centrado y
-    // colgando del toldo, con el nombre y el contacto centrados debajo. Sin
-    // logo, el nombre parte a la izquierda como el resto de la página
-    <header className={logoUrl ? "-mt-[4.25rem] text-center" : "-mt-2"}>
+    // Con logo, es lo primero y lo más grande de la página, centrado, con el
+    // nombre y el contacto centrados debajo. Sin logo, el nombre parte a la
+    // izquierda como el resto de la página
+    <header className={logoUrl ? "text-center" : undefined}>
       {logoUrl && (
         // eslint-disable-next-line @next/next/no-img-element -- el logo ya viene reducido (512 px); no usamos el optimizador de Vercel
         <img
           src={logoUrl}
           alt={`Logo de ${name}`}
-          className="relative mx-auto h-40 w-40 rounded-full bg-white object-cover ring-[6px] ring-paper"
+          className="mx-auto h-40 w-40 rounded-full bg-white object-cover ring-4 ring-white"
         />
       )}
       <h1 className="mt-4 text-[2.5rem] leading-[1.02] font-bold tracking-[-0.02em] text-balance break-words [font-stretch:75%]">
