@@ -7,6 +7,7 @@ export interface Service {
   price: number | null;
   active: boolean;
   category: string | null;
+  subcategories: string[]; // niveles bajo la categoría, en orden
   imageUrl: string | null;
 }
 

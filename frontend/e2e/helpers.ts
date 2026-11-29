@@ -87,15 +87,23 @@ export async function openSlots(
     service,
     date,
     member,
-  }: { category: string; service: string; date: string; member?: string },
+  }: {
+    // la categoría, o la categoría y sus subcategorías: ["Cortes", "Hombre"]
+    category: string | string[];
+    service: string;
+    date: string;
+    member?: string;
+  },
 ): Promise<string[]> {
   await page.goto(`/${DEMO.slug}`);
   // las categorías parten cerradas; si ya está abierta, un clic más la cerraría
-  const categoryButton = page.getByRole("button", {
-    name: new RegExp(`^${category}`),
-  });
-  if ((await categoryButton.getAttribute("aria-expanded")) === "false")
-    await categoryButton.click();
+  for (const name of [category].flat()) {
+    const categoryButton = page.getByRole("button", {
+      name: new RegExp(`^${name}`),
+    });
+    if ((await categoryButton.getAttribute("aria-expanded")) === "false")
+      await categoryButton.click();
+  }
   // se elige con el "+" de la fila; si el servicio tiene foto o descripción,
   // el "+" aparece al abrir su detalle (tocando la fila)
   const add = page.getByRole("button", {
@@ -127,7 +135,7 @@ export async function openSlots(
 export async function bookFirstSlot(
   page: Page,
   opts: {
-    category: string;
+    category: string | string[];
     service: string;
     date: string;
     customer: string;

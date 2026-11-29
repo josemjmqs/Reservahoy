@@ -10,7 +10,7 @@ import { PriceInput } from "@/components/PriceInput";
 import { CategoryInput } from "@/components/CategoryInput";
 import { DurationInput } from "@/components/DurationInput";
 import { ServiceThumb } from "@/components/ServiceThumb";
-import { groupByCategory } from "@/lib/services";
+import { categoryPath, categoryTree, flattenTree } from "@/lib/services";
 import { scrollFieldUp } from "@/lib/scroll-field";
 import type { Service } from "@/lib/types";
 
@@ -18,12 +18,14 @@ const NO_CATEGORY = "Sin categoría";
 // Iguales que en el backend (create-service.dto.ts)
 const DESCRIPTION_MAX = 300;
 const NAME_MAX = 80;
-const CATEGORY_MAX = 40;
+const CATEGORY_MAX = 40; // también cada subcategoría
+const SUBCATEGORIES_MAX = 4;
 const TOTAL_MAX = 43200; // 30 días, en minutos
 
 const empty = {
   name: "",
   category: "",
+  subcategories: [] as string[], // puede terminar en vacías: se cortan al guardar
   description: "",
   durationMin: "30", // texto, para que el campo pueda quedar vacío mientras se escribe
   totalMin: "",
@@ -32,24 +34,57 @@ const empty = {
 
 type ServiceForm = typeof empty;
 
+// Categoría y subcategorías hasta la primera vacía (lo que viene después de
+// una vacía no se ve en el formulario)
+function formPath(f: ServiceForm): string[] {
+  const path: string[] = [];
+  for (const name of [f.category, ...f.subcategories]) {
+    if (!name.trim()) break;
+    path.push(name.trim());
+  }
+  return path;
+}
+
 const fetchServices = () => api<Service[]>("/services");
 
 // Campos de un servicio, iguales al crear y al editar
 function ServiceFields({
   value,
   onChange,
-  categories,
+  paths,
   editing = false,
 }: {
   value: ServiceForm;
   onChange: (value: ServiceForm) => void;
-  categories: string[];
+  paths: string[][]; // categoría y subcategorías de los servicios existentes
   editing?: boolean;
 }) {
   const set = (patch: Partial<ServiceForm>) => onChange({ ...value, ...patch });
+  // Sugerencias de un nivel: las que ya existen dentro de `parent`
+  const optionsIn = (parent: string[]) => [
+    ...new Set(
+      paths
+        .filter(
+          (p) => p.length > parent.length && parent.every((n, i) => p[i] === n),
+        )
+        .map((p) => p[parent.length]),
+    ),
+  ];
+  // Cada subcategoría aparece cuando se escribió la anterior
+  const path = [value.category, ...value.subcategories].map((n) => n.trim());
+  const levels: number[] = [];
+  for (let i = 0; i < SUBCATEGORIES_MAX && path[i]; i++) levels.push(i);
+  const setSub = (i: number, name: string) => {
+    const subcategories = [...value.subcategories];
+    subcategories[i] = name;
+    set({ subcategories });
+  };
   return (
     // en el celular, el campo que se toca sube para no quedar bajo el teclado
-    <div className="grid grid-cols-1 gap-3 sm:grid-cols-3" onFocus={scrollFieldUp}>
+    <div
+      className="grid grid-cols-1 gap-3 sm:grid-cols-3"
+      onFocus={scrollFieldUp}
+    >
       <Field label="Nombre" className="sm:col-span-2">
         <Input
           value={value.name}
@@ -78,11 +113,31 @@ function ServiceFields({
         <CategoryInput
           value={value.category}
           onChange={(category) => set({ category })}
-          options={categories}
+          options={optionsIn([])}
           placeholder="Ej. Cortes de pelo"
           maxLength={CATEGORY_MAX}
         />
       </Field>
+      {levels.length > 0 && (
+        // en su propia fila: la de la categoría ya está llena
+        <div className="grid grid-cols-1 gap-3 sm:col-span-3 sm:grid-cols-3">
+          {levels.map((i) => (
+            <Field
+              key={i}
+              label="Subcategoría"
+              hint={`Opcional, dentro de ${path.slice(0, i + 1).join(" › ")}`}
+            >
+              <CategoryInput
+                value={value.subcategories[i] ?? ""}
+                onChange={(name) => setSub(i, name)}
+                options={optionsIn(path.slice(0, i + 1))}
+                placeholder={i === 0 ? "Ej. Hombre" : undefined}
+                maxLength={CATEGORY_MAX}
+              />
+            </Field>
+          ))}
+        </div>
+      )}
       <Field label="Tiempo de atención (min)" hint="Bloquea la agenda">
         <Input
           type="number"
@@ -137,7 +192,10 @@ export default function ServicesPage() {
   const [edit, setEdit] = useState<ServiceForm>(empty);
   const [error, setError] = useState("");
   // foto elegida para el servicio nuevo; se sube después de crearlo
-  const [newPhoto, setNewPhoto] = useState<{ file: File; preview: string } | null>(null);
+  const [newPhoto, setNewPhoto] = useState<{
+    file: File;
+    preview: string;
+  } | null>(null);
   const [photoBusyId, setPhotoBusyId] = useState<string | null>(null);
 
   const load = useCallback(async () => {
@@ -150,14 +208,7 @@ export default function ServicesPage() {
       .catch((e) => setError(e.message));
   }, []);
 
-  const categories = useMemo(
-    () => [
-      ...new Set(
-        services.map((s) => s.category).filter((c): c is string => !!c),
-      ),
-    ],
-    [services],
-  );
+  const paths = useMemo(() => services.map(categoryPath), [services]);
 
   function pickNewPhoto(file: File) {
     if (newPhoto) URL.revokeObjectURL(newPhoto.preview);
@@ -179,13 +230,15 @@ export default function ServicesPage() {
     e.preventDefault();
     setError("");
     let created: Service;
+    const [category, ...subcategories] = formPath(form);
     try {
       created = await api<Service>("/services", {
         method: "POST",
         body: JSON.stringify({
           name: form.name,
           durationMin: Number(form.durationMin),
-          ...(form.category.trim() !== "" && { category: form.category }),
+          ...(category && { category }),
+          ...(subcategories.length > 0 && { subcategories }),
           ...(form.description.trim() !== "" && {
             description: form.description,
           }),
@@ -204,7 +257,9 @@ export default function ServicesPage() {
         await uploadServiceImage(created.id, newPhoto.file);
       } catch (err) {
         const reason = err instanceof Error ? err.message : "Error inesperado";
-        setError(`El servicio se creó, pero la foto no se pudo subir: ${reason}`);
+        setError(
+          `El servicio se creó, pero la foto no se pudo subir: ${reason}`,
+        );
       }
       clearNewPhoto();
     }
@@ -231,6 +286,7 @@ export default function ServicesPage() {
     setEdit({
       name: s.name,
       category: s.category ?? "",
+      subcategories: s.subcategories ?? [],
       description: s.description ?? "",
       durationMin: String(s.durationMin),
       totalMin: s.totalMin === null ? "" : String(s.totalMin),
@@ -240,13 +296,22 @@ export default function ServicesPage() {
 
   async function saveEdit(id: string) {
     setError("");
+    const [category, ...subcategories] = formPath(edit);
+    // sin subcategorías antes ni ahora no se mandan (así un backend anterior
+    // a las subcategorías no rechaza la edición)
+    const hadSubcategories = Boolean(
+      services.find((s) => s.id === id)?.subcategories?.length,
+    );
     try {
       await api(`/services/${id}`, {
         method: "PATCH",
         body: JSON.stringify({
           name: edit.name,
           durationMin: Number(edit.durationMin),
-          category: edit.category.trim() === "" ? null : edit.category,
+          category: category ?? null,
+          ...((subcategories.length > 0 || hadSubcategories) && {
+            subcategories,
+          }),
           description: edit.description,
           totalMin: edit.totalMin === "" ? null : Number(edit.totalMin),
           price: edit.price === "" ? null : Number(edit.price),
@@ -276,14 +341,16 @@ export default function ServicesPage() {
     }
   }
 
-  const groups = groupByCategory(services, NO_CATEGORY);
+  // Una lista por categoría o subcategoría con servicios, cada una antes que
+  // sus subcategorías y con su camino completo (Cortes › Hombre)
+  const groups = flattenTree(categoryTree(services, NO_CATEGORY));
   // Sin ninguna categoría se muestra una sola lista, sin encabezados
-  const showGroupHeaders = groups.some(([name]) => name !== NO_CATEGORY);
+  const showGroupHeaders = services.some((s) => s.category);
 
   const renderRow = (s: Service) =>
     editingId === s.id ? (
       <li key={s.id} className="flex flex-col gap-3 bg-gray-50 p-4">
-        <ServiceFields value={edit} onChange={setEdit} categories={categories} editing />
+        <ServiceFields value={edit} onChange={setEdit} paths={paths} editing />
         <PhotoPicker
           imageUrl={s.imageUrl}
           busy={photoBusyId === s.id}
@@ -363,8 +430,10 @@ export default function ServicesPage() {
       {adding && (
         <Card className="mb-4">
           <form onSubmit={create} className="flex flex-col gap-3">
-            <h2 className="text-sm font-semibold text-gray-900">Nuevo servicio</h2>
-            <ServiceFields value={form} onChange={setForm} categories={categories} />
+            <h2 className="text-sm font-semibold text-gray-900">
+              Nuevo servicio
+            </h2>
+            <ServiceFields value={form} onChange={setForm} paths={paths} />
             <PhotoPicker
               imageUrl={newPhoto?.preview ?? null}
               onPick={pickNewPhoto}
@@ -387,11 +456,19 @@ export default function ServicesPage() {
           Aún no tienes servicios.
         </Card>
       ) : (
-        groups.map(([name, items]) => (
-          <section key={name} className="mb-6">
+        groups.map(({ path, services: items }) => (
+          <section key={path.join(" › ")} className="mb-6">
             {showGroupHeaders && (
-              <h2 className="mb-2 flex items-baseline gap-2 text-sm font-semibold text-gray-900">
-                {name}
+              <h2 className="mb-2 flex flex-wrap items-baseline gap-x-2 text-sm font-semibold text-gray-900">
+                <span className="min-w-0 break-words">
+                  {/* las categorías de arriba, más suaves */}
+                  {path.slice(0, -1).map((name, i) => (
+                    <span key={i} className="font-normal text-gray-500">
+                      {name} ›{" "}
+                    </span>
+                  ))}
+                  {path.at(-1)}
+                </span>
                 <span className="text-xs font-normal text-gray-500">
                   {items.length} {items.length === 1 ? "servicio" : "servicios"}
                 </span>
