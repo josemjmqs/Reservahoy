@@ -133,6 +133,72 @@ test("el color de marca reemplaza al índigo en la página pública, con texto l
   }
 });
 
+test("el dueño elige la Vitrina en Ajustes y la página pública la usa; el clásico queda como estaba", async ({
+  page,
+}) => {
+  await loginAsDemo(page);
+  await page.goto("/dashboard/settings");
+  const classic = page.getByRole("radio", { name: /Clásico/ });
+  const showcase = page.getByRole("radio", { name: /Vitrina/ });
+  await expect(classic).toBeChecked();
+  const frame = page.locator("[data-public-style]");
+  const save = async () => {
+    await page.getByRole("button", { name: "Guardar", exact: true }).click();
+    await expect(
+      page.getByRole("status").filter({ hasText: "Guardado." }),
+    ).toBeVisible();
+  };
+
+  try {
+    // El input es invisible (sr-only): se elige tocando su tarjeta
+    await page.locator("label").filter({ has: showcase }).click();
+    await expect(showcase).toBeChecked();
+    await save();
+
+    await page.goto(`/${DEMO.slug}`);
+    await expect(
+      page.getByRole("heading", { name: "Peluquería Demo" }),
+    ).toBeVisible();
+    await expect(frame).toHaveAttribute("data-public-style", "showcase");
+    await expect(page.locator(".awning")).toBeVisible();
+    // El fondo de toda la página lleva el tono del negocio (no el gris de siempre)
+    expect(
+      await frame.evaluate((n) => getComputedStyle(n).backgroundColor),
+    ).not.toBe("rgba(0, 0, 0, 0)");
+    // Cabe sin desplazamiento lateral en la pantalla más angosta
+    await page.setViewportSize({ width: 280, height: 700 });
+    expect(
+      await page.evaluate(
+        () => document.documentElement.scrollWidth - window.innerWidth,
+      ),
+    ).toBeLessThanOrEqual(0);
+
+    // De vuelta al clásico desde Ajustes: sin toldo ni atributo
+    await page.goto("/dashboard/settings");
+    await page.locator("label").filter({ has: classic }).click();
+    await save();
+    await page.goto(`/${DEMO.slug}`);
+    await expect(
+      page.getByRole("heading", { name: "Peluquería Demo" }),
+    ).toBeVisible();
+    await expect(frame).toHaveCount(0);
+    await expect(page.locator(".awning")).toHaveCount(0);
+  } finally {
+    // Deja el negocio demo como estaba
+    await page.request.patch("/api/business", {
+      data: { publicStyle: "CLASSIC" },
+    });
+  }
+});
+
+test("un estilo desconocido se rechaza", async ({ page }) => {
+  await loginAsDemo(page);
+  const res = await page.request.patch("/api/business", {
+    data: { publicStyle: "MODERN" },
+  });
+  expect(res.status()).toBe(400);
+});
+
 test("un color con otro formato se rechaza con un mensaje claro", async ({
   page,
 }) => {
@@ -152,6 +218,7 @@ test("el profesional no ve el logo ni el color, y la API no lo deja cambiarlos",
   await expect(page.getByText("Notificaciones")).toBeVisible();
   await expect(page.getByRole("button", { name: /logo/ })).toHaveCount(0);
   await expect(page.getByText("Color de tu página")).toHaveCount(0);
+  await expect(page.getByText("Estilo de tu página")).toHaveCount(0);
 
   const upload = await page.request.post("/api/business/logo", {
     multipart: {
@@ -164,6 +231,13 @@ test("el profesional no ve el logo ni el color, y la API no lo deja cambiarlos",
     (
       await page.request.patch("/api/business", {
         data: { brandColor: TEAL },
+      })
+    ).status(),
+  ).toBe(403);
+  expect(
+    (
+      await page.request.patch("/api/business", {
+        data: { publicStyle: "SHOWCASE" },
       })
     ).status(),
   ).toBe(403);

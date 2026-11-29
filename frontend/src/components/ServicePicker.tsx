@@ -455,7 +455,7 @@ function ServiceRow({
               onLoad={() => rowRef.current && centerInView(rowRef.current)}
               // foto completa en su proporción; el alto máximo evita que una
               // foto vertical ocupe toda la pantalla del celular
-              className="mx-auto h-auto max-h-[60vh] w-auto max-w-full rounded-control"
+              className="mx-auto h-auto max-h-[60vh] w-auto max-w-full rounded-media"
             />
           )}
           {s.description && (

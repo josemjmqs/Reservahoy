@@ -1,6 +1,12 @@
 "use client";
 
-import { useCallback, useEffect, useState, type FormEvent } from "react";
+import {
+  useCallback,
+  useEffect,
+  useState,
+  type CSSProperties,
+  type FormEvent,
+} from "react";
 import Link from "next/link";
 import { ColorPicker } from "@/components/ColorPicker";
 import { LogoCropper } from "@/components/LogoCropper";
@@ -13,6 +19,7 @@ import { isOwner, useMe } from "@/lib/me";
 import type {
   BusinessInfo,
   NotifyScope,
+  PublicStyle,
   Settings,
   TeamMember,
 } from "@/lib/types";
@@ -22,6 +29,7 @@ type BusinessForm = {
   phone: string;
   address: string;
   brandColor: string;
+  publicStyle: PublicStyle;
 };
 
 const toForm = (b: BusinessInfo): BusinessForm => ({
@@ -29,6 +37,7 @@ const toForm = (b: BusinessInfo): BusinessForm => ({
   phone: b.phone ?? "",
   address: b.address ?? "",
   brandColor: b.brandColor ?? "",
+  publicStyle: b.publicStyle ?? "CLASSIC",
 });
 
 const isHex = (c: string) => /^#[0-9a-f]{6}$/i.test(c);
@@ -174,11 +183,117 @@ function BrandColorField({
   );
 }
 
+const PUBLIC_STYLES: {
+  value: PublicStyle;
+  name: string;
+  description: string;
+}[] = [
+  {
+    value: "CLASSIC",
+    name: "Clásico",
+    description: "Una franja de tu color arriba, con tu nombre.",
+  },
+  {
+    value: "SHOWCASE",
+    name: "Vitrina",
+    description: "Un toldo de tu color arriba y toda la página con su tono.",
+  },
+];
+
+// Miniatura de cada estilo con el color del formulario (aunque no esté
+// guardado). La de la Vitrina usa sus mismas variables y su toldo (globals.css)
+function StylePreview({
+  style,
+  brandColor,
+}: {
+  style: PublicStyle;
+  brandColor: string | null;
+}) {
+  const showcase = style === "SHOWCASE";
+  return (
+    <span
+      aria-hidden
+      style={brandStyle(brandColor)}
+      data-public-style={showcase ? "showcase" : undefined}
+      // Radio fijo: rounded-control dentro de la Vitrina es una píldora
+      className="flex h-24 flex-col overflow-hidden rounded-[10px] border border-line bg-gray-50"
+    >
+      {showcase ? (
+        <>
+          <span
+            className="awning block shrink-0"
+            style={{ "--stripe": "0.5rem", height: "1.1rem" } as CSSProperties}
+          />
+          <span className="mt-2 ml-3 block h-2.5 w-20 rounded-full bg-gray-900" />
+        </>
+      ) : (
+        <span className="block h-9 shrink-0 bg-brand px-3 pt-3">
+          <span className="block h-2.5 w-20 rounded-full bg-brand-fg/85" />
+        </span>
+      )}
+      <span className="mt-auto flex gap-1.5 p-3">
+        <span className="h-5 w-9 rounded-control bg-brand" />
+        <span className="h-5 w-9 rounded-control border border-gray-200 bg-white" />
+        <span className="h-5 w-9 rounded-control border border-gray-200 bg-white" />
+      </span>
+    </span>
+  );
+}
+
+// Estilo de la página pública: lo ven los clientes, así que lo elige el dueño
+// para todo el negocio (Business.publicStyle). Se guarda con "Guardar"
+function PublicStyleField({
+  value,
+  brandColor,
+  onChange,
+}: {
+  value: PublicStyle;
+  brandColor: string | null;
+  onChange: (style: PublicStyle) => void;
+}) {
+  return (
+    <fieldset className="flex min-w-0 flex-col gap-1">
+      <legend className="mb-1 text-xs font-medium text-gray-700">
+        Estilo de tu página
+      </legend>
+      <div className="grid grid-cols-[repeat(auto-fit,minmax(min(11rem,100%),1fr))] gap-2">
+        {PUBLIC_STYLES.map((s) => (
+          <label
+            key={s.value}
+            className="flex min-w-0 cursor-pointer flex-col gap-2 rounded-card border border-line p-2 transition hover:border-gray-300 has-checked:border-accent has-checked:ring-1 has-checked:ring-accent has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-accent"
+          >
+            <input
+              type="radio"
+              name="publicStyle"
+              value={s.value}
+              checked={value === s.value}
+              onChange={() => onChange(s.value)}
+              className="sr-only"
+            />
+            <StylePreview style={s.value} brandColor={brandColor} />
+            <span className="px-1 pb-1">
+              <span className="block text-sm font-medium text-ink">
+                {s.name}
+              </span>
+              <span className="block text-xs text-gray-500">
+                {s.description}
+              </span>
+            </span>
+          </label>
+        ))}
+      </div>
+    </fieldset>
+  );
+}
+
 // Nombre, teléfono, dirección, logo y color del negocio: los ven los clientes
 // en la página pública (nombre, teléfono y dirección también en su reserva y
 // en los correos)
 function BusinessSection() {
   const [form, setForm] = useState<BusinessForm | null>(null);
+  // Estilo guardado: se manda solo si cambió, así un backend anterior al campo
+  // (mientras se despliega) no rechaza el formulario
+  const [savedStyle, setSavedStyle] = useState<PublicStyle>("CLASSIC");
   const [logoUrl, setLogoUrl] = useState<string | null>(null);
   const [logoBusy, setLogoBusy] = useState(false);
   const [logoError, setLogoError] = useState("");
@@ -192,6 +307,7 @@ function BusinessSection() {
     api<BusinessInfo>("/business")
       .then((b) => {
         setForm(toForm(b));
+        setSavedStyle(toForm(b).publicStyle);
         setLogoUrl(b.logoUrl);
       })
       .catch((e) =>
@@ -231,9 +347,13 @@ function BusinessSection() {
           phone: form.phone,
           address: form.address,
           brandColor: form.brandColor,
+          ...(form.publicStyle !== savedStyle && {
+            publicStyle: form.publicStyle,
+          }),
         }),
       });
       setForm(toForm(b));
+      setSavedStyle(toForm(b).publicStyle);
       setSaved(true);
       window.dispatchEvent(new Event("business-updated"));
     } catch (e) {
@@ -327,6 +447,11 @@ function BusinessSection() {
             <BrandColorField
               value={form.brandColor}
               onChange={(brandColor) => setForm({ ...form, brandColor })}
+            />
+            <PublicStyleField
+              value={form.publicStyle}
+              brandColor={isHex(form.brandColor) ? form.brandColor : null}
+              onChange={(publicStyle) => setForm({ ...form, publicStyle })}
             />
             <div className="flex items-center gap-3">
               <Button type="submit" disabled={saving}>

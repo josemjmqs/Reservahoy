@@ -26,6 +26,8 @@ export interface PublicBusiness {
   phone: string | null;
   address: string | null;
   brandColor: string | null;
+  // Sin el campo (backend anterior), el clásico
+  publicStyle?: PublicStyle;
   logoUrl: string | null;
   acceptsBookings: boolean;
   // Negocio de demostración: se puede probar la reserva, pero no se guarda
@@ -157,11 +159,16 @@ export interface Settings {
   email: string;
 }
 
+// Estilo de la página pública: el clásico (franja de color arriba) o "Vitrina"
+// (toldo y página teñidos con el color del negocio)
+export type PublicStyle = "CLASSIC" | "SHOWCASE";
+
 export interface BusinessInfo {
   name: string;
   slug: string;
   phone: string | null;
   address: string | null;
   brandColor: string | null;
+  publicStyle?: PublicStyle; // sin el campo (backend anterior), el clásico
   logoUrl: string | null;
 }
