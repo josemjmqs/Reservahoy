@@ -41,10 +41,11 @@ export class ServicesService {
   async create(userId: string, dto: CreateServiceDto) {
     const { businessId, memberId } = await this.ownerMembership(userId);
     assertTotalCoversDuration(dto.durationMin, dto.totalMin);
+    const { category, subcategories, ...rest } = dto;
     const created = await this.prisma.service.create({
       data: {
-        ...dto,
-        category: normalizeText(dto.category) ?? null,
+        ...rest,
+        ...categoryPath(normalizeText(category) ?? null, subcategories ?? []),
         description: normalizeText(dto.description) ?? null,
         businessId,
         members: { create: [{ memberId }] },
@@ -110,11 +111,29 @@ export class ServicesService {
         dto.totalMin === undefined ? current.totalMin : dto.totalMin,
       );
     }
+    // Lo que no viene se toma de lo guardado; quitar la categoría quita
+    // también las subcategorías
+    const { category, subcategories, ...rest } = dto;
+    let path = {};
+    if (category !== undefined || subcategories !== undefined) {
+      const newCategory =
+        category === undefined
+          ? current.category
+          : (normalizeText(category) ?? null);
+      path = categoryPath(
+        newCategory,
+        subcategories !== undefined
+          ? (subcategories ?? [])
+          : newCategory === null
+            ? []
+            : current.subcategories,
+      );
+    }
     const updated = await this.prisma.service.update({
       where: { id },
       data: {
-        ...dto,
-        category: normalizeText(dto.category),
+        ...rest,
+        ...path,
         description: normalizeText(dto.description),
       },
     });
@@ -152,6 +171,16 @@ function assertTotalCoversDuration(
       'La duración total no puede ser menor que el tiempo de atención',
     );
   }
+}
+
+// Las subcategorías van dentro de una categoría: sin ella no hay dónde ponerlas
+function categoryPath(category: string | null, subcategories: string[]) {
+  if (category === null && subcategories.length > 0) {
+    throw new BadRequestException(
+      'Para usar subcategorías, el servicio necesita una categoría',
+    );
+  }
+  return { category, subcategories };
 }
 
 // undefined = no se modifica; vacío o solo espacios = se borra (null)

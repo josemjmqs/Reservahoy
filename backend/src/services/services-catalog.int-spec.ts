@@ -1,4 +1,8 @@
-import { NotFoundException, ServiceUnavailableException } from '@nestjs/common';
+import {
+  BadRequestException,
+  NotFoundException,
+  ServiceUnavailableException,
+} from '@nestjs/common';
 import { PrismaClient } from '@prisma/client';
 import type { PrismaService } from '../prisma/prisma.service';
 import type { StorageService } from '../storage/storage.service';
@@ -156,6 +160,28 @@ describe('crear servicios', () => {
     });
     expect(blank.category).toBeNull();
   });
+
+  it('guarda las subcategorías en orden; sin categoría no se aceptan', async () => {
+    const created = await service.create(userId, {
+      name: 'Degradado',
+      durationMin: 45,
+      category: 'Cortes',
+      subcategories: ['Hombre', 'Degradados'],
+    });
+    expect(created.subcategories).toEqual(['Hombre', 'Degradados']);
+    expect(
+      (await service.create(userId, { name: 'Simple', durationMin: 30 }))
+        .subcategories,
+    ).toEqual([]);
+    await expect(
+      service.create(userId, {
+        name: 'Huérfano',
+        durationMin: 30,
+        category: '  ',
+        subcategories: ['Hombre'],
+      }),
+    ).rejects.toBeInstanceOf(BadRequestException);
+  });
 });
 
 describe('editar servicios', () => {
@@ -179,6 +205,41 @@ describe('editar servicios', () => {
     expect((await stored(id)).category).toBe('Caballeros');
     await service.update(userId, id, { category: '  ' });
     expect((await stored(id)).category).toBeNull();
+  });
+
+  it('las subcategorías se cambian solas o con la categoría, y quitar la categoría las quita', async () => {
+    await service.update(userId, id, {
+      category: 'Hombres',
+      subcategories: ['Barba', 'Perfilado'],
+    });
+    expect(await stored(id)).toMatchObject({
+      category: 'Hombres',
+      subcategories: ['Barba', 'Perfilado'],
+    });
+    // cambiar solo la categoría las mantiene (va a otra rama con el mismo camino)
+    await service.update(userId, id, { category: 'Caballeros' });
+    expect((await stored(id)).subcategories).toEqual(['Barba', 'Perfilado']);
+    await service.update(userId, id, { subcategories: ['Barba'] });
+    expect(await stored(id)).toMatchObject({
+      category: 'Caballeros',
+      subcategories: ['Barba'],
+    });
+    await service.update(userId, id, { subcategories: null });
+    expect((await stored(id)).subcategories).toEqual([]);
+
+    await service.update(userId, id, { subcategories: ['Barba'] });
+    await service.update(userId, id, { category: null });
+    expect(await stored(id)).toMatchObject({
+      category: null,
+      subcategories: [],
+    });
+    // sin categoría guardada no se pueden poner
+    await expect(
+      service.update(userId, id, { subcategories: ['Barba'] }),
+    ).rejects.toBeInstanceOf(BadRequestException);
+    await expect(
+      service.update(userId, id, { category: '', subcategories: ['Barba'] }),
+    ).rejects.toBeInstanceOf(BadRequestException);
   });
 
   it('el precio se puede quitar con null', async () => {

@@ -121,6 +121,8 @@ model Service {
   bookingItems BookingItem[]
   members      MemberService[]
   category     String?
+  // Niveles bajo la categoría, en orden (Cortes › Hombre › Degradados); vacío si no tiene categoría
+  subcategories String[] @default([])
   imageKey     String? // ruta de la foto en el bucket; la URL pública se arma con R2_PUBLIC_URL
 
   @@index([businessId])

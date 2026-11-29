@@ -53,6 +53,37 @@ describe('CreateServiceDto', () => {
     expect(messages).toEqual(['La categoría puede tener hasta 40 caracteres']);
   });
 
+  it('las subcategorías quitan espacios y van hasta 4 niveles de 40 caracteres', async () => {
+    const ok = await parse({
+      ...base,
+      category: 'Cortes',
+      subcategories: [' Hombre ', 'Degradados', 'Con diseño', 'c'.repeat(40)],
+    });
+    expect(ok.errors).toEqual([]);
+    expect(ok.dto.subcategories?.slice(0, 2)).toEqual(['Hombre', 'Degradados']);
+
+    const tooDeep = await parse({
+      ...base,
+      subcategories: ['a', 'b', 'c', 'd', 'e'],
+    });
+    expect(tooDeep.messages).toEqual([
+      'Puede haber hasta 4 niveles de subcategorías',
+    ]);
+    const tooLong = await parse({ ...base, subcategories: ['c'.repeat(41)] });
+    expect(tooLong.messages).toEqual([
+      'Cada subcategoría puede tener hasta 40 caracteres',
+    ]);
+    const blank = await parse({ ...base, subcategories: ['Hombre', '  '] });
+    expect(blank.messages).toEqual([
+      'Las subcategorías no pueden quedar vacías',
+    ]);
+    for (const subcategories of ['Hombre', [3]]) {
+      expect((await parse({ ...base, subcategories })).errors).toEqual([
+        'subcategories',
+      ]);
+    }
+  });
+
   it('la duración total puede ser de hasta 30 días', async () => {
     expect((await parse({ ...base, totalMin: 43200 })).errors).toEqual([]);
     const { errors, messages } = await parse({ ...base, totalMin: 43201 });
