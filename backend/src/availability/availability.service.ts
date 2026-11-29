@@ -141,6 +141,7 @@ export class AvailabilityService {
         phone: true,
         address: true,
         brandColor: true,
+        publicStyle: true,
         logoKey: true,
         services: {
           where: { active: true },

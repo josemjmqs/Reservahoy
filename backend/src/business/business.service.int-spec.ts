@@ -110,6 +110,7 @@ describe('BusinessService', () => {
       phone: null,
       address: null,
       brandColor: null,
+      publicStyle: 'CLASSIC',
       logoUrl: null,
     });
   });
@@ -162,6 +163,22 @@ describe('BusinessService', () => {
   it('un miembro que no es dueño no cambia el color', async () => {
     await expect(
       service.update(userIds.staff, { brandColor: '#000000' }),
+    ).rejects.toBeInstanceOf(ForbiddenException);
+  });
+
+  it('el dueño elige el estilo de la página pública sin tocar el otro negocio', async () => {
+    expect(
+      await service.update(userIds.owner, { publicStyle: 'SHOWCASE' }),
+    ).toMatchObject({ publicStyle: 'SHOWCASE', name: 'Taller Pérez' });
+    expect((await service.get(userIds.staff)).publicStyle).toBe('SHOWCASE');
+    expect((await service.get(userIds.other)).publicStyle).toBe('CLASSIC');
+    await service.update(userIds.owner, { publicStyle: 'CLASSIC' });
+    expect((await service.get(userIds.owner)).publicStyle).toBe('CLASSIC');
+  });
+
+  it('un miembro que no es dueño no cambia el estilo', async () => {
+    await expect(
+      service.update(userIds.staff, { publicStyle: 'SHOWCASE' }),
     ).rejects.toBeInstanceOf(ForbiddenException);
   });
 });

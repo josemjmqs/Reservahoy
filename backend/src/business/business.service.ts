@@ -16,6 +16,7 @@ const SELECT = {
   phone: true,
   address: true,
   brandColor: true,
+  publicStyle: true,
   logoKey: true,
 } as const;
 
@@ -60,6 +61,9 @@ export class BusinessService {
         ...(dto.phone !== undefined && { phone: dto.phone }),
         ...(dto.address !== undefined && { address: dto.address }),
         ...(dto.brandColor !== undefined && { brandColor: dto.brandColor }),
+        ...(dto.publicStyle !== undefined && {
+          publicStyle: dto.publicStyle,
+        }),
       },
       select: SELECT,
     });

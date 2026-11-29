@@ -73,6 +73,19 @@ describe('UpdateBusinessDto', () => {
     expect(dto.brandColor).toBeNull();
   });
 
+  it.each(['CLASSIC', 'SHOWCASE'])('acepta el estilo %p', async (publicStyle) => {
+    const { dto, errors } = await parse({ publicStyle });
+    expect(errors).toEqual([]);
+    expect(dto.publicStyle).toBe(publicStyle);
+  });
+
+  it.each(['showcase', 'MODERN', '', null, 1])(
+    'rechaza el estilo %p',
+    async (publicStyle) => {
+      expect((await parse({ publicStyle })).errors).toEqual(['publicStyle']);
+    },
+  );
+
   it('quita espacios al nombre y exige al menos 2 letras', async () => {
     expect((await parse({ name: '  Taller Pérez ' })).dto.name).toBe(
       'Taller Pérez',

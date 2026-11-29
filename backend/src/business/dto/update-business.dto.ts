@@ -1,5 +1,7 @@
+import { PublicStyle } from '@prisma/client';
 import { Transform } from 'class-transformer';
 import {
+  IsEnum,
   IsOptional,
   IsString,
   Matches,
@@ -62,4 +64,10 @@ export class UpdateBusinessDto {
     message: 'La dirección debe ser una sola línea, sin < ni >',
   })
   address?: string | null;
+
+  // Estilo de la página pública: CLASSIC o SHOWCASE ("Vitrina"). Se puede
+  // omitir, pero no mandar null (IsOptional lo dejaría pasar y no se puede borrar)
+  @ValidateIf((_, v) => v !== undefined)
+  @IsEnum(PublicStyle, { message: 'Estilo de página desconocido' })
+  publicStyle?: PublicStyle;
 }
