@@ -173,6 +173,56 @@ test("las categorías muestran sus servicios y las miniaturas solo donde hay fot
   expect(await left(barba, "Perfilado de barba")).toBeLessThan(withSpace);
 });
 
+// Al abrir una categoría la página baja para mostrar lo que trae, sin que su
+// encabezado salga por arriba; al cerrarla no se mueve
+test("abrir una categoría desplaza la página hasta su contenido", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 375, height: 480 });
+  await page.goto(`/${DEMO.slug}`);
+  const cortes = page.getByRole("button", { name: /^Cortes/ });
+  await expect(cortes).toBeVisible();
+  const scrollY = () => page.evaluate(() => window.scrollY);
+  // dónde queda la página cuando termina de deslizarse (sin moverse en dos
+  // lecturas seguidas)
+  const settledScrollY = async () => {
+    let last = -1;
+    await expect
+      .poll(
+        async () => {
+          const y = await scrollY();
+          const still = y === last;
+          last = y;
+          return still;
+        },
+        { intervals: [150] },
+      )
+      .toBe(true);
+    return last;
+  };
+  expect(await scrollY()).toBe(0);
+  await cortes.click();
+  // Cortes trae más de lo que cabe bajo el encabezado del negocio
+  await expect.poll(scrollY).toBeGreaterThan(30);
+  await expect
+    .poll(async () => (await cortes.boundingBox())!.y)
+    .toBeGreaterThanOrEqual(15);
+  // y su encabezado se sigue viendo
+  await expect(cortes).toBeInViewport();
+
+  // una subcategoría también: su contenido queda a la vista
+  await page.getByRole("button", { name: /^Mujer/ }).click();
+  await expect(
+    page.getByText("Corte en capas", { exact: true }),
+  ).toBeInViewport();
+
+  // cerrar no baja la página (puede subir sola si la página queda más corta).
+  // Se mide cuando terminó de deslizarse al abrir Mujer
+  const before = await settledScrollY();
+  await page.getByRole("button", { name: /^Mujer/ }).click();
+  expect(await settledScrollY()).toBeLessThanOrEqual(before);
+});
+
 // En una pantalla grande las categorías van una al lado de otra (y abrir una
 // no mueve a las demás); en el celular, una debajo de otra
 test("las categorías van lado a lado en el computador y apiladas en el celular", async ({
