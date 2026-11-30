@@ -17,6 +17,10 @@ import { detectImageType } from '../storage/image-type';
 // Fotos que se pueden mandar en el correo de "servicio listo"
 export const MAX_COMPLETED_PHOTOS = 4;
 
+// Días que puede abarcar GET /agenda (el panel pide uno a la vez): sin límite,
+// un rango de años traería todas las reservas del negocio en una respuesta
+export const MAX_AGENDA_RANGE_DAYS = 31;
+
 // Estados desde los que marcar Completada avisa al cliente: las activas y las
 // marcadas "No se presentó" (pudo ser un error: el cliente sí vino). La misma
 // regla que canComplete en el frontend (lib/types.ts): shared-rules.spec.ts
@@ -82,6 +86,21 @@ export class AgendaService {
 
     const start = DateTime.fromISO(from, { zone: timezone }).startOf('day');
     const end = DateTime.fromISO(to, { zone: timezone }).endOf('day');
+    // El DTO ya rechaza los días que no existen; esto cubre a quien llame al
+    // servicio sin pasar por él (una fecha inválida llegaba a Prisma: 500)
+    if (!start.isValid || !end.isValid) {
+      throw new BadRequestException('Fecha inválida');
+    }
+    if (end < start) {
+      throw new BadRequestException('from debe ser anterior o igual a to');
+    }
+    // Días calendario, contando los dos extremos (from = to es un día)
+    const days = Math.round(end.startOf('day').diff(start, 'days').days) + 1;
+    if (days > MAX_AGENDA_RANGE_DAYS) {
+      throw new BadRequestException(
+        `El rango puede tener hasta ${MAX_AGENDA_RANGE_DAYS} días`,
+      );
+    }
 
     const bookings = await this.prisma.booking.findMany({
       where: {
