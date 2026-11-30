@@ -299,7 +299,11 @@ function BusinessSection() {
   // Estilo guardado: se manda solo si cambió, así un backend anterior al campo
   // (mientras se despliega) no rechaza el formulario
   const [savedStyle, setSavedStyle] = useState<PublicStyle>("CLASSIC");
-  const [logoUrl, setLogoUrl] = useState<string | null>(null);
+  // Las dos versiones del logo: el recorte circular y el original (null en un
+  // logo subido antes de guardarlo: se usa el recorte)
+  const [logo, setLogo] = useState<{ url: string | null; full: string | null }>(
+    { url: null, full: null },
+  );
   const [logoBusy, setLogoBusy] = useState(false);
   const [logoError, setLogoError] = useState("");
   // Imagen recién elegida, mientras se encuadra antes de subirla
@@ -313,7 +317,7 @@ function BusinessSection() {
       .then((b) => {
         setForm(toForm(b));
         setSavedStyle(toForm(b).publicStyle);
-        setLogoUrl(b.logoUrl);
+        setLogo({ url: b.logoUrl, full: b.logoFullUrl ?? null });
       })
       .catch((e) =>
         setError(e instanceof Error ? e.message : "Error inesperado"),
@@ -325,7 +329,8 @@ function BusinessSection() {
     setLogoBusy(true);
     setLogoError("");
     try {
-      setLogoUrl((await action()).logoUrl);
+      const b = await action();
+      setLogo({ url: b.logoUrl, full: b.logoFullUrl ?? null });
     } catch (e) {
       setLogoError(e instanceof Error ? e.message : "Error inesperado");
     } finally {
@@ -368,7 +373,7 @@ function BusinessSection() {
     }
   }
 
-  // El logo se encuadra con la forma del estilo elegido (aunque no esté guardado)
+  // El logo se muestra como en el estilo elegido (aunque no esté guardado)
   const showcase = form?.publicStyle === "SHOWCASE";
 
   return (
@@ -417,19 +422,19 @@ function BusinessSection() {
               />
             </Field>
             <div>
-              {/* Con la forma del estilo elegido abajo (aunque no esté
-                  guardado): círculo en el clásico, cuadrado en la Vitrina */}
+              {/* Como lo muestra el estilo elegido abajo (aunque no esté
+                  guardado): el recorte en un círculo en el clásico, la
+                  imagen completa en la Vitrina */}
               <PhotoPicker
                 noun="logo"
                 round={!showcase}
-                square={showcase}
                 alt="Logo del negocio"
                 hint={
                   showcase
-                    ? "Opcional. Con el estilo Vitrina aparece de borde a borde arriba de tu página; si es más ancho que alto, se ve entero y sin espacio arriba ni abajo. JPG, PNG o WebP."
+                    ? "Opcional. Con el estilo Vitrina aparece completo, con su forma, de borde a borde arriba de tu página. JPG, PNG o WebP."
                     : "Opcional. Aparece en tu página en un círculo, junto al nombre: puedes usar tu foto de perfil de Instagram. JPG, PNG o WebP."
                 }
-                imageUrl={logoUrl}
+                imageUrl={showcase ? (logo.full ?? logo.url) : logo.url}
                 busy={logoBusy}
                 onPick={(file) => {
                   setLogoError("");
@@ -441,7 +446,7 @@ function BusinessSection() {
                 <LogoCropper
                   file={logoFile}
                   businessName={form.name}
-                  shape={showcase ? "square" : "circle"}
+                  showcase={showcase}
                   // El color del formulario, aunque no esté guardado todavía
                   brandColor={
                     /^#[0-9a-f]{6}$/i.test(form.brandColor)
@@ -450,9 +455,9 @@ function BusinessSection() {
                   }
                   onCancel={() => setLogoFile(null)}
                   onError={logoUnreadable}
-                  onSave={(logo) => {
+                  onSave={(crop, full) => {
                     setLogoFile(null);
-                    changeLogo(() => uploadBusinessLogo(logo));
+                    changeLogo(() => uploadBusinessLogo(crop, full));
                   }}
                 />
               )}

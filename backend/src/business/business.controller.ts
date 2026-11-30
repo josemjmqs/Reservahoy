@@ -6,17 +6,20 @@ import {
   Patch,
   Post,
   Request,
-  UploadedFile,
+  UploadedFiles,
   UseGuards,
   UseInterceptors,
 } from '@nestjs/common';
-import { FileInterceptor } from '@nestjs/platform-express';
+import { FileFieldsInterceptor } from '@nestjs/platform-express';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 import { BusinessService } from './business.service';
 import { UpdateBusinessDto } from './dto/update-business.dto';
 
-// El navegador reduce el logo antes de subirlo; 2 MB deja margen (igual que las fotos)
+// El navegador reduce el logo antes de subirlo; 2 MB por archivo deja margen
+// (igual que las fotos)
 const LOGO_MAX_BYTES = 2 * 1024 * 1024;
+
+type Upload = { buffer: Buffer };
 
 interface AuthenticatedRequest {
   user: { userId: string; email: string };
@@ -37,17 +40,27 @@ export class BusinessController {
     return this.business.update(req.user.userId, dto);
   }
 
+  // logo: el recorte circular del estilo clásico. logoFull (opcional): la
+  // imagen original con su proporción, para la Vitrina
   @Post('logo')
   @UseInterceptors(
-    FileInterceptor('logo', {
-      limits: { fileSize: LOGO_MAX_BYTES, files: 1 },
-    }),
+    FileFieldsInterceptor(
+      [
+        { name: 'logo', maxCount: 1 },
+        { name: 'logoFull', maxCount: 1 },
+      ],
+      { limits: { fileSize: LOGO_MAX_BYTES, files: 2 } },
+    ),
   )
   setLogo(
     @Request() req: AuthenticatedRequest,
-    @UploadedFile() file?: { buffer: Buffer },
+    @UploadedFiles() files?: { logo?: Upload[]; logoFull?: Upload[] },
   ) {
-    return this.business.setLogo(req.user.userId, file);
+    return this.business.setLogo(
+      req.user.userId,
+      files?.logo?.[0],
+      files?.logoFull?.[0],
+    );
   }
 
   @Delete('logo')

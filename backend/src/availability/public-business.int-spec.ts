@@ -117,6 +117,7 @@ describe('AvailabilityService.getBusiness (página pública)', () => {
         'brandColor',
         'closedDays',
         'demo',
+        'logoFullUrl',
         'logoUrl',
         'members',
         'name',

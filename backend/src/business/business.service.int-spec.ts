@@ -112,6 +112,7 @@ describe('BusinessService', () => {
       brandColor: null,
       publicStyle: 'CLASSIC',
       logoUrl: null,
+      logoFullUrl: null,
     });
   });
 
@@ -190,6 +191,8 @@ describe('BusinessService: logo', () => {
       new RegExp(`^https://img\\.test/logos/${businessId}/[0-9a-f]{16}\\.jpg$`),
     );
     expect(b).not.toHaveProperty('logoKey');
+    // Un panel anterior manda solo el recorte: queda sin original
+    expect(b.logoFullUrl).toBeNull();
     expect([...bucket.values()]).toEqual(['image/jpeg']);
     expect((await service.get(userIds.owner)).logoUrl).toBe(b.logoUrl);
   });
@@ -200,6 +203,45 @@ describe('BusinessService: logo', () => {
     expect(b.logoUrl).toMatch(/\.png$/);
     expect(bucket.size).toBe(1);
     expect(bucket.has(before[0])).toBe(false);
+  });
+
+  it('guarda también el original, con su propio tipo, y al reemplazarlo borra las dos versiones', async () => {
+    const before = [...bucket.keys()];
+    const b = await service.setLogo(
+      userIds.owner,
+      { buffer: PNG },
+      { buffer: JPG },
+    );
+    expect(b.logoUrl).toMatch(/\.png$/);
+    expect(b.logoFullUrl).toBe(b.logoUrl!.replace(/\.png$/, '-full.jpg'));
+    expect(b).not.toHaveProperty('logoFullKey');
+    expect(bucket.size).toBe(2);
+    expect(bucket.has(before[0])).toBe(false);
+    expect((await service.get(userIds.owner)).logoFullUrl).toBe(b.logoFullUrl);
+
+    const again = await service.setLogo(
+      userIds.owner,
+      { buffer: PNG },
+      { buffer: PNG },
+    );
+    expect(bucket.size).toBe(2);
+    expect(again.logoFullUrl).toMatch(/-full\.png$/);
+    // Sin original (un panel anterior), también se borra el que había
+    const onlyCrop = await service.setLogo(userIds.owner, { buffer: PNG });
+    expect(onlyCrop.logoFullUrl).toBeNull();
+    expect(bucket.size).toBe(1);
+  });
+
+  it('rechaza un original que no es JPG, PNG ni WebP, sin guardar nada', async () => {
+    const before = [...bucket.keys()];
+    await expect(
+      service.setLogo(
+        userIds.owner,
+        { buffer: PNG },
+        { buffer: Buffer.from('<svg/>') },
+      ),
+    ).rejects.toBeInstanceOf(BadRequestException);
+    expect([...bucket.keys()]).toEqual(before);
   });
 
   it('rechaza archivos que no son JPG, PNG ni WebP, o sin archivo', async () => {
@@ -230,9 +272,12 @@ describe('BusinessService: logo', () => {
     ).rejects.toBeInstanceOf(ServiceUnavailableException);
   });
 
-  it('quitar el logo lo borra del bucket, sin tocar el otro negocio', async () => {
+  it('quitar el logo borra sus dos versiones del bucket, sin tocar el otro negocio', async () => {
+    await service.setLogo(userIds.owner, { buffer: PNG }, { buffer: JPG });
+    expect(bucket.size).toBe(2);
     const b = await service.removeLogo(userIds.owner);
     expect(b.logoUrl).toBeNull();
+    expect(b.logoFullUrl).toBeNull();
     expect(bucket.size).toBe(0);
     expect((await service.get(userIds.other)).logoUrl).toBeNull();
   });

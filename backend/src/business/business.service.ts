@@ -18,6 +18,7 @@ const SELECT = {
   brandColor: true,
   publicStyle: true,
   logoKey: true,
+  logoFullKey: true,
 } as const;
 
 // Datos del negocio que ven los clientes (página pública y correos)
@@ -28,12 +29,16 @@ export class BusinessService {
     private readonly storage: StorageService,
   ) {}
 
-  // El cliente recibe la URL pública del logo, no la ruta interna del bucket
-  private withLogoUrl<T extends { logoKey: string | null }>({
-    logoKey,
-    ...business
-  }: T) {
-    return { ...business, logoUrl: this.storage.urlFor(logoKey) };
+  // El cliente recibe las URL públicas del logo (el recorte circular y el
+  // original), no las rutas internas del bucket
+  private withLogoUrl<
+    T extends { logoKey: string | null; logoFullKey: string | null },
+  >({ logoKey, logoFullKey, ...business }: T) {
+    return {
+      ...business,
+      logoUrl: this.storage.urlFor(logoKey),
+      logoFullUrl: this.storage.urlFor(logoFullKey),
+    };
   }
 
   async get(userId: string) {
@@ -70,7 +75,15 @@ export class BusinessService {
     return this.withLogoUrl(business);
   }
 
-  async setLogo(userId: string, file?: { buffer: Buffer }) {
+  // file: el recorte circular (cuadrado de 512 px). full: la imagen original
+  // reducida, con su proporción, para la Vitrina. Es opcional para que un
+  // panel anterior (que manda solo el recorte) siga funcionando mientras se
+  // despliega: sin ella, el logo queda sin original y la Vitrina usa el recorte
+  async setLogo(
+    userId: string,
+    file?: { buffer: Buffer },
+    full?: { buffer: Buffer },
+  ) {
     // El rol se revisa antes que R2: un profesional recibe 403, no 503
     const businessId = await this.ownerBusinessId(userId);
     if (!this.storage.enabled) {
@@ -80,38 +93,55 @@ export class BusinessService {
     }
     if (!file) throw new BadRequestException('Falta el logo');
     const type = detectImageType(file.buffer);
-    if (!type) {
+    const fullType = full ? detectImageType(full.buffer) : undefined;
+    if (!type || fullType === null) {
       throw new BadRequestException('El logo debe ser JPG, PNG o WebP');
     }
 
-    const { logoKey: previous } = await this.prisma.business.findUniqueOrThrow({
+    const previous = await this.prisma.business.findUniqueOrThrow({
       where: { id: businessId },
-      select: { logoKey: true },
+      select: { logoKey: true, logoFullKey: true },
     });
     // Ruta nueva en cada subida: así la caché nunca muestra el logo anterior
-    const key = `logos/${businessId}/${randomBytes(8).toString('hex')}.${type.ext}`;
+    const name = `logos/${businessId}/${randomBytes(8).toString('hex')}`;
+    const key = `${name}.${type.ext}`;
+    const fullKey = full && fullType ? `${name}-full.${fullType.ext}` : null;
     await this.storage.put(key, file.buffer, type.mime);
+    if (full && fullType && fullKey) {
+      await this.storage.put(fullKey, full.buffer, fullType.mime);
+    }
     const business = await this.prisma.business.update({
       where: { id: businessId },
-      data: { logoKey: key },
+      data: { logoKey: key, logoFullKey: fullKey },
       select: SELECT,
     });
-    if (previous) void this.storage.remove(previous);
+    this.removeFromBucket(previous);
     return this.withLogoUrl(business);
   }
 
   async removeLogo(userId: string) {
     const businessId = await this.ownerBusinessId(userId);
-    const { logoKey: previous } = await this.prisma.business.findUniqueOrThrow({
+    const previous = await this.prisma.business.findUniqueOrThrow({
       where: { id: businessId },
-      select: { logoKey: true },
+      select: { logoKey: true, logoFullKey: true },
     });
     const business = await this.prisma.business.update({
       where: { id: businessId },
-      data: { logoKey: null },
+      data: { logoKey: null, logoFullKey: null },
       select: SELECT,
     });
-    if (previous) void this.storage.remove(previous);
+    this.removeFromBucket(previous);
     return this.withLogoUrl(business);
+  }
+
+  // Borra del bucket las dos versiones de un logo que ya no se usa (sin
+  // esperar: si falla, queda un archivo huérfano, no un error para el dueño)
+  private removeFromBucket(keys: {
+    logoKey: string | null;
+    logoFullKey: string | null;
+  }) {
+    for (const key of [keys.logoKey, keys.logoFullKey]) {
+      if (key) void this.storage.remove(key);
+    }
   }
 }

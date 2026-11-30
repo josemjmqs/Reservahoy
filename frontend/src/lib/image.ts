@@ -53,10 +53,37 @@ export function removeServiceImage(serviceId: string) {
   return api<Service>(`/services/${serviceId}/image`, { method: "DELETE" });
 }
 
-// El logo llega ya recortado y reducido por el LogoCropper (cuadrado de 512 px)
-export async function uploadBusinessLogo(blob: Blob) {
+// Lados largos con que se intenta guardar el original del logo (el que usa la
+// Vitrina, a todo el ancho): el primero cuyo archivo quepa en el límite de la
+// API (2 MB). Con WebP siempre cabe el primero; el respaldo PNG de un Safari
+// antiguo, con una foto, puede necesitar uno menor. Nunca se agranda
+const LOGO_ORIGINAL_SIDES = [1600, 1200, 800];
+const LOGO_MAX_BYTES = 1.9 * 1024 * 1024; // bajo los 2 MB del backend
+
+// El original del logo, con su proporción, reducido para subirlo
+export async function encodeLogoOriginal(bitmap: ImageBitmap): Promise<Blob> {
+  let blob: Blob | null = null;
+  for (const side of LOGO_ORIGINAL_SIDES) {
+    const scale = Math.min(1, side / Math.max(bitmap.width, bitmap.height));
+    const canvas = document.createElement("canvas");
+    canvas.width = Math.max(1, Math.round(bitmap.width * scale));
+    canvas.height = Math.max(1, Math.round(bitmap.height * scale));
+    canvas
+      .getContext("2d")!
+      .drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+    // PNG si no hay WebP: el logo puede tener fondo transparente
+    blob = await encodeCanvas(canvas, "image/png");
+    if (blob.size <= LOGO_MAX_BYTES) break;
+  }
+  return blob!;
+}
+
+// El LogoCropper manda las dos versiones del logo: el recorte circular del
+// estilo clásico (cuadrado de 512 px) y el original reducido, para la Vitrina
+export async function uploadBusinessLogo(logo: Blob, full: Blob) {
   const body = new FormData();
-  body.append("logo", blob, fileName(blob, "logo"));
+  body.append("logo", logo, fileName(logo, "logo"));
+  body.append("logoFull", full, fileName(full, "logo-original"));
   return api<BusinessInfo>("/business/logo", { method: "POST", body });
 }
 

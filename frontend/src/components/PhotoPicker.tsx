@@ -13,7 +13,6 @@ export function PhotoPicker({
   alt = "Foto del servicio",
   hint = "Opcional. JPG, PNG o WebP; se ajusta de tamaño automáticamente",
   round = false,
-  square = false,
 }: {
   imageUrl: string | null;
   busy?: boolean;
@@ -25,15 +24,9 @@ export function PhotoPicker({
   // Vista previa circular y recortada (logo, como sale en la página pública)
   // en vez de apaisada y entera (foto)
   round?: boolean;
-  // Cuadrada y recortada (el logo en la Vitrina, que lo muestra cuadrado)
-  square?: boolean;
 }) {
   const input = useRef<HTMLInputElement>(null);
-  const shape = round
-    ? "h-20 w-20 rounded-full"
-    : square
-      ? "h-20 w-20 rounded-control"
-      : "h-20 w-28 rounded-control";
+  const shape = round ? "h-20 w-20 rounded-full" : "h-20 w-28 rounded-control";
 
   return (
     <div className="flex flex-col gap-1">
@@ -46,7 +39,7 @@ export function PhotoPicker({
           <img
             src={imageUrl}
             alt={alt}
-            className={`${shape} shrink-0 border border-gray-200 bg-gray-50 ${round || square ? "object-cover" : "object-contain"}`}
+            className={`${shape} shrink-0 border border-gray-200 bg-gray-50 ${round ? "object-cover" : "object-contain"}`}
           />
         ) : (
           <div
