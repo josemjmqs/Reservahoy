@@ -352,9 +352,9 @@ test("con la Vitrina elegida el logo se encuadra cuadrado, y con el clásico en 
   // Sin guardar: basta con elegir el estilo
   const showcase = page.getByRole("radio", { name: /Vitrina/ });
   await page.locator("label").filter({ has: showcase }).click();
-  await expect(page.getByText(/aparece cuadrado, de borde a borde/)).toBeVisible();
+  await expect(page.getByText(/Vitrina aparece de borde a borde/)).toBeVisible();
   await pickLogo();
-  await expect(cropper.getByText(/lo verán cuadrado/)).toBeVisible();
+  await expect(cropper.getByText(/lo verán de borde a borde/)).toBeVisible();
   await expect(cropper.locator("[data-crop-shape]")).toHaveAttribute(
     "data-crop-shape",
     "square",
@@ -446,4 +446,91 @@ test("el logo se sube recortado tal como se encuadró en el círculo", async ({
     expect(r).toBeGreaterThan(200);
     expect(g + b).toBeLessThan(60);
   }
+});
+
+test("con la Vitrina, un logo apaisado se sube con su proporción, sin franjas vacías", async ({
+  page,
+}) => {
+  await loginAsDemo(page);
+  await page.goto("/dashboard/settings");
+  await expect(page.getByText("Sin logo")).toBeVisible();
+  // Sin guardar: basta con elegir el estilo
+  const showcase = page.getByRole("radio", { name: /Vitrina/ });
+  await page.locator("label").filter({ has: showcase }).click();
+
+  // Imagen apaisada (200 × 100): mitad izquierda roja, derecha azul
+  const wide = await page.evaluate(() => {
+    const canvas = document.createElement("canvas");
+    canvas.width = 200;
+    canvas.height = 100;
+    const ctx = canvas.getContext("2d")!;
+    ctx.fillStyle = "#ff0000";
+    ctx.fillRect(0, 0, 100, 100);
+    ctx.fillStyle = "#0000ff";
+    ctx.fillRect(100, 0, 100, 100);
+    return canvas.toDataURL("image/png").split(",")[1];
+  });
+
+  // Responde como logoUrl la imagen que se subió, para medirla en la página
+  await page.route("**/api/business/logo", async (route) => {
+    const req = route.request();
+    const body = req.postDataBuffer()!;
+    const boundary = `--${/boundary=(.+)$/.exec(req.headers()["content-type"])![1]}`;
+    const start = body.indexOf("\r\n\r\n") + 4;
+    const end = body.indexOf(`\r\n${boundary}`, start);
+    const type = /Content-Type: (\S+)/i.exec(body.subarray(0, start).toString())![1];
+    await route.fulfill({
+      json: {
+        logoUrl: `data:${type};base64,${body.subarray(start, end).toString("base64")}`,
+      },
+    });
+  });
+
+  await page.locator('input[type="file"]').setInputFiles({
+    name: "logo.png",
+    mimeType: "image/png",
+    buffer: Buffer.from(wide, "base64"),
+  });
+  const cropper = page.getByRole("dialog", { name: "Ajustar logo" });
+  await expect(
+    cropper.getByRole("group", { name: /Encuadre del logo/ }).locator("img"),
+  ).toBeVisible();
+  // Parte con la imagen entera: se guarda sin tocar nada
+  await cropper.getByRole("button", { name: "Guardar logo" }).click();
+
+  // 512 × 256, con su contenido de borde a borde: rojo arriba y abajo a la
+  // izquierda, azul a la derecha, sin franjas blancas
+  const logo = page.getByRole("img", { name: "Logo del negocio" });
+  await expect(logo).toHaveAttribute("src", /^data:image\//);
+  const pixels = await logo.evaluate(async (img: HTMLImageElement) => {
+    await img.decode();
+    const canvas = document.createElement("canvas");
+    canvas.width = img.naturalWidth;
+    canvas.height = img.naturalHeight;
+    const ctx = canvas.getContext("2d")!;
+    ctx.drawImage(img, 0, 0);
+    const at = (x: number, y: number) => [
+      ...ctx.getImageData(x, y, 1, 1).data.slice(0, 3),
+    ];
+    const h = img.naturalHeight;
+    return {
+      w: img.naturalWidth,
+      h,
+      top: at(50, 2),
+      bottom: at(50, h - 3),
+      right: at(460, h / 2),
+    };
+  });
+  expect(pixels.w).toBe(512);
+  expect(pixels.h).toBe(256);
+  for (const [r, g, b] of [pixels.top, pixels.bottom]) {
+    expect(r).toBeGreaterThan(200);
+    expect(g + b).toBeLessThan(60);
+  }
+  const [r, g, b] = pixels.right;
+  expect(b).toBeGreaterThan(200);
+  expect(r + g).toBeLessThan(60);
+  // No se guardó el estilo: el negocio demo sigue en el clásico
+  await page.reload();
+  await expect(page.getByRole("radio", { name: /Clásico/ })).toBeChecked();
 });

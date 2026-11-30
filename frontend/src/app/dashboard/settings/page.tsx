@@ -426,7 +426,7 @@ function BusinessSection() {
                 alt="Logo del negocio"
                 hint={
                   showcase
-                    ? "Opcional. Con el estilo Vitrina aparece cuadrado, de borde a borde arriba de tu página. JPG, PNG o WebP."
+                    ? "Opcional. Con el estilo Vitrina aparece de borde a borde arriba de tu página; si es más ancho que alto, se ve entero y sin espacio arriba ni abajo. JPG, PNG o WebP."
                     : "Opcional. Aparece en tu página en un círculo, junto al nombre: puedes usar tu foto de perfil de Instagram. JPG, PNG o WebP."
                 }
                 imageUrl={logoUrl}

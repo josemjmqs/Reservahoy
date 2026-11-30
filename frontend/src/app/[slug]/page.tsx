@@ -60,15 +60,16 @@ function PublicFrame({
       className={`flex flex-1 flex-col ${showcase && !hero ? "pt-[env(safe-area-inset-top,0px)]" : ""}`}
     >
       {hero && (
-        // El logo tal como se subió (cuadrado, sin el círculo), a todo el
-        // ancho y debajo de la cámara del teléfono. En el celular se ve
-        // completo; en pantallas anchas el alto tiene un máximo y se recorta
-        // arriba y abajo para no tapar los servicios
+        // El logo tal como se subió (con su proporción: cuadrado, o apaisado
+        // si se subió con la Vitrina y no cubría el cuadrado), sin el círculo,
+        // a todo el ancho, pegado arriba y debajo de la cámara del teléfono.
+        // En el celular se ve completo; en pantallas anchas el alto tiene un
+        // máximo y se recorta arriba y abajo para no tapar los servicios
         // eslint-disable-next-line @next/next/no-img-element -- el logo ya viene reducido (512 px); no usamos el optimizador de Vercel
         <img
           src={business.logoUrl!}
           alt={`Logo de ${business.name}`}
-          className="block aspect-square max-h-[min(75vh,32rem)] w-full object-cover"
+          className="block h-auto max-h-[min(75vh,32rem)] w-full object-cover"
         />
       )}
       {children}
