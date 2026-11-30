@@ -606,15 +606,19 @@ export default function PublicPage({
           selectedIds={serviceIds}
           onToggle={toggleService}
           maxReached={serviceIds.length >= MAX_SERVICES}
+          // Sin título visible: debajo del encabezado se entiende que son los
+          // servicios. Queda para los lectores de pantalla. El aviso del
+          // máximo va en el espacio de arriba de la lista (sin alto propio: al
+          // aparecer no corre la lista bajo el dedo)
           title={
-            <SectionTitle
-              aside={
-                serviceIds.length >= MAX_SERVICES &&
-                `Máximo ${MAX_SERVICES} por reserva`
-              }
-            >
-              Servicios
-            </SectionTitle>
+            <div className="relative mt-8 mb-3">
+              <h2 className="sr-only">Servicios</h2>
+              {serviceIds.length >= MAX_SERVICES && (
+                <p className="absolute right-0 bottom-0 text-xs text-gray-500">
+                  Máximo {MAX_SERVICES} por reserva
+                </p>
+              )}
+            </div>
           }
         />
 
