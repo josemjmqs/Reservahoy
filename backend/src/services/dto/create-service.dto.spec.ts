@@ -91,6 +91,17 @@ describe('CreateServiceDto', () => {
     expect(messages).toEqual(['La duración total puede ser de hasta 30 días']);
   });
 
+  it('el máximo de la duración total va de 5 minutos a 30 días, en enteros', async () => {
+    for (const totalMaxMin of [5, 43200, null, undefined]) {
+      expect((await parse({ ...base, totalMaxMin })).errors).toEqual([]);
+    }
+    for (const totalMaxMin of [4, 43201, 60.5, '60']) {
+      expect((await parse({ ...base, totalMaxMin })).errors).toEqual([
+        'totalMaxMin',
+      ]);
+    }
+  });
+
   it('la atención va de 5 a 480 minutos, en enteros', async () => {
     for (const durationMin of [5, 480]) {
       expect((await parse({ ...base, durationMin })).errors).toEqual([]);

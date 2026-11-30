@@ -4,6 +4,8 @@ export interface Service {
   description: string | null;
   durationMin: number;
   totalMin: number | null;
+  // máximo si la duración total es un rango ("2 a 3 días"); con él, totalMin es el mínimo
+  totalMaxMin?: number | null; // opcional: un backend anterior no lo manda
   price: number | null;
   active: boolean;
   category: string | null;
