@@ -52,7 +52,7 @@ function PublicFrame({
   children: React.ReactNode;
 }) {
   const showcase = isShowcase(business);
-  const hero = showcase && business.logoUrl;
+  const hero = showcase && (business.logoFullUrl ?? business.logoUrl);
   return (
     <div
       style={brandStyle(business.brandColor)}
@@ -60,14 +60,14 @@ function PublicFrame({
       className={`flex flex-1 flex-col ${showcase && !hero ? "pt-[env(safe-area-inset-top,0px)]" : ""}`}
     >
       {hero && (
-        // El logo tal como se subió (con su proporción: cuadrado, o apaisado
-        // si se subió con la Vitrina y no cubría el cuadrado), sin el círculo,
-        // a todo el ancho, pegado arriba y debajo de la cámara del teléfono.
+        // El logo original, con su proporción (un logo subido antes de
+        // guardarlo usa el recorte, cuadrado), sin el círculo, a todo el
+        // ancho, pegado arriba y debajo de la cámara del teléfono.
         // En el celular se ve completo; en pantallas anchas el alto tiene un
         // máximo y se recorta arriba y abajo para no tapar los servicios
         // eslint-disable-next-line @next/next/no-img-element -- el logo ya viene reducido (512 px); no usamos el optimizador de Vercel
         <img
-          src={business.logoUrl!}
+          src={hero}
           alt={`Logo de ${business.name}`}
           className="block h-auto max-h-[min(75vh,32rem)] w-full object-cover"
         />

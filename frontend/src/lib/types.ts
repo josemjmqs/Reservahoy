@@ -28,7 +28,10 @@ export interface PublicBusiness {
   brandColor: string | null;
   // Sin el campo (backend anterior), el clásico
   publicStyle?: PublicStyle;
-  logoUrl: string | null;
+  logoUrl: string | null; // el recorte circular (estilo clásico)
+  // El original con su proporción, para la Vitrina; null en un logo subido
+  // antes de guardarlo (y sin el campo en un backend anterior): se usa logoUrl
+  logoFullUrl?: string | null;
   acceptsBookings: boolean;
   // Negocio de demostración: se puede probar la reserva, pero no se guarda
   demo: boolean;
@@ -170,5 +173,8 @@ export interface BusinessInfo {
   address: string | null;
   brandColor: string | null;
   publicStyle?: PublicStyle; // sin el campo (backend anterior), el clásico
-  logoUrl: string | null;
+  logoUrl: string | null; // el recorte circular (estilo clásico)
+  // El original con su proporción (Vitrina); null en un logo subido antes de
+  // guardarlo, y sin el campo en un backend anterior: se usa logoUrl
+  logoFullUrl?: string | null;
 }

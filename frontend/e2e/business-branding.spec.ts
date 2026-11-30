@@ -172,20 +172,29 @@ test("el dueño elige la Vitrina en Ajustes y la página pública la usa; el cl�
       ),
     ).toBeLessThanOrEqual(0);
 
-    // Con logo (simulado: en CI no hay R2), la página abre con el logo
-    // cuadrado, sin el círculo, de borde a borde: tan ancho como el <body>
-    // (en escritorio la barra de desplazamiento reserva su espacio al lado)
+    // Con logo (simulado: en CI no hay R2), la página abre con el original
+    // (no el recorte circular), con su proporción y sin el círculo, de borde a
+    // borde: tan ancho como el <body> (en escritorio la barra de
+    // desplazamiento reserva su espacio al lado)
     const logoUrl = `data:image/png;base64,${PNG.toString("base64")}`;
+    const logoFullUrl = await page.evaluate(() => {
+      const canvas = document.createElement("canvas");
+      canvas.width = 200;
+      canvas.height = 100;
+      canvas.getContext("2d")!.fillRect(0, 0, 200, 100);
+      return canvas.toDataURL("image/png");
+    });
     await page.route(`**/api/public/${DEMO.slug}`, async (route) => {
       const res = await route.fetch();
       await route.fulfill({
         response: res,
-        json: { ...(await res.json()), logoUrl },
+        json: { ...(await res.json()), logoUrl, logoFullUrl },
       });
     });
     await page.reload();
     const logo = page.getByAltText("Logo de Peluquería Demo");
     await expect(logo).toBeVisible();
+    await expect(logo).toHaveAttribute("src", logoFullUrl);
     const box = await logo.evaluate((img) => {
       const r = img.getBoundingClientRect();
       return {
@@ -197,7 +206,8 @@ test("el dueño elige la Vitrina en Ajustes y la página pública la usa; el cl�
       };
     });
     expect(box).toMatchObject({ left: 0, width: box.body, radius: "0px" });
-    expect(box.height).toBe(box.width);
+    // Su proporción (2:1), pegado arriba
+    expect(Math.abs(box.height - box.width / 2)).toBeLessThanOrEqual(1);
     await page.unroute(`**/api/public/${DEMO.slug}`);
 
     // De vuelta al clásico desde Ajustes: sin el atributo
@@ -294,7 +304,9 @@ test("el dueño sube y quita el logo, y la página pública lo muestra solo si h
   });
   // Antes de subirlo se encuadra en el círculo; cancelar no sube nada
   const cropper = page.getByRole("dialog", { name: "Ajustar logo" });
-  await expect(cropper.getByText("Así se verá en tu página")).toBeVisible();
+  await expect(
+    cropper.getByText("Así se verá en el estilo Clásico"),
+  ).toBeVisible();
   await cropper.getByRole("button", { name: "Cancelar" }).click();
   await expect(cropper).toBeHidden();
   await expect(page.getByText("Sin logo")).toBeVisible();
@@ -336,7 +348,7 @@ test("el dueño sube y quita el logo, y la página pública lo muestra solo si h
   ).toBeVisible();
 });
 
-test("con la Vitrina elegida el logo se encuadra cuadrado, y con el clásico en el círculo", async ({
+test("el logo se encuadra en el círculo con los dos estilos, y la vista previa del estilo elegido va primero", async ({
   page,
 }) => {
   await loginAsDemo(page);
@@ -348,17 +360,22 @@ test("con la Vitrina elegida el logo se encuadra cuadrado, y con el clásico en 
       mimeType: "image/png",
       buffer: PNG,
     });
+  // La vista previa de la Vitrina, ¿arriba de la del clásico?
+  const showcaseFirst = async () => {
+    const vitrina = await cropper.getByText("Así se verá en la Vitrina").boundingBox();
+    const clasico = await cropper
+      .getByText("Así se verá en el estilo Clásico")
+      .boundingBox();
+    return vitrina!.y < clasico!.y;
+  };
 
   // Sin guardar: basta con elegir el estilo
   const showcase = page.getByRole("radio", { name: /Vitrina/ });
   await page.locator("label").filter({ has: showcase }).click();
-  await expect(page.getByText(/Vitrina aparece de borde a borde/)).toBeVisible();
+  await expect(page.getByText(/Vitrina aparece completo, con su forma/)).toBeVisible();
   await pickLogo();
-  await expect(cropper.getByText(/lo verán de borde a borde/)).toBeVisible();
-  await expect(cropper.locator("[data-crop-shape]")).toHaveAttribute(
-    "data-crop-shape",
-    "square",
-  );
+  await expect(cropper.getByText(/dentro del círculo/)).toBeVisible();
+  expect(await showcaseFirst()).toBe(true);
   await cropper.getByRole("button", { name: "Cancelar" }).click();
   await expect(cropper).toBeHidden();
 
@@ -366,10 +383,7 @@ test("con la Vitrina elegida el logo se encuadra cuadrado, y con el clásico en 
   await page.locator("label").filter({ has: classic }).click();
   await pickLogo();
   await expect(cropper.getByText(/dentro del círculo/)).toBeVisible();
-  await expect(cropper.locator("[data-crop-shape]")).toHaveAttribute(
-    "data-crop-shape",
-    "circle",
-  );
+  expect(await showcaseFirst()).toBe(false);
   await cropper.getByRole("button", { name: "Cancelar" }).click();
   // No se guardó nada: el negocio demo sigue en el clásico
   await page.reload();
@@ -448,41 +462,41 @@ test("el logo se sube recortado tal como se encuadró en el círculo", async ({
   }
 });
 
-test("con la Vitrina, un logo apaisado se sube con su proporción, sin franjas vacías", async ({
+test("el logo se sube en dos versiones: el recorte circular y el original con su proporción", async ({
   page,
 }) => {
   await loginAsDemo(page);
   await page.goto("/dashboard/settings");
   await expect(page.getByText("Sin logo")).toBeVisible();
-  // Sin guardar: basta con elegir el estilo
-  const showcase = page.getByRole("radio", { name: /Vitrina/ });
-  await page.locator("label").filter({ has: showcase }).click();
 
-  // Imagen apaisada (200 × 100): mitad izquierda roja, derecha azul
+  // Imagen apaisada (200 × 100)
   const wide = await page.evaluate(() => {
     const canvas = document.createElement("canvas");
     canvas.width = 200;
     canvas.height = 100;
-    const ctx = canvas.getContext("2d")!;
-    ctx.fillStyle = "#ff0000";
-    ctx.fillRect(0, 0, 100, 100);
-    ctx.fillStyle = "#0000ff";
-    ctx.fillRect(100, 0, 100, 100);
+    canvas.getContext("2d")!.fillRect(0, 0, 200, 100);
     return canvas.toDataURL("image/png").split(",")[1];
   });
 
-  // Responde como logoUrl la imagen que se subió, para medirla en la página
+  // Responde con las dos partes que se subieron, como logoUrl y logoFullUrl
   await page.route("**/api/business/logo", async (route) => {
     const req = route.request();
     const body = req.postDataBuffer()!;
     const boundary = `--${/boundary=(.+)$/.exec(req.headers()["content-type"])![1]}`;
-    const start = body.indexOf("\r\n\r\n") + 4;
-    const end = body.indexOf(`\r\n${boundary}`, start);
-    const type = /Content-Type: (\S+)/i.exec(body.subarray(0, start).toString())![1];
+    const parts: Record<string, string> = {};
+    let at = body.indexOf(boundary);
+    while (at >= 0) {
+      const head = body.indexOf("\r\n\r\n", at);
+      const next = body.indexOf(`\r\n${boundary}`, head);
+      if (head < 0 || next < 0) break;
+      const headers = body.subarray(at, head).toString();
+      const name = /name="([^"]+)"/.exec(headers)![1];
+      const type = /Content-Type: (\S+)/i.exec(headers)![1];
+      parts[name] = `data:${type};base64,${body.subarray(head + 4, next).toString("base64")}`;
+      at = body.indexOf(boundary, next + 2);
+    }
     await route.fulfill({
-      json: {
-        logoUrl: `data:${type};base64,${body.subarray(start, end).toString("base64")}`,
-      },
+      json: { logoUrl: parts.logo, logoFullUrl: parts.logoFull },
     });
   });
 
@@ -495,41 +509,21 @@ test("con la Vitrina, un logo apaisado se sube con su proporción, sin franjas v
   await expect(
     cropper.getByRole("group", { name: /Encuadre del logo/ }).locator("img"),
   ).toBeVisible();
-  // Parte con la imagen entera: se guarda sin tocar nada
   await cropper.getByRole("button", { name: "Guardar logo" }).click();
 
-  // 512 × 256, con su contenido de borde a borde: rojo arriba y abajo a la
-  // izquierda, azul a la derecha, sin franjas blancas
-  const logo = page.getByRole("img", { name: "Logo del negocio" });
-  await expect(logo).toHaveAttribute("src", /^data:image\//);
-  const pixels = await logo.evaluate(async (img: HTMLImageElement) => {
-    await img.decode();
-    const canvas = document.createElement("canvas");
-    canvas.width = img.naturalWidth;
-    canvas.height = img.naturalHeight;
-    const ctx = canvas.getContext("2d")!;
-    ctx.drawImage(img, 0, 0);
-    const at = (x: number, y: number) => [
-      ...ctx.getImageData(x, y, 1, 1).data.slice(0, 3),
-    ];
-    const h = img.naturalHeight;
-    return {
-      w: img.naturalWidth,
-      h,
-      top: at(50, 2),
-      bottom: at(50, h - 3),
-      right: at(460, h / 2),
-    };
-  });
-  expect(pixels.w).toBe(512);
-  expect(pixels.h).toBe(256);
-  for (const [r, g, b] of [pixels.top, pixels.bottom]) {
-    expect(r).toBeGreaterThan(200);
-    expect(g + b).toBeLessThan(60);
-  }
-  const [r, g, b] = pixels.right;
-  expect(b).toBeGreaterThan(200);
-  expect(r + g).toBeLessThan(60);
+  const preview = page.getByRole("img", { name: "Logo del negocio" });
+  const size = () =>
+    preview.evaluate(async (img: HTMLImageElement) => {
+      await img.decode();
+      return [img.naturalWidth, img.naturalHeight];
+    });
+  // En el clásico, la miniatura es el recorte: 512 × 512
+  await expect(preview).toHaveAttribute("src", /^data:image\//);
+  expect(await size()).toEqual([512, 512]);
+  // Con la Vitrina elegida (sin guardar), el original: 200 × 100, sin agrandar
+  const showcase = page.getByRole("radio", { name: /Vitrina/ });
+  await page.locator("label").filter({ has: showcase }).click();
+  await expect.poll(size).toEqual([200, 100]);
   // No se guardó el estilo: el negocio demo sigue en el clásico
   await page.reload();
   await expect(page.getByRole("radio", { name: /Clásico/ })).toBeChecked();
