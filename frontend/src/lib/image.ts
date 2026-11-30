@@ -55,9 +55,10 @@ export function removeServiceImage(serviceId: string) {
 
 // Lados largos con que se intenta guardar el original del logo (el que usa la
 // Vitrina, a todo el ancho): el primero cuyo archivo quepa en el límite de la
-// API (2 MB). Con WebP siempre cabe el primero; el respaldo PNG de un Safari
-// antiguo, con una foto, puede necesitar uno menor. Nunca se agranda
-const LOGO_ORIGINAL_SIDES = [1600, 1200, 800];
+// API (2 MB). 2560 px para que llene una pantalla grande sin agrandarse; un
+// logo con mucho detalle, como una foto, o el respaldo PNG de un Safari
+// antiguo pueden necesitar uno menor. Nunca se agranda
+const LOGO_ORIGINAL_SIDES = [2560, 1600, 1200, 800];
 const LOGO_MAX_BYTES = 1.9 * 1024 * 1024; // bajo los 2 MB del backend
 
 // El original del logo, con su proporción, reducido para subirlo

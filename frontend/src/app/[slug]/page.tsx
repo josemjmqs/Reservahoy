@@ -63,18 +63,18 @@ function PublicFrame({
         // El logo original, con su proporción (un logo subido antes de
         // guardarlo usa el recorte, cuadrado), sin el círculo, entero (nunca
         // recortado), pegado arriba y debajo de la cámara del teléfono, al
-        // centro. Tan grande como quepa: el ancho de la pantalla y hasta el 75%
-        // de su alto (para que se vea que siguen los servicios), pero nunca
-        // más grande que la imagen guardada, así no se pixela: un logo de
-        // 1600 px llena el celular y se ve grande en el computador; uno
-        // antiguo de 512 px se queda en su tamaño. En el celular o si es
-        // apaisado llena el ancho; si no, va con el fondo de la página a los
-        // lados
+        // centro. Tan grande como quepa: todo el ancho de la pantalla y hasta
+        // el 75% de su alto (para que se vea que siguen los servicios). Se
+        // agranda si hace falta (el original se guarda de hasta 2560 px, así
+        // que casi nunca; un logo antiguo de 512 px sí). Un logo apaisado
+        // llena el ancho; uno cuadrado o alto llega al 75% del alto y queda
+        // con el fondo de la página a los lados (object-contain dentro de la
+        // caja de todo el ancho)
         // eslint-disable-next-line @next/next/no-img-element -- el logo ya viene reducido; no usamos el optimizador de Vercel
         <img
           src={hero}
           alt={`Logo de ${business.name}`}
-          className="mx-auto block h-auto max-h-[75vh] w-auto max-w-full"
+          className="block h-auto max-h-[75vh] w-full object-contain"
         />
       )}
       {children}
