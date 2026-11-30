@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { api } from "@/lib/api";
 import { Button, Card, Field, Input, Textarea } from "@/components/ui";
-import { formatTotal } from "@/lib/format";
+import { formatTotalRange } from "@/lib/format";
 import { removeServiceImage, uploadServiceImage } from "@/lib/image";
 import { PhotoPicker } from "@/components/PhotoPicker";
 import { PriceInput } from "@/components/PriceInput";
@@ -29,6 +29,8 @@ const empty = {
   description: "",
   durationMin: "30", // texto, para que el campo pueda quedar vacío mientras se escribe
   totalMin: "",
+  totalRange: false, // la duración total es un rango ("2 a 3 días")
+  totalMaxMin: "",
   price: "",
 };
 
@@ -47,6 +49,13 @@ function formPath(f: ServiceForm): string[] {
 
 const fetchServices = () => api<Service[]>("/services");
 
+// Máximo de la duración total en minutos, o null si no es un rango
+function totalMax(f: ServiceForm): number | null {
+  return f.totalRange && f.totalMin !== "" && f.totalMaxMin !== ""
+    ? Number(f.totalMaxMin)
+    : null;
+}
+
 // Campos de un servicio, iguales al crear y al editar
 function ServiceFields({
   value,
@@ -60,6 +69,7 @@ function ServiceFields({
   editing?: boolean;
 }) {
   const set = (patch: Partial<ServiceForm>) => onChange({ ...value, ...patch });
+  const range = value.totalRange && value.totalMin !== "";
   // Sugerencias de un nivel: las que ya existen dentro de `parent`
   const optionsIn = (parent: string[]) => [
     ...new Set(
@@ -148,18 +158,47 @@ function ServiceFields({
           required
         />
       </Field>
-      <Field
-        label="Duración total del servicio"
-        hint="Opcional, solo necesario si el servicio tiene una duración mayor al tiempo de atención"
-      >
-        <DurationInput
-          value={value.totalMin}
-          onChange={(totalMin) => set({ totalMin })}
-          // no menor que el tiempo de atención (lo revisa también el backend)
-          minMinutes={Math.max(5, Number(value.durationMin) || 5)}
-          maxMinutes={TOTAL_MAX}
-        />
-      </Field>
+      {/* el rango va fuera del <label> de la duración: cada campo con el suyo */}
+      <div className="flex min-w-0 flex-col gap-2">
+        <Field
+          label={
+            range ? "Duración total, desde" : "Duración total del servicio"
+          }
+          hint="Opcional, solo necesario si el servicio tiene una duración mayor al tiempo de atención"
+        >
+          <DurationInput
+            value={value.totalMin}
+            onChange={(totalMin) => set({ totalMin })}
+            // no menor que el tiempo de atención (lo revisa también el backend)
+            minMinutes={Math.max(5, Number(value.durationMin) || 5)}
+            maxMinutes={TOTAL_MAX}
+          />
+        </Field>
+        {value.totalMin !== "" && (
+          <label className="flex w-fit cursor-pointer items-center gap-2 text-sm font-medium text-gray-700">
+            <input
+              type="checkbox"
+              checked={value.totalRange}
+              onChange={(e) => set({ totalRange: e.target.checked })}
+              className="h-4 w-4 rounded border-gray-300 accent-indigo-600"
+            />
+            Es un rango (ej. 2 a 3 días)
+          </label>
+        )}
+        {range && (
+          <Field label="Hasta">
+            <DurationInput
+              value={value.totalMaxMin}
+              onChange={(totalMaxMin) => set({ totalMaxMin })}
+              // mayor que el mínimo (lo revisa también el backend)
+              minMinutes={Number(value.totalMin) + 1}
+              maxMinutes={TOTAL_MAX}
+              unitLabel="Unidad del máximo"
+              required
+            />
+          </Field>
+        )}
+      </div>
       <Field label="Precio (CLP)" hint="Opcional">
         <PriceInput value={value.price} onChange={(price) => set({ price })} />
       </Field>
@@ -243,6 +282,7 @@ export default function ServicesPage() {
             description: form.description,
           }),
           ...(form.totalMin !== "" && { totalMin: Number(form.totalMin) }),
+          ...(totalMax(form) !== null && { totalMaxMin: totalMax(form) }),
           ...(form.price !== "" && { price: Number(form.price) }),
         }),
       });
@@ -290,6 +330,8 @@ export default function ServicesPage() {
       description: s.description ?? "",
       durationMin: String(s.durationMin),
       totalMin: s.totalMin === null ? "" : String(s.totalMin),
+      totalRange: Boolean(s.totalMaxMin),
+      totalMaxMin: s.totalMaxMin ? String(s.totalMaxMin) : "",
       price: s.price === null ? "" : String(s.price),
     });
   }
@@ -299,9 +341,11 @@ export default function ServicesPage() {
     const [category, ...subcategories] = formPath(edit);
     // sin subcategorías antes ni ahora no se mandan (así un backend anterior
     // a las subcategorías no rechaza la edición)
-    const hadSubcategories = Boolean(
-      services.find((s) => s.id === id)?.subcategories?.length,
-    );
+    const current = services.find((s) => s.id === id);
+    const hadSubcategories = Boolean(current?.subcategories?.length);
+    // igual con el máximo de la duración total (un backend anterior no lo conoce)
+    const maxMin = totalMax(edit);
+    const sendMax = maxMin !== null || Boolean(current?.totalMaxMin);
     try {
       await api(`/services/${id}`, {
         method: "PATCH",
@@ -314,6 +358,7 @@ export default function ServicesPage() {
           }),
           description: edit.description,
           totalMin: edit.totalMin === "" ? null : Number(edit.totalMin),
+          ...(sendMax && { totalMaxMin: maxMin }),
           price: edit.price === "" ? null : Number(edit.price),
         }),
       });
@@ -389,7 +434,8 @@ export default function ServicesPage() {
           </div>
           <p className="mt-0.5 text-sm text-gray-600">
             {s.durationMin} min de atención
-            {s.totalMin && ` · total ${formatTotal(s.totalMin)}`}
+            {s.totalMin &&
+              ` · total ${formatTotalRange(s.totalMin, s.totalMaxMin)}`}
             {s.price !== null && ` · $${s.price.toLocaleString("es-CL")}`}
           </p>
           {s.description && (

@@ -28,11 +28,15 @@ export function DurationInput({
   onChange,
   minMinutes,
   maxMinutes,
+  unitLabel = "Unidad",
+  required,
 }: {
   value: string;
   onChange: (minutes: string) => void;
   minMinutes: number;
   maxMinutes: number;
+  unitLabel?: string; // nombre del selector de unidad (distinto si hay dos)
+  required?: boolean;
 }) {
   const [unitId, setUnitId] = useState<UnitId>(() => unitFor(value));
   const unit = UNITS.find((u) => u.id === unitId)!;
@@ -49,11 +53,12 @@ export function DurationInput({
         min={Math.ceil(minMinutes / unit.factor)}
         max={Math.floor(maxMinutes / unit.factor)}
         value={amount}
+        required={required}
         onChange={(e) => onChange(toMinutes(e.target.value, unit.factor))}
         className="min-w-0 flex-1"
       />
       <select
-        aria-label="Unidad"
+        aria-label={unitLabel}
         value={unitId}
         // se mantiene el número escrito y cambia lo que significa: 2 min -> 2 horas
         onChange={(e) => {

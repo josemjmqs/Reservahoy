@@ -15,6 +15,7 @@ import {
   capitalize,
   formatTime,
   formatTotal,
+  hasLongerTotal,
   publicDuration,
 } from "@/lib/format";
 import { brandStyle } from "@/lib/brand";
@@ -434,7 +435,7 @@ export default function PublicPage({
     : null;
   const summary = [
     selected.length === 1
-      ? publicDuration(selected[0].durationMin, selected[0].totalMin)
+      ? publicDuration(selected[0])
       : `${selected.length} servicios seguidos · ${formatTotal(totalMin)}`,
     totalPrice !== null && `$${totalPrice.toLocaleString("es-CL")}`,
   ]
@@ -641,7 +642,7 @@ export default function PublicPage({
                           </p>
                           <p className="text-sm text-gray-500">
                             {[
-                              publicDuration(s.durationMin, s.totalMin),
+                              publicDuration(s),
                               s.price !== null &&
                                 `$${s.price.toLocaleString("es-CL")}`,
                             ]
@@ -769,9 +770,7 @@ export default function PublicPage({
             )}
 
             <SectionTitle id="dia-y-hora">Día y hora</SectionTitle>
-            {selected.some(
-              (s) => s.totalMin && s.totalMin !== s.durationMin,
-            ) && (
+            {selected.some(hasLongerTotal) && (
               <p className="mb-3 text-sm text-gray-600">
                 Elige la hora en que llegarás al local.
               </p>

@@ -186,6 +186,69 @@ describe('duración total de servicios', () => {
   });
 });
 
+describe('duración total como rango', () => {
+  it('guarda un rango con mínimo y máximo', async () => {
+    const s = await service.create(userId, {
+      name: 'Reparación',
+      durationMin: 15,
+      totalMin: 2880,
+      totalMaxMin: 4320,
+    });
+    expect([s.totalMin, s.totalMaxMin]).toEqual([2880, 4320]);
+  });
+
+  it('rechaza un máximo sin mínimo, igual o menor que el mínimo', async () => {
+    await expect(
+      service.create(userId, {
+        name: 'Sin mínimo',
+        durationMin: 15,
+        totalMaxMin: 60,
+      }),
+    ).rejects.toThrow(
+      new BadRequestException(
+        'Para usar un rango, indica también la duración total mínima',
+      ),
+    );
+    for (const totalMaxMin of [120, 90]) {
+      await expect(
+        service.create(userId, {
+          name: 'Al revés',
+          durationMin: 15,
+          totalMin: 120,
+          totalMaxMin,
+        }),
+      ).rejects.toThrow(
+        new BadRequestException(
+          'El máximo de la duración total debe ser mayor que el mínimo',
+        ),
+      );
+    }
+  });
+
+  it('al editar compara con lo guardado y quitar el total quita el máximo', async () => {
+    const s = await service.create(userId, {
+      name: 'Arreglo',
+      durationMin: 15,
+      totalMin: 60,
+      totalMaxMin: 120,
+    });
+    // subir el mínimo por sobre el máximo guardado
+    await expect(
+      service.update(userId, s.id, { totalMin: 180 }),
+    ).rejects.toThrow(BadRequestException);
+    // cambiar solo el máximo
+    const longer = await service.update(userId, s.id, { totalMaxMin: 240 });
+    expect([longer.totalMin, longer.totalMaxMin]).toEqual([60, 240]);
+    // dejarlo como un solo valor
+    const single = await service.update(userId, s.id, { totalMaxMin: null });
+    expect([single.totalMin, single.totalMaxMin]).toEqual([60, null]);
+    // quitar la duración total con rango quita también el máximo
+    await service.update(userId, s.id, { totalMaxMin: 120 });
+    const none = await service.update(userId, s.id, { totalMin: null });
+    expect([none.totalMin, none.totalMaxMin]).toEqual([null, null]);
+  });
+});
+
 describe('foto de servicios', () => {
   let serviceId: string;
 

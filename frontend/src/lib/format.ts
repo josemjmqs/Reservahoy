@@ -26,9 +26,34 @@ export function formatTime(iso: string, timeZone: string): string {
   });
 }
 
+// Duración total como rango: con la misma unidad, una sola vez ("2 a 3 días",
+// "30 a 45 min", "1 a 2 h"); si no, cada extremo con la suya ("12 h a 2 días")
+export function formatTotalRange(min: number, max?: number | null): string {
+  if (!max || max === min) return formatTotal(min);
+  if (min % 1440 === 0 && max % 1440 === 0) {
+    return `${min / 1440} a ${max / 1440} días`;
+  }
+  if (max < 60) return `${min} a ${max} min`;
+  if (min >= 60 && min % 60 === 0 && max % 60 === 0 && max % 1440 !== 0) {
+    return `${min / 60} a ${max / 60} h`;
+  }
+  return `${formatTotal(min)} a ${formatTotal(max)}`;
+}
+
+type ServiceDuration = {
+  durationMin: number;
+  totalMin: number | null;
+  totalMaxMin?: number | null;
+};
+
+// Si el servicio dura más que la atención (el cliente deja algo y vuelve)
+export function hasLongerTotal(s: ServiceDuration): boolean {
+  return Boolean(s.totalMaxMin || (s.totalMin && s.totalMin !== s.durationMin));
+}
+
 // Duración que se muestra al cliente en la página pública
-export function publicDuration(durationMin: number, totalMin: number | null): string {
-  return formatTotal(
-    totalMin && totalMin !== durationMin ? totalMin : durationMin,
-  );
+export function publicDuration(s: ServiceDuration): string {
+  return hasLongerTotal(s) && s.totalMin
+    ? formatTotalRange(s.totalMin, s.totalMaxMin)
+    : formatTotal(s.durationMin);
 }
