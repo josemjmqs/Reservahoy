@@ -1,4 +1,5 @@
-import { expect, test } from "@playwright/test";
+import { expect, test, type Page } from "@playwright/test";
+import { loginAsDemo, loginAsStaff } from "./helpers";
 
 // El panel se instala como app (PWA) con public/panel.webmanifest, que solo
 // enlazan el panel y /login (lib/panel-app.ts): agregar a inicio la página de
@@ -72,4 +73,107 @@ test("Chromium puede instalar el panel desde el login", async ({
     "Page.getInstallabilityErrors",
   );
   expect(installabilityErrors).toEqual([]);
+});
+
+// "Instalar la app" en Ajustes (InstallAppCard, lib/install.ts). Se simula el
+// teléfono con su navegador (userAgent): en Chromium no se puede usar el
+// dispositivo completo de Playwright, que pide WebKit
+
+const IPHONE_UA =
+  "Mozilla/5.0 (iPhone; CPU iPhone OS 18_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.5 Mobile/15E148 Safari/604.1";
+const ANDROID_UA =
+  "Mozilla/5.0 (Linux; Android 15; Pixel 9) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/141.0.0.0 Mobile Safari/537.36";
+
+const installHeading = (page: Page) =>
+  page.getByRole("heading", { name: "Instalar la app" });
+
+async function openSettings(page: Page) {
+  await page.goto("/dashboard/settings");
+  await expect(page.getByRole("heading", { name: "Ajustes" })).toBeVisible();
+  // La tarjeta de notificaciones carga después: con ella, la página ya está completa
+  await expect(page.getByText("Correo cuando entra una reserva")).toBeVisible();
+}
+
+test.describe("en un iPhone", () => {
+  test.use({
+    userAgent: IPHONE_UA,
+    viewport: { width: 280, height: 740 },
+    isMobile: true,
+    hasTouch: true,
+  });
+
+  test("Ajustes muestra cómo agregarla a inicio, y que adentro se inicia sesión una vez", async ({
+    page,
+  }) => {
+    await loginAsDemo(page);
+    await openSettings(page);
+    const card = page.locator("section", { has: installHeading(page) });
+    await expect(card).toContainText("Compartir");
+    await expect(card).toContainText("Agregar a inicio");
+    await expect(card).toContainText("vuelve a iniciar sesión");
+    // En iPhone no hay cómo instalar con un botón
+    await expect(card.getByRole("button")).toHaveCount(0);
+    // Cabe a 280 px (mobile-viewports.spec.ts no la ve: usa el navegador de
+    // escritorio, donde la tarjeta no aparece)
+    expect(
+      await page.evaluate(() => document.documentElement.scrollWidth),
+    ).toBeLessThanOrEqual(280);
+  });
+
+  test("abierta desde el ícono de inicio, no ofrece instalarla", async ({
+    page,
+  }) => {
+    await page.addInitScript(() =>
+      Object.defineProperty(navigator, "standalone", { get: () => true }),
+    );
+    await loginAsDemo(page);
+    await openSettings(page);
+    await expect(installHeading(page)).toHaveCount(0);
+  });
+});
+
+test.describe("en Android, sin la ventana de instalar de Chrome", () => {
+  test.use({
+    userAgent: ANDROID_UA,
+    viewport: { width: 360, height: 740 },
+    isMobile: true,
+    hasTouch: true,
+  });
+
+  test("el profesional también ve los pasos del menú", async ({ page }) => {
+    await loginAsStaff(page);
+    await openSettings(page);
+    const card = page.locator("section", { has: installHeading(page) });
+    await expect(card).toContainText("Instalar app");
+    await expect(card).toContainText("Agregar a la pantalla principal");
+  });
+});
+
+test("en un computador, el botón Instalar aparece solo si el navegador lo ofrece", async ({
+  page,
+}) => {
+  await loginAsDemo(page);
+  await openSettings(page);
+  await expect(installHeading(page)).toHaveCount(0);
+
+  // El evento de Chrome, simulado: Chromium sin pantalla no lo manda
+  await page.evaluate(() => {
+    const e = new Event("beforeinstallprompt", { cancelable: true });
+    Object.assign(e, {
+      prompt: async () => {
+        (window as unknown as { prompted: boolean }).prompted = true;
+      },
+      userChoice: Promise.resolve({ outcome: "accepted" }),
+    });
+    window.dispatchEvent(e);
+  });
+  await page.getByRole("button", { name: "Instalar" }).click();
+  await expect
+    .poll(() =>
+      page.evaluate(() => (window as unknown as { prompted?: boolean }).prompted),
+    )
+    .toBe(true);
+
+  await page.evaluate(() => window.dispatchEvent(new Event("appinstalled")));
+  await expect(page.getByRole("status")).toContainText("Listo");
 });

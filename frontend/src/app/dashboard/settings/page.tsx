@@ -8,6 +8,7 @@ import {
 } from "react";
 import Link from "next/link";
 import { ColorPicker } from "@/components/ColorPicker";
+import { InstallAppCard } from "@/components/InstallAppCard";
 import { LogoCropper } from "@/components/LogoCropper";
 import { PhotoPicker } from "@/components/PhotoPicker";
 import { Button, buttonClass, Field, Input } from "@/components/ui";
@@ -639,6 +640,9 @@ export default function SettingsPage() {
         )}
         {error && <p className="mt-2 text-sm text-red-600">{error}</p>}
       </div>
+
+      {/* Solo si se puede instalar y todavía no se abrió como app */}
+      <InstallAppCard />
 
       <h2 className="mb-2 mt-6 text-sm font-medium text-gray-900">
         Ayuda y sugerencias

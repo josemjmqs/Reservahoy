@@ -16,6 +16,9 @@ import {
 } from "@/components/icons";
 import { isOwner, MeProvider } from "@/lib/me";
 import { clearDrafts } from "@/lib/photo-drafts";
+// Desde que carga el panel: Chrome avisa que se puede instalar al cargar la
+// página, antes de que se abra Ajustes (InstallAppCard)
+import "@/lib/install";
 import type { Me } from "@/lib/types";
 
 // ownerOnly: pestañas que un profesional no ve (Servicios y Equipo son del
