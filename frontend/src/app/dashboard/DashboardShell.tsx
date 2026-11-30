@@ -179,7 +179,10 @@ export function DashboardShell({
 
   return (
     <div className="min-h-screen">
-      <header className="border-b border-gray-200 bg-white">
+      {/* pt: en la app instalada (lib/panel-app.ts) el blanco del encabezado
+          sigue bajo la barra de la hora si el sistema dibuja la página ahí; en
+          el navegador vale 0 */}
+      <header className="border-b border-gray-200 bg-white pt-[env(safe-area-inset-top,0px)]">
         <div className="mx-auto flex max-w-3xl items-center justify-between gap-3 px-4 py-2 sm:px-6 sm:py-3">
           <div className="min-w-0">
             <p className="truncate font-semibold tracking-tight">

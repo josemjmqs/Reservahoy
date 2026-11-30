@@ -27,16 +27,31 @@ test("el manifest del panel abre la Agenda como app, con sus íconos", async ({
   }
 });
 
-test("solo el panel y el login enlazan el manifest", async ({ request }) => {
+test("solo el panel y el login enlazan el manifest y se abren como app en iPhone", async ({
+  request,
+}) => {
   // El HTML que manda el servidor: el panel lo enlaza aunque no haya sesión
   // (después lleva al login en el navegador)
   for (const path of ["/dashboard/agenda", "/login"]) {
     const html = await (await request.get(path)).text();
     expect(html, path).toContain('rel="manifest" href="/panel.webmanifest"');
+    expect(html, path).toContain(
+      '<meta name="apple-mobile-web-app-title" content="Reservahoy"/>',
+    );
+    expect(html, path).toContain(
+      '<meta name="apple-mobile-web-app-status-bar-style" content="default"/>',
+    );
+    expect(html, path).toContain('<meta name="theme-color" content="#ffffff"/>');
+    // El viewport del panel se suma al de app/layout.tsx, no lo reemplaza
+    expect(html, path).toContain("viewport-fit=cover");
   }
+  // La página pública lleva arriba el color del negocio: ni el manifest ni la
+  // barra blanca del panel
   for (const path of ["/demo-peluqueria", "/", "/register"]) {
     const html = await (await request.get(path)).text();
     expect(html, path).not.toContain('rel="manifest"');
+    expect(html, path).not.toContain("apple-mobile-web-app-title");
+    expect(html, path).not.toContain('name="theme-color"');
   }
 });
 
