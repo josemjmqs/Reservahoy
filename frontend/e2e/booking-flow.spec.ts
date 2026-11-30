@@ -183,6 +183,23 @@ test("abrir una categoría desplaza la página hasta su contenido", async ({
   const cortes = page.getByRole("button", { name: /^Cortes/ });
   await expect(cortes).toBeVisible();
   const scrollY = () => page.evaluate(() => window.scrollY);
+  // dónde queda la página cuando termina de deslizarse (sin moverse en dos
+  // lecturas seguidas)
+  const settledScrollY = async () => {
+    let last = -1;
+    await expect
+      .poll(
+        async () => {
+          const y = await scrollY();
+          const still = y === last;
+          last = y;
+          return still;
+        },
+        { intervals: [150] },
+      )
+      .toBe(true);
+    return last;
+  };
   expect(await scrollY()).toBe(0);
   await cortes.click();
   // Cortes trae más de lo que cabe bajo el encabezado del negocio
@@ -199,11 +216,11 @@ test("abrir una categoría desplaza la página hasta su contenido", async ({
     page.getByText("Corte en capas", { exact: true }),
   ).toBeInViewport();
 
-  // cerrar no baja la página (puede subir sola si la página queda más corta)
-  const before = await scrollY();
+  // cerrar no baja la página (puede subir sola si la página queda más corta).
+  // Se mide cuando terminó de deslizarse al abrir Mujer
+  const before = await settledScrollY();
   await page.getByRole("button", { name: /^Mujer/ }).click();
-  await page.waitForTimeout(800);
-  expect(await scrollY()).toBeLessThanOrEqual(before);
+  expect(await settledScrollY()).toBeLessThanOrEqual(before);
 });
 
 // En una pantalla grande las categorías van una al lado de otra (y abrir una
