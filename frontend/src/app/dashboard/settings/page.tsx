@@ -195,7 +195,8 @@ const PUBLIC_STYLES: {
   {
     value: "SHOWCASE",
     name: "Vitrina",
-    description: "Tu logo en grande arriba y toda la página con el tono de tu color.",
+    description:
+      "Tu logo de borde a borde arriba y toda la página con el tono de tu color.",
   },
 ];
 
@@ -218,9 +219,16 @@ function StylePreview({
       className="flex h-24 flex-col overflow-hidden rounded-[10px] border border-line bg-gray-50"
     >
       {showcase ? (
-        // El logo (un círculo del color del negocio) y el nombre, centrados
-        <span className="flex flex-col items-center gap-1.5 pt-2.5">
-          <span className="block size-7 rounded-full bg-brand ring-2 ring-white" />
+        // El logo de borde a borde (un bloque del color del negocio, con el
+        // dibujo de una imagen) y el nombre centrado debajo
+        <span className="flex flex-col items-center gap-2">
+          <span className="flex h-9 w-full items-center justify-center bg-brand text-brand-fg/70">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.75} className="h-5 w-5">
+              <rect x="3" y="4" width="18" height="16" rx="2" />
+              <circle cx="9" cy="10" r="1.75" />
+              <path d="m21 16-5-5-9 9" />
+            </svg>
+          </span>
           <span className="block h-2.5 w-20 rounded-full bg-gray-900" />
         </span>
       ) : (
@@ -360,6 +368,9 @@ function BusinessSection() {
     }
   }
 
+  // El logo se encuadra con la forma del estilo elegido (aunque no esté guardado)
+  const showcase = form?.publicStyle === "SHOWCASE";
+
   return (
     <>
       <h2 className="mb-2 mt-6 text-sm font-medium text-gray-900">
@@ -406,11 +417,18 @@ function BusinessSection() {
               />
             </Field>
             <div>
+              {/* Con la forma del estilo elegido abajo (aunque no esté
+                  guardado): círculo en el clásico, cuadrado en la Vitrina */}
               <PhotoPicker
                 noun="logo"
-                round
+                round={!showcase}
+                square={showcase}
                 alt="Logo del negocio"
-                hint="Opcional. Aparece en tu página en un círculo, junto al nombre: puedes usar tu foto de perfil de Instagram. JPG, PNG o WebP."
+                hint={
+                  showcase
+                    ? "Opcional. Con el estilo Vitrina aparece cuadrado, de borde a borde arriba de tu página. JPG, PNG o WebP."
+                    : "Opcional. Aparece en tu página en un círculo, junto al nombre: puedes usar tu foto de perfil de Instagram. JPG, PNG o WebP."
+                }
                 imageUrl={logoUrl}
                 busy={logoBusy}
                 onPick={(file) => {
@@ -423,6 +441,7 @@ function BusinessSection() {
                 <LogoCropper
                   file={logoFile}
                   businessName={form.name}
+                  shape={showcase ? "square" : "circle"}
                   // El color del formulario, aunque no esté guardado todavía
                   brandColor={
                     /^#[0-9a-f]{6}$/i.test(form.brandColor)

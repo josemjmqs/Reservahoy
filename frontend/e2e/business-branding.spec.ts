@@ -172,6 +172,34 @@ test("el dueño elige la Vitrina en Ajustes y la página pública la usa; el cl�
       ),
     ).toBeLessThanOrEqual(0);
 
+    // Con logo (simulado: en CI no hay R2), la página abre con el logo
+    // cuadrado, sin el círculo, de borde a borde: tan ancho como el <body>
+    // (en escritorio la barra de desplazamiento reserva su espacio al lado)
+    const logoUrl = `data:image/png;base64,${PNG.toString("base64")}`;
+    await page.route(`**/api/public/${DEMO.slug}`, async (route) => {
+      const res = await route.fetch();
+      await route.fulfill({
+        response: res,
+        json: { ...(await res.json()), logoUrl },
+      });
+    });
+    await page.reload();
+    const logo = page.getByAltText("Logo de Peluquería Demo");
+    await expect(logo).toBeVisible();
+    const box = await logo.evaluate((img) => {
+      const r = img.getBoundingClientRect();
+      return {
+        left: r.left,
+        width: Math.round(r.width),
+        height: Math.round(r.height),
+        body: Math.round(document.body.getBoundingClientRect().width),
+        radius: getComputedStyle(img).borderRadius,
+      };
+    });
+    expect(box).toMatchObject({ left: 0, width: box.body, radius: "0px" });
+    expect(box.height).toBe(box.width);
+    await page.unroute(`**/api/public/${DEMO.slug}`);
+
     // De vuelta al clásico desde Ajustes: sin el atributo
     await page.goto("/dashboard/settings");
     await page.locator("label").filter({ has: classic }).click();
@@ -306,6 +334,46 @@ test("el dueño sube y quita el logo, y la página pública lo muestra solo si h
   await expect(
     page.getByRole("img", { name: "Logo de Peluquería Demo" }),
   ).toBeVisible();
+});
+
+test("con la Vitrina elegida el logo se encuadra cuadrado, y con el clásico en el círculo", async ({
+  page,
+}) => {
+  await loginAsDemo(page);
+  await page.goto("/dashboard/settings");
+  const cropper = page.getByRole("dialog", { name: "Ajustar logo" });
+  const pickLogo = () =>
+    page.locator('input[type="file"]').setInputFiles({
+      name: "logo.png",
+      mimeType: "image/png",
+      buffer: PNG,
+    });
+
+  // Sin guardar: basta con elegir el estilo
+  const showcase = page.getByRole("radio", { name: /Vitrina/ });
+  await page.locator("label").filter({ has: showcase }).click();
+  await expect(page.getByText(/aparece cuadrado, de borde a borde/)).toBeVisible();
+  await pickLogo();
+  await expect(cropper.getByText(/lo verán cuadrado/)).toBeVisible();
+  await expect(cropper.locator("[data-crop-shape]")).toHaveAttribute(
+    "data-crop-shape",
+    "square",
+  );
+  await cropper.getByRole("button", { name: "Cancelar" }).click();
+  await expect(cropper).toBeHidden();
+
+  const classic = page.getByRole("radio", { name: /Clásico/ });
+  await page.locator("label").filter({ has: classic }).click();
+  await pickLogo();
+  await expect(cropper.getByText(/dentro del círculo/)).toBeVisible();
+  await expect(cropper.locator("[data-crop-shape]")).toHaveAttribute(
+    "data-crop-shape",
+    "circle",
+  );
+  await cropper.getByRole("button", { name: "Cancelar" }).click();
+  // No se guardó nada: el negocio demo sigue en el clásico
+  await page.reload();
+  await expect(classic).toBeChecked();
 });
 
 test("el logo se sube recortado tal como se encuadró en el círculo", async ({
