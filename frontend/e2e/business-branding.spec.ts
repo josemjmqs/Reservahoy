@@ -177,13 +177,19 @@ test("el dueño elige la Vitrina en Ajustes y la página pública la usa; el cl�
     // borde: tan ancho como el <body> (en escritorio la barra de
     // desplazamiento reserva su espacio al lado)
     const logoUrl = `data:image/png;base64,${PNG.toString("base64")}`;
-    const logoFullUrl = await page.evaluate(() => {
-      const canvas = document.createElement("canvas");
-      canvas.width = 200;
-      canvas.height = 100;
-      canvas.getContext("2d")!.fillRect(0, 0, 200, 100);
-      return canvas.toDataURL("image/png");
-    });
+    const image = (w: number, h: number) =>
+      page.evaluate(
+        ([w, h]) => {
+          const canvas = document.createElement("canvas");
+          canvas.width = w;
+          canvas.height = h;
+          canvas.getContext("2d")!.fillRect(0, 0, w, h);
+          return canvas.toDataURL("image/png");
+        },
+        [w, h],
+      );
+    // Más ancho que la pantalla (280 px): la llena
+    let logoFullUrl = await image(800, 400);
     await page.route(`**/api/public/${DEMO.slug}`, async (route) => {
       const res = await route.fetch();
       await route.fulfill({
@@ -208,6 +214,22 @@ test("el dueño elige la Vitrina en Ajustes y la página pública la usa; el cl�
     expect(box).toMatchObject({ left: 0, width: box.body, radius: "0px" });
     // Su proporción (2:1), pegado arriba
     expect(Math.abs(box.height - box.width / 2)).toBeLessThanOrEqual(1);
+
+    // Uno más chico que la pantalla no se agranda (se pixelaría): queda con
+    // su tamaño, al centro
+    logoFullUrl = await image(100, 50);
+    await page.reload();
+    await expect(logo).toHaveAttribute("src", logoFullUrl);
+    const small = await logo.evaluate((img) => {
+      const r = img.getBoundingClientRect();
+      const body = document.body.getBoundingClientRect().width;
+      return {
+        width: Math.round(r.width),
+        height: Math.round(r.height),
+        centered: Math.abs(r.left - (body - r.width) / 2) <= 1,
+      };
+    });
+    expect(small).toEqual({ width: 100, height: 50, centered: true });
     await page.unroute(`**/api/public/${DEMO.slug}`);
 
     // De vuelta al clásico desde Ajustes: sin el atributo
