@@ -220,16 +220,56 @@ test("en la Vitrina sin logo, el nombre se alinea con la grilla de categorías",
   });
   await page.setViewportSize({ width: 1280, height: 800 });
   await page.goto(`/${DEMO.slug}`);
-  const left = async (name: string) =>
-    (await page.getByRole("heading", { name }).boundingBox())!.x;
-  const grid = await left("Servicios");
-  expect(await left("Peluquería Demo")).toBeCloseTo(grid, 0);
-  // y es el de la primera tarjeta (su encabezado va dentro del borde de 1 px),
-  // no el de la columna angosta
+  const name = (await page
+    .getByRole("heading", { name: "Peluquería Demo" })
+    .boundingBox())!.x;
+  // el de la primera tarjeta (su encabezado va dentro del borde de 1 px), no
+  // el de la columna angosta
   const card = (await page
     .getByRole("button", { name: /^Cortes/ })
     .boundingBox())!.x;
-  expect(Math.abs(card - grid)).toBeLessThanOrEqual(1.5);
+  expect(Math.abs(card - name)).toBeLessThanOrEqual(1.5);
+  expect(name).toBeLessThan(100);
+});
+
+// La lista de servicios va sin título visible (queda para los lectores de
+// pantalla); el aviso del máximo aparece sin correr la lista
+test("los servicios van sin título visible y el aviso del máximo no corre la lista", async ({
+  page,
+}) => {
+  // tres servicios más en Pelo para llegar al máximo (5), todos con su "+"
+  await patchPublicServices(page, (services) => [
+    ...services,
+    ...["uno", "dos", "tres"].map((n) => ({
+      ...services[0],
+      description: null,
+      imageUrl: null,
+      id: `e2e-extra-${n}`,
+      name: `Extra ${n}`,
+      category: "Pelo",
+    })),
+  ]);
+  await openPelo(page);
+  await expect(page.getByRole("heading", { name: "Servicios" })).toHaveClass(
+    /sr-only/,
+  );
+  // dónde está la lista en la página (no en la pantalla, que puede desplazarse)
+  const first = page.getByRole("button", { name: /^Cortes/ });
+  const top = () =>
+    first.evaluate((b) => b.getBoundingClientRect().top + window.scrollY);
+  const before = await top();
+  const notice = page.getByText("Máximo 5 por reserva");
+  for (const name of [
+    "Color completo",
+    "Lavado y peinado",
+    "Extra uno",
+    "Extra dos",
+  ])
+    await page.getByRole("button", { name: `Seleccionar ${name}` }).click();
+  await expect(notice).toHaveCount(0);
+  await page.getByRole("button", { name: "Seleccionar Extra tres" }).click();
+  await expect(notice).toBeVisible();
+  expect(await top()).toBe(before);
 });
 
 // Sin foto ni descripción no hay detalle que ver: la fila no es un botón (sin
