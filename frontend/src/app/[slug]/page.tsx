@@ -583,19 +583,21 @@ export default function PublicPage({
           </p>
         )}
 
-        <SectionTitle
-          aside={
-            serviceIds.length >= MAX_SERVICES &&
-            `Máximo ${MAX_SERVICES} por reserva`
-          }
-        >
-          Servicios
-        </SectionTitle>
         <ServicePicker
           services={business.services}
           selectedIds={serviceIds}
           onToggle={toggleService}
           maxReached={serviceIds.length >= MAX_SERVICES}
+          title={
+            <SectionTitle
+              aside={
+                serviceIds.length >= MAX_SERVICES &&
+                `Máximo ${MAX_SERVICES} por reserva`
+              }
+            >
+              Servicios
+            </SectionTitle>
+          }
         />
 
         {showBar && detailsOpen && (

@@ -20,17 +20,25 @@ const focusRing =
 // reemplaza a la flecha mientras está abierto: la flecha deja claro que hay
 // más información. Una fila sin nada más que ver se
 // elige con el "+" de la derecha (en vez de la flecha); tocar el resto de la
-// fila no hace nada. El check de un servicio elegido lo quita
+// fila no hace nada. El check de un servicio elegido lo quita.
+// En una pantalla grande (desde lg), con varias categorías, la sección (título
+// incluido) se sale de la columna angosta de la página y las tarjetas van una
+// al lado de otra, hasta tres por fila (con más, siguen en otra fila). Cada
+// columna mide como mucho lo que la página en el celular, así una tarjeta se
+// ve igual por dentro; al abrirse crece hacia abajo y las de al lado se quedan
+// donde estaban
 export function ServicePicker({
   services,
   selectedIds,
   onToggle,
   maxReached = false,
+  title,
 }: {
   services: PublicService[];
   selectedIds: string[];
   onToggle: (id: string) => void;
   maxReached?: boolean; // ya se eligió el máximo: no se pueden sumar más
+  title: React.ReactNode; // el título de la sección, que se ensancha con la grilla
 }) {
   // Por categoría: si alguno tiene foto, los que no la tienen dejan ese espacio
   // vacío, así el texto queda alineado. Una categoría sin fotos va sin ese
@@ -75,7 +83,12 @@ export function ServicePicker({
     setOpenPath(isOpen(path) ? path.slice(0, -1) : path);
 
   if (services.length === 0)
-    return <p className="text-sm text-gray-600">Sin servicios disponibles.</p>;
+    return (
+      <>
+        {title}
+        <p className="text-sm text-gray-600">Sin servicios disponibles.</p>
+      </>
+    );
 
   // Lo que hay dentro de una categoría: sus servicios y después sus
   // subcategorías, cada una con su propio encabezado que se abre
@@ -113,34 +126,48 @@ export function ServicePicker({
   // se ve su contenido directo (sus subcategorías igual se abren)
   if (tree.length === 1)
     return (
-      <div className="overflow-hidden rounded-card border border-gray-200 bg-white">
-        {content(tree[0])}
-      </div>
+      <>
+        {title}
+        <div className="overflow-hidden rounded-card border border-gray-200 bg-white">
+          {content(tree[0])}
+        </div>
+      </>
     );
 
   return (
-    <div className="flex flex-col gap-3">
-      {tree.map((node) => {
-        const open = isOpen(node.path);
-        return (
-          <div
-            key={node.name}
-            className="overflow-hidden rounded-card border border-gray-200 bg-white"
-          >
-            <CategoryHeader
-              node={node}
-              open={open}
-              selectedIds={selectedIds}
-              onToggle={() => toggle(node.path)}
-            />
-            {open && (
-              <div id={panelId(node)} className="border-t border-gray-100">
-                {content(node)}
-              </div>
-            )}
-          </div>
-        );
-      })}
+    // --w: el ancho de la grilla (columnas de 24rem, como la página en el
+    // celular, con 0.75rem entre ellas), nunca más que la pantalla menos un
+    // margen de 2rem a cada lado (a 1024 px, tres columnas de unos 310 px).
+    // Centrada con el margen (no con translate, que puede dejar el texto
+    // borroso)
+    <div
+      style={{ "--cols": Math.min(tree.length, 3) } as React.CSSProperties}
+      className="lg:ml-[calc(50%-var(--w)/2)] lg:w-[var(--w)] lg:[--w:min(calc(var(--cols)*24rem+(var(--cols)-1)*0.75rem),calc(100vw-4rem))]"
+    >
+      {title}
+      <div className="flex flex-col gap-3 lg:grid lg:grid-cols-[repeat(var(--cols),minmax(0,1fr))] lg:items-start">
+        {tree.map((node) => {
+          const open = isOpen(node.path);
+          return (
+            <div
+              key={node.name}
+              className="overflow-hidden rounded-card border border-gray-200 bg-white"
+            >
+              <CategoryHeader
+                node={node}
+                open={open}
+                selectedIds={selectedIds}
+                onToggle={() => toggle(node.path)}
+              />
+              {open && (
+                <div id={panelId(node)} className="border-t border-gray-100">
+                  {content(node)}
+                </div>
+              )}
+            </div>
+          );
+        })}
+      </div>
     </div>
   );
 }
