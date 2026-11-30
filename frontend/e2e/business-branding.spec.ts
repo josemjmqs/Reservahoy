@@ -173,7 +173,8 @@ test("el dueño elige la Vitrina en Ajustes y la página pública la usa; el cl�
     ).toBeLessThanOrEqual(0);
 
     // Con logo (simulado: en CI no hay R2), la página abre con el logo
-    // cuadrado, sin el círculo, de borde a borde
+    // cuadrado, sin el círculo, de borde a borde: todo el ancho útil (sin la
+    // barra de desplazamiento, que en escritorio reserva su espacio)
     const logoUrl = `data:image/png;base64,${PNG.toString("base64")}`;
     await page.route(`**/api/public/${DEMO.slug}`, async (route) => {
       const res = await route.fetch();
@@ -188,14 +189,16 @@ test("el dueño elige la Vitrina en Ajustes y la página pública la usa; el cl�
     expect(
       await logo.evaluate((img) => {
         const r = img.getBoundingClientRect();
+        const square = Math.round(r.width) === Math.round(r.height);
         return {
           left: r.left,
-          width: Math.round(r.width),
-          height: Math.round(r.height),
+          fullWidth:
+            Math.round(r.width) === document.documentElement.clientWidth,
+          square,
           radius: getComputedStyle(img).borderRadius,
         };
       }),
-    ).toEqual({ left: 0, width: 280, height: 280, radius: "0px" });
+    ).toEqual({ left: 0, fullWidth: true, square: true, radius: "0px" });
     await page.unroute(`**/api/public/${DEMO.slug}`);
 
     // De vuelta al clásico desde Ajustes: sin el atributo
