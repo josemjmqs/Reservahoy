@@ -90,9 +90,9 @@ test("las categorías parten cerradas", async ({ page }) => {
       "aria-expanded",
       "false",
     );
-  await expect(
-    page.getByRole("button", { name: /^Seleccionar / }),
-  ).toHaveCount(0);
+  await expect(page.getByRole("button", { name: /^Seleccionar / })).toHaveCount(
+    0,
+  );
 });
 
 // Las subcategorías (Cortes › Hombre y Mujer en el seed) se abren dentro de su
@@ -157,20 +157,53 @@ test("las categorías muestran sus servicios y las miniaturas solo donde hay fot
   const pelo = page.locator("#category-Pelo");
   await expect(pelo.locator(`img[src="${photo}"]`)).toBeVisible();
   await expect(pelo.getByText("L", { exact: true })).toHaveCount(0);
-  const left = async (name: string) =>
-    (await pelo.getByText(name, { exact: true }).boundingBox())!.x;
-  const withSpace = await left("Lavado y peinado");
-  expect(withSpace).toBeCloseTo(await left("Color completo"), 0);
+  // desde el borde de su tarjeta: en una pantalla grande las categorías van
+  // una al lado de otra
+  const left = async (panel: typeof pelo, name: string) =>
+    (await panel.getByText(name, { exact: true }).boundingBox())!.x -
+    (await panel.boundingBox())!.x;
+  const withSpace = await left(pelo, "Lavado y peinado");
+  expect(withSpace).toBeCloseTo(await left(pelo, "Color completo"), 0);
 
   // Barba no tiene fotos: sin el espacio, el nombre va pegado al borde (abrir
   // Barba cierra Pelo: por eso se midió antes)
   await page.getByRole("button", { name: /^Barba/ }).click();
   const barba = page.locator("#category-Barba");
   await expect(barba.getByText("Perfilado de barba")).toBeVisible();
+  expect(await left(barba, "Perfilado de barba")).toBeLessThan(withSpace);
+});
+
+// En una pantalla grande las categorías van una al lado de otra (y abrir una
+// no mueve a las demás); en el celular, una debajo de otra
+test("las categorías van lado a lado en el computador y apiladas en el celular", async ({
+  page,
+}) => {
+  const cards = () =>
+    Promise.all(
+      ["Cortes", "Pelo", "Barba"].map(async (name) => {
+        const header = page.getByRole("button", {
+          name: new RegExp(`^${name}`),
+        });
+        return (await header.boundingBox())!;
+      }),
+    );
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.goto(`/${DEMO.slug}`);
+  await page.getByRole("button", { name: /^Pelo/ }).click();
+  const wide = await cards();
+  expect(new Set(wide.map((b) => Math.round(b.y))).size).toBe(1);
+  expect(wide[0].x).toBeLessThan(wide[1].x);
+  expect(wide[1].x).toBeLessThan(wide[2].x);
   expect(
-    (await barba.getByText("Perfilado de barba", { exact: true }).boundingBox())!
-      .x,
-  ).toBeLessThan(withSpace);
+    await page.evaluate(
+      () => document.documentElement.scrollWidth - innerWidth,
+    ),
+  ).toBeLessThanOrEqual(0);
+
+  await page.setViewportSize({ width: 375, height: 812 });
+  const narrow = await cards();
+  expect(new Set(narrow.map((b) => Math.round(b.x))).size).toBe(1);
+  expect(narrow[0].y).toBeLessThan(narrow[1].y);
 });
 
 // Sin foto ni descripción no hay detalle que ver: la fila no es un botón (sin
@@ -188,7 +221,9 @@ test("un servicio sin detalle se elige y se quita con el +", async ({
   await page.getByText("Color completo", { exact: true }).click();
   await expect(seeTimes).toHaveCount(0);
 
-  await page.getByRole("button", { name: "Seleccionar Color completo" }).click();
+  await page
+    .getByRole("button", { name: "Seleccionar Color completo" })
+    .click();
   await expect(seeTimes).toBeVisible();
   const remove = page.getByRole("button", { name: "Desmarcar Color completo" });
   // es el mismo botón: el foco no se pierde
