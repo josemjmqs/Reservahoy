@@ -215,21 +215,32 @@ test("el dueño elige la Vitrina en Ajustes y la página pública la usa; el cl�
     // Su proporción (2:1), pegado arriba
     expect(Math.abs(box.height - box.width / 2)).toBeLessThanOrEqual(1);
 
-    // Uno más chico que la pantalla no se agranda (se pixelaría): queda con
-    // su tamaño, al centro
+    // Uno más chico que la pantalla se agranda hasta llenar el ancho
     logoFullUrl = await image(100, 50);
     await page.reload();
     await expect(logo).toHaveAttribute("src", logoFullUrl);
     const small = await logo.evaluate((img) => {
       const r = img.getBoundingClientRect();
-      const body = document.body.getBoundingClientRect().width;
       return {
         width: Math.round(r.width),
         height: Math.round(r.height),
-        centered: Math.abs(r.left - (body - r.width) / 2) <= 1,
+        body: Math.round(document.body.getBoundingClientRect().width),
       };
     });
-    expect(small).toEqual({ width: 100, height: 50, centered: true });
+    expect(small.width).toBe(small.body);
+    expect(Math.abs(small.height - small.width / 2)).toBeLessThanOrEqual(1);
+
+    // Uno cuadrado en el computador llega al 75% del alto, entero (sin
+    // estirarse ni recortarse), con el fondo de la página a los lados
+    await page.setViewportSize({ width: 1280, height: 800 });
+    logoFullUrl = await image(200, 200);
+    await page.reload();
+    await expect(logo).toHaveAttribute("src", logoFullUrl);
+    const square = await logo.evaluate((img) => ({
+      height: Math.round(img.getBoundingClientRect().height),
+      fit: getComputedStyle(img).objectFit,
+    }));
+    expect(square).toEqual({ height: 600, fit: "contain" });
     await page.unroute(`**/api/public/${DEMO.slug}`);
 
     // De vuelta al clásico desde Ajustes: sin el atributo
