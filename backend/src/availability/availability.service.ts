@@ -143,6 +143,7 @@ export class AvailabilityService {
         brandColor: true,
         publicStyle: true,
         logoKey: true,
+        logoFullKey: true,
         services: {
           where: { active: true },
           orderBy: { createdAt: 'asc' },
@@ -182,10 +183,12 @@ export class AvailabilityService {
       ...s,
       imageUrl: this.storage.urlFor(imageKey),
     }));
-    const { logoKey, ...rest } = business;
+    const { logoKey, logoFullKey, ...rest } = business;
     return {
       ...rest,
       logoUrl: this.storage.urlFor(logoKey),
+      // Original con su proporción, para la Vitrina (null en logos anteriores)
+      logoFullUrl: this.storage.urlFor(logoFullKey),
       services,
       acceptsBookings,
       todayHours: days[0].hours,

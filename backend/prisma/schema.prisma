@@ -32,8 +32,12 @@ model Business {
   phone     String?
   // Dirección que ven los clientes; el enlace a Google Maps se arma con ella
   address    String?
-  // Ruta del logo en R2; la API responde logoUrl (StorageService.urlFor)
+  // Ruta del logo en R2; la API responde logoUrl (StorageService.urlFor).
+  // logoKey es el recorte circular del estilo clásico (cuadrado de 512 px) y
+  // logoFullKey la imagen original con su proporción, reducida, que usa la
+  // Vitrina (logoFullUrl; sin ella, un logo anterior, usa logoUrl)
   logoKey    String?
+  logoFullKey String?
   // Color de marca de la página pública, "#rrggbb" en minúsculas
   brandColor String?
   // Estilo de la página pública: CLASSIC (franja de color arriba) o SHOWCASE
