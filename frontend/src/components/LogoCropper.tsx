@@ -17,11 +17,14 @@ import { encodeCanvas } from "@/lib/image";
 // Instagram) y la Vitrina, cuadrado de borde a borde arriba, así que aquí se
 // ve ese círculo o el cuadrado entero. Se arrastra la imagen para moverla y se
 // cambia su tamaño con la barra (o pellizcando en el celular). Al guardar se
-// recorta en el navegador a un cuadrado de OUTPUT px en los dos casos: lo que
-// se sube es justo lo que se vio. Panel propio (<dialog>, desde abajo en el
-// celular), como el ColorPicker
+// recorta en el navegador: lo que se sube es justo lo que se vio. En el
+// clásico, un cuadrado de OUTPUT px. En la Vitrina, la parte del cuadrado que
+// ocupa la imagen, con OUTPUT px en su lado largo: un logo apaisado que entra
+// entero se sube con su proporción y en la página queda pegado arriba, sin
+// franjas vacías (por eso ahí el encuadre parte con la imagen entera). Panel
+// propio (<dialog>, desde abajo en el celular), como el ColorPicker
 
-const OUTPUT = 512; // px del lado: el logo se muestra a 64 px, hasta 3x en pantallas densas (la Vitrina lo agranda a todo el ancho)
+const OUTPUT = 512; // px del lado (el largo, en la Vitrina): el logo se muestra a 64 px, hasta 3x en pantallas densas (la Vitrina lo agranda a todo el ancho)
 
 // "circle": estilo clásico; "square": la Vitrina
 export type LogoShape = "circle" | "square";
@@ -56,24 +59,60 @@ function placement({ zoom, x, y }: Frame, { wf, hf }: Loaded) {
   return { left: 0.5 + x - w / 2, top: 0.5 + y - h / 2, w, h };
 }
 
-function placeStyle(f: Frame, img: Loaded): CSSProperties {
+// Rectángulo, en fracciones del cuadrado, que se sube: el cuadrado entero, o
+// en la Vitrina solo la parte que ocupa la imagen (sin el espacio vacío que
+// queda arriba y abajo, o a los lados, si la imagen no lo cubre)
+type Box = { x: number; y: number; w: number; h: number };
+const WHOLE: Box = { x: 0, y: 0, w: 1, h: 1 };
+
+function keptBox(f: Frame, img: Loaded, square: boolean): Box {
+  if (!square) return WHOLE;
   const p = placement(f, img);
+  const x = Math.max(0, p.left);
+  const y = Math.max(0, p.top);
   return {
-    left: `${p.left * 100}%`,
-    top: `${p.top * 100}%`,
-    width: `${p.w * 100}%`,
-    height: `${p.h * 100}%`,
+    x,
+    y,
+    w: Math.min(1, p.left + p.w) - x,
+    h: Math.min(1, p.top + p.h) - y,
   };
 }
 
-function Framed({ img, frame }: { img: Loaded; frame: Frame }) {
+// Posición de la imagen en porcentajes de `box` (el cuadrado, o lo que se
+// sube, para la vista previa de la Vitrina)
+function placeStyle(f: Frame, img: Loaded, box: Box = WHOLE): CSSProperties {
+  const p = placement(f, img);
+  return {
+    left: `${((p.left - box.x) / box.w) * 100}%`,
+    top: `${((p.top - box.y) / box.h) * 100}%`,
+    width: `${(p.w / box.w) * 100}%`,
+    height: `${(p.h / box.h) * 100}%`,
+  };
+}
+
+const boxStyle = (b: Box): CSSProperties => ({
+  left: `${b.x * 100}%`,
+  top: `${b.y * 100}%`,
+  width: `${b.w * 100}%`,
+  height: `${b.h * 100}%`,
+});
+
+function Framed({
+  img,
+  frame,
+  box,
+}: {
+  img: Loaded;
+  frame: Frame;
+  box?: Box;
+}) {
   return (
     // eslint-disable-next-line @next/next/no-img-element -- imagen local (blob:) mientras se encuadra
     <img
       src={img.url}
       alt=""
       draggable={false}
-      style={placeStyle(frame, img)}
+      style={placeStyle(frame, img, box)}
       className="pointer-events-none absolute max-w-none select-none"
     />
   );
@@ -97,6 +136,7 @@ export function LogoCropper({
   onError: (message: string) => void;
 }) {
   const square = shape === "square";
+  const startWhole = useRef(square);
   const dialog = useRef<HTMLDialogElement | null>(null);
   const area = useRef<HTMLDivElement | null>(null);
   const [img, setImg] = useState<Loaded | null>(null);
@@ -120,7 +160,12 @@ export function LogoCropper({
         loaded = bitmap;
         if (cancelled) return bitmap.close();
         const side = Math.min(bitmap.width, bitmap.height);
-        setImg({ bitmap, url, wf: bitmap.width / side, hf: bitmap.height / side });
+        const loadedImg = { bitmap, url, wf: bitmap.width / side, hf: bitmap.height / side };
+        setImg(loadedImg);
+        // En la Vitrina parte entera: un logo apaisado se ve completo y sin
+        // franjas vacías; en el clásico, cubriendo el círculo
+        if (startWhole.current)
+          setFrame({ zoom: minZoom(loadedImg), x: 0, y: 0 });
       },
       () => {
         if (!cancelled)
@@ -148,12 +193,22 @@ export function LogoCropper({
     if (!img) return;
     setSaving(true);
     try {
+      const box = keptBox(frame, img, square);
+      // px por unidad del cuadrado: el lado largo de lo que se sube mide OUTPUT
+      const scale = OUTPUT / Math.max(box.w, box.h);
       const canvas = document.createElement("canvas");
-      canvas.width = canvas.height = OUTPUT;
+      canvas.width = Math.max(1, Math.round(box.w * scale));
+      canvas.height = Math.max(1, Math.round(box.h * scale));
       const p = placement(frame, img);
       canvas
         .getContext("2d")!
-        .drawImage(img.bitmap, p.left * OUTPUT, p.top * OUTPUT, p.w * OUTPUT, p.h * OUTPUT);
+        .drawImage(
+          img.bitmap,
+          (p.left - box.x) * scale,
+          (p.top - box.y) * scale,
+          p.w * scale,
+          p.h * scale,
+        );
       // PNG si no hay WebP: el logo puede tener fondo transparente
       onSave(await encodeCanvas(canvas, "image/png"));
     } catch (e) {
@@ -203,6 +258,9 @@ export function LogoCropper({
     update((f) => ({ ...f, x: f.x + move[0], y: f.y + move[1] }));
   }
 
+  // Lo que se sube (en la Vitrina, sin el espacio que la imagen no cubre)
+  const kept = img ? keptBox(frame, img, square) : WHOLE;
+
   return (
     <dialog
       ref={(el) => {
@@ -228,7 +286,7 @@ export function LogoCropper({
           </h2>
           <p className="mt-0.5 text-xs text-gray-500">
             {square
-              ? "Tus clientes lo verán cuadrado, de borde a borde arriba de tu página."
+              ? "Tus clientes lo verán de borde a borde arriba de tu página. Si sobra espacio arriba y abajo, o a los lados, no se incluye."
               : "Tus clientes lo verán dentro del círculo."}{" "}
             Arrastra la imagen para moverla y cambia su tamaño con la barra.
           </p>
@@ -248,15 +306,15 @@ export function LogoCropper({
             className={`relative mx-auto aspect-square w-[min(16rem,100%,calc(100dvh-13rem))] sm:w-full cursor-grab touch-none overflow-hidden bg-white outline-offset-2 select-none active:cursor-grabbing ${square ? "" : "rounded-control"}`}
           >
             {img && <Framed img={img} frame={frame} />}
-            {/* En el clásico, fuera del círculo se oscurece: eso no se verá.
-                En la Vitrina se ve el cuadrado entero, con su borde marcado */}
+            {/* Lo que se oscurece no se verá: fuera del círculo en el
+                clásico; en la Vitrina, el espacio del cuadrado que la imagen
+                no cubre (lo marcado es lo que se sube) */}
             <div
               aria-hidden
               data-crop-shape={shape}
-              className={`pointer-events-none absolute inset-0 ${
-                square
-                  ? "ring-2 ring-white ring-inset"
-                  : "rounded-full shadow-[0_0_0_100vmax_rgb(12_11_27/0.55)] ring-2 ring-white"
+              style={square ? boxStyle(kept) : undefined}
+              className={`pointer-events-none absolute shadow-[0_0_0_100vmax_rgb(12_11_27/0.55)] ring-2 ring-white ${
+                square ? "" : "inset-0 rounded-full"
               }`}
             />
           </div>
@@ -289,8 +347,12 @@ export function LogoCropper({
                   data-public-style="showcase"
                   className="mt-1 w-40 max-w-full overflow-hidden rounded-[14px] border border-line"
                 >
-                  <div className="relative aspect-square overflow-hidden bg-white">
-                    {img && <Framed img={img} frame={frame} />}
+                  {/* Con la proporción de lo que se sube */}
+                  <div
+                    className="relative aspect-square overflow-hidden bg-white"
+                    style={{ aspectRatio: `${kept.w} / ${kept.h}` }}
+                  >
+                    {img && <Framed img={img} frame={frame} box={kept} />}
                   </div>
                   <p className="truncate px-2 py-2 text-center text-lg leading-tight font-bold tracking-[-0.02em] [font-stretch:75%]">
                     {businessName}
