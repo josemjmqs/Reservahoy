@@ -5,7 +5,11 @@ import Link from "next/link";
 import { api } from "@/lib/api";
 import { Button, Field, Input } from "@/components/ui";
 import type { BookingResult, PublicBusiness } from "@/lib/types";
-import { ServicePicker } from "@/components/ServicePicker";
+import {
+  ServicePicker,
+  serviceColumns,
+  WIDE_SECTION,
+} from "@/components/ServicePicker";
 import { ServiceThumb } from "@/components/ServiceThumb";
 import { DayStrip, todayISO } from "@/components/DayStrip";
 import { CheckIcon, MapPinIcon } from "@/components/icons";
@@ -550,6 +554,8 @@ export default function PublicPage({
   const showBar = selected.length > 0 && !startsAt;
   // Si alguno tiene foto, el detalle de la barra muestra miniaturas (como la lista)
   const withThumbs = business.services.some((s) => s.imageUrl);
+  // Columnas de categorías en una pantalla grande (0: sin grilla)
+  const columns = serviceColumns(business.services);
 
   return (
     // El color de marca del negocio reemplaza al índigo en lo elegido y en
@@ -558,13 +564,25 @@ export default function PublicPage({
       <main
         className={`mx-auto w-full max-w-md px-6 py-10 ${showBar ? "pb-[calc(8rem+var(--safe-bottom-max))]" : ""}`}
       >
-        <Header
-          name={business.name}
-          phone={business.phone}
-          address={business.address}
-          logoUrl={business.logoUrl}
-          todayHours={business.todayHours}
-        />
+        {/* En la Vitrina sin logo el nombre va a la izquierda: en una pantalla
+          grande parte en el borde de la grilla de categorías, no en la columna
+          angosta (con logo va centrado; el clásico es una tarjeta al centro) */}
+        <div
+          style={{ "--cols": columns } as React.CSSProperties}
+          className={
+            isShowcase(business) && !business.logoUrl && columns > 0
+              ? WIDE_SECTION
+              : undefined
+          }
+        >
+          <Header
+            name={business.name}
+            phone={business.phone}
+            address={business.address}
+            logoUrl={business.logoUrl}
+            todayHours={business.todayHours}
+          />
+        </div>
 
         {/* Negocio de demostración: el backend no guarda la reserva y responde
           con un mensaje que se muestra al confirmar */}
@@ -589,15 +607,19 @@ export default function PublicPage({
           selectedIds={serviceIds}
           onToggle={toggleService}
           maxReached={serviceIds.length >= MAX_SERVICES}
+          // Sin título visible: debajo del encabezado se entiende que son los
+          // servicios. Queda para los lectores de pantalla. El aviso del
+          // máximo va en el espacio de arriba de la lista (sin alto propio: al
+          // aparecer no corre la lista bajo el dedo)
           title={
-            <SectionTitle
-              aside={
-                serviceIds.length >= MAX_SERVICES &&
-                `Máximo ${MAX_SERVICES} por reserva`
-              }
-            >
-              Servicios
-            </SectionTitle>
+            <div className="relative mt-8 mb-3">
+              <h2 className="sr-only">Servicios</h2>
+              {serviceIds.length >= MAX_SERVICES && (
+                <p className="absolute right-0 bottom-0 text-xs text-gray-500">
+                  Máximo {MAX_SERVICES} por reserva
+                </p>
+              )}
+            </div>
           }
         />
 

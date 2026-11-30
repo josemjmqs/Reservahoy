@@ -9,6 +9,22 @@ import type { PublicBusiness } from "@/lib/types";
 
 type PublicService = PublicBusiness["services"][number];
 
+// Columnas de la grilla de categorías en una pantalla grande: hasta tres, o
+// las que haya; 0 si no hay grilla (una sola categoría o ninguna)
+export function serviceColumns(services: PublicService[]) {
+  const count = categoryTree(services, "Otros").length;
+  return count > 1 ? Math.min(count, 3) : 0;
+}
+
+// Desde lg, lo que va con el ancho de la grilla de categorías (ella y lo que
+// se alinea con su borde) sale de la columna angosta de la página. Necesita
+// --cols (serviceColumns) en él o más arriba. --w: columnas de 24rem (como la
+// página en el celular) con 0.75rem entre ellas, nunca más que la pantalla
+// menos 2rem a cada lado (a 1024 px, tres columnas de unos 310 px). Centrado
+// con el margen (no con translate, que puede dejar el texto borroso)
+export const WIDE_SECTION =
+  "lg:ml-[calc(50%-var(--w)/2)] lg:w-[var(--w)] lg:[--w:min(calc(var(--cols)*24rem+(var(--cols)-1)*0.75rem),calc(100vw-4rem))]";
+
 // Foco del teclado dentro de la tarjeta (que recorta lo que sobresale)
 const focusRing =
   "focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand-ring";
@@ -135,14 +151,9 @@ export function ServicePicker({
     );
 
   return (
-    // --w: el ancho de la grilla (columnas de 24rem, como la página en el
-    // celular, con 0.75rem entre ellas), nunca más que la pantalla menos un
-    // margen de 2rem a cada lado (a 1024 px, tres columnas de unos 310 px).
-    // Centrada con el margen (no con translate, que puede dejar el texto
-    // borroso)
     <div
-      style={{ "--cols": Math.min(tree.length, 3) } as React.CSSProperties}
-      className="lg:ml-[calc(50%-var(--w)/2)] lg:w-[var(--w)] lg:[--w:min(calc(var(--cols)*24rem+(var(--cols)-1)*0.75rem),calc(100vw-4rem))]"
+      style={{ "--cols": serviceColumns(services) } as React.CSSProperties}
+      className={WIDE_SECTION}
     >
       {title}
       <div className="flex flex-col gap-3 lg:grid lg:grid-cols-[repeat(var(--cols),minmax(0,1fr))] lg:items-start">
