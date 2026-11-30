@@ -2,7 +2,8 @@
 // abajo (lo que lleva data-fixed-bottom, como la barra "Ver horas" de la página
 // pública). Si es más alto que lo visible, lo deja pegado arriba para que se vea
 // desde su comienzo. Lo usa el detalle de un servicio al abrirse (ServicePicker),
-// que al cerrarse vuelve con smoothScrollBy
+// que al cerrarse vuelve con smoothScrollBy. Una categoría al abrirse usa
+// revealInView
 
 const GAP = 16; // px de aire arriba cuando no cabe centrado
 
@@ -16,6 +17,27 @@ export function centerInView(el: Element) {
     rect.height <= visible - 2 * GAP
       ? rect.top - (visible - rect.height) / 2
       : rect.top - GAP;
+  if (Math.abs(top) < 1) return;
+  void smoothScrollBy(top);
+}
+
+// Baja la página lo necesario para que un elemento que se acaba de abrir (una
+// categoría con su contenido) se vea entero, pero nunca tanto que su comienzo
+// salga por arriba: si no cabe, queda pegado arriba. Si ya se ve entero no se
+// mueve; si su comienzo quedó arriba de la pantalla, sube hasta él. Descuenta
+// lo fijo abajo, como centerInView
+export function revealInView(el: Element) {
+  const bar = document.querySelector("[data-fixed-bottom]");
+  const visible = bar
+    ? Math.min(window.innerHeight, bar.getBoundingClientRect().top)
+    : window.innerHeight;
+  const rect = el.getBoundingClientRect();
+  const top =
+    rect.bottom > visible - GAP
+      ? Math.min(rect.top - GAP, rect.bottom - (visible - GAP))
+      : rect.top < GAP
+        ? rect.top - GAP
+        : 0;
   if (Math.abs(top) < 1) return;
   void smoothScrollBy(top);
 }
