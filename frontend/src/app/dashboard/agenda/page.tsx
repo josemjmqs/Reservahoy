@@ -46,6 +46,12 @@ function iso(d: Date) {
   return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
 }
 
+// YYYY-MM-DD de un día que existe: "2026-02-30" pasa a ser el 2 de marzo al
+// crear la fecha, así que no vuelve igual
+function isDay(s: string) {
+  return /^\d{4}-\d{2}-\d{2}$/.test(s) && iso(new Date(`${s}T12:00:00`)) === s;
+}
+
 const fetchAgenda = (date: string, memberId: string) =>
   api<AgendaBooking[]>(
     `/agenda?from=${date}&to=${date}${memberId ? `&memberId=${memberId}` : ""}`,
@@ -60,9 +66,7 @@ function AgendaContent() {
   // ?date=YYYY-MM-DD abre ese día (lo usa el enlace del correo de reserva nueva)
   const initialDate = useSearchParams().get("date");
   const [date, setDate] = useState(
-    initialDate && /^\d{4}-\d{2}-\d{2}$/.test(initialDate)
-      ? initialDate
-      : iso(new Date()),
+    initialDate && isDay(initialDate) ? initialDate : iso(new Date()),
   );
   const [bookings, setBookings] = useState<AgendaBooking[]>([]);
   const [members, setMembers] = useState<TeamMember[]>([]);
@@ -135,7 +139,8 @@ function AgendaContent() {
         setError("");
       })
       .catch((e) => {
-        if (!stale) setError(e instanceof Error ? e.message : "Error inesperado");
+        if (!stale)
+          setError(e instanceof Error ? e.message : "Error inesperado");
       });
     return () => {
       stale = true;

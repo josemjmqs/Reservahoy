@@ -32,6 +32,28 @@ describe('ListAgendaDto', () => {
     },
   );
 
+  // Buena forma pero el día no existe: antes llegaban a Prisma y daban 500
+  it.each([
+    '2026-02-30',
+    '2027-02-29',
+    '2026-13-01',
+    '2026-00-10',
+    '0000-11-29',
+  ])('rechaza el día inexistente "%s"', async (date) => {
+    expect(
+      await errors(ListAgendaDto, { from: date, to: '2032-01-21' }),
+    ).toEqual(['from']);
+    expect(
+      await errors(ListAgendaDto, { from: '2032-01-20', to: date }),
+    ).toEqual(['to']);
+  });
+
+  it('acepta el 29 de febrero de un año bisiesto', async () => {
+    expect(
+      await errors(ListAgendaDto, { from: '2028-02-29', to: '2028-02-29' }),
+    ).toEqual([]);
+  });
+
   it('exige las dos fechas', async () => {
     expect(await errors(ListAgendaDto, {})).toEqual(['from', 'to']);
   });

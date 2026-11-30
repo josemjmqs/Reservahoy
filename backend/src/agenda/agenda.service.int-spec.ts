@@ -13,7 +13,7 @@ import type {
   NotificationsService,
 } from '../notifications/notifications.service';
 import type { PrismaService } from '../prisma/prisma.service';
-import { AgendaService } from './agenda.service';
+import { AgendaService, MAX_AGENDA_RANGE_DAYS } from './agenda.service';
 
 // Servicio de Nest real contra PostgreSQL (posible porque Jest corre en ESM)
 const prisma = new PrismaClient();
@@ -314,6 +314,31 @@ describe('AgendaService.list', () => {
     await expect(
       service.list(ownerUserId, '2032-01-20', '2032-01-21', otherMemberId),
     ).rejects.toBeInstanceOf(NotFoundException);
+  });
+
+  it('responde 400 ante una fecha inválida (no 500 desde Prisma)', async () => {
+    await expect(
+      service.list(ownerUserId, '2032-02-30', '2032-03-01'),
+    ).rejects.toBeInstanceOf(BadRequestException);
+  });
+
+  it('exige que from no sea posterior a to', async () => {
+    await expect(
+      service.list(ownerUserId, '2032-01-21', '2032-01-20'),
+    ).rejects.toBeInstanceOf(BadRequestException);
+  });
+
+  it(`acepta hasta ${MAX_AGENDA_RANGE_DAYS} días, contando los dos extremos`, async () => {
+    // Enero tiene 31 días; abarca el cambio de hora de abril en el segundo caso
+    await expect(
+      service.list(ownerUserId, '2032-01-01', '2032-01-31'),
+    ).resolves.toBeInstanceOf(Array);
+    await expect(
+      service.list(ownerUserId, '2032-03-20', '2032-04-19'),
+    ).resolves.toBeInstanceOf(Array);
+    await expect(
+      service.list(ownerUserId, '2032-01-01', '2032-02-01'),
+    ).rejects.toBeInstanceOf(BadRequestException);
   });
 });
 
