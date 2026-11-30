@@ -172,6 +172,32 @@ test("el dueño elige la Vitrina en Ajustes y la página pública la usa; el cl�
       ),
     ).toBeLessThanOrEqual(0);
 
+    // Con logo (simulado: en CI no hay R2), la página abre con el logo
+    // cuadrado, sin el círculo, de borde a borde
+    const logoUrl = `data:image/png;base64,${PNG.toString("base64")}`;
+    await page.route(`**/api/public/${DEMO.slug}`, async (route) => {
+      const res = await route.fetch();
+      await route.fulfill({
+        response: res,
+        json: { ...(await res.json()), logoUrl },
+      });
+    });
+    await page.reload();
+    const logo = page.getByAltText("Logo de Peluquería Demo");
+    await expect(logo).toBeVisible();
+    expect(
+      await logo.evaluate((img) => {
+        const r = img.getBoundingClientRect();
+        return {
+          left: r.left,
+          width: Math.round(r.width),
+          height: Math.round(r.height),
+          radius: getComputedStyle(img).borderRadius,
+        };
+      }),
+    ).toEqual({ left: 0, width: 280, height: 280, radius: "0px" });
+    await page.unroute(`**/api/public/${DEMO.slug}`);
+
     // De vuelta al clásico desde Ajustes: sin el atributo
     await page.goto("/dashboard/settings");
     await page.locator("label").filter({ has: classic }).click();
