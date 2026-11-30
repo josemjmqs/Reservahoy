@@ -60,6 +60,16 @@ export class CreateServiceDto {
   })
   totalMin?: number | null;
 
+  // Máximo si la duración total es un rango ("2 a 3 días"): con él, totalMin
+  // es el mínimo. Necesita totalMin y debe ser mayor: lo revisa ServicesService
+  @IsOptional()
+  @IsInt()
+  @Min(5)
+  @Max(SERVICE_TOTAL_MAX, {
+    message: 'La duración total puede ser de hasta 30 días',
+  })
+  totalMaxMin?: number | null;
+
   @IsOptional()
   @IsString()
   @MaxLength(SERVICE_CATEGORY_MAX, {

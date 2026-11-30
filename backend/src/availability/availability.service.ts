@@ -155,6 +155,7 @@ export class AvailabilityService {
             subcategories: true,
             durationMin: true,
             totalMin: true,
+            totalMaxMin: true,
             price: true,
             imageKey: true,
           },

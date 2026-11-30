@@ -125,6 +125,8 @@ model Service {
   description  String?
   durationMin  Int
   totalMin     Int?
+  // Máximo de la duración total si es un rango ("2 a 3 días"); con él, totalMin es el mínimo
+  totalMaxMin  Int?
   price        Int?
   active       Boolean         @default(true)
   createdAt    DateTime        @default(now())
