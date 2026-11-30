@@ -3,7 +3,7 @@
 import { createContext, useContext } from "react";
 import type { Me } from "./types";
 
-// Quién entró al panel: lo carga dashboard/layout.tsx una sola vez (/auth/me)
+// Quién entró al panel: lo carga dashboard/DashboardShell.tsx una sola vez (/auth/me)
 // y cada pantalla lo lee con useMe(), sin volver a pedirlo
 const MeContext = createContext<Me | null>(null);
 

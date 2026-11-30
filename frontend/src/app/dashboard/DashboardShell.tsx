@@ -123,7 +123,7 @@ function DemoBanner({ owner }: { owner: boolean }) {
   );
 }
 
-export default function DashboardLayout({
+export function DashboardShell({
   children,
 }: {
   children: React.ReactNode;

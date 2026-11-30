@@ -8,7 +8,7 @@ import { Button, Card, Input } from "@/components/ui";
 
 // ?reset=1 viene de restablecer la contraseña; ?expired=1, de una petición
 // del panel que respondió 401 (lib/api.ts); ?revoked=1, del panel cuando
-// /auth/me responde 403 porque lo desactivaron (dashboard/layout.tsx)
+// /auth/me responde 403 porque lo desactivaron (dashboard/DashboardShell.tsx)
 function LoginNotice() {
   const params = useSearchParams();
   if (params.get("reset") === "1") {
