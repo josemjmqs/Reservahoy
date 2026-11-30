@@ -12,14 +12,19 @@ import { Button } from "@/components/ui";
 import { brandStyle } from "@/lib/brand";
 import { encodeCanvas } from "@/lib/image";
 
-// Encuadre del logo antes de subirlo: la página pública lo muestra en un
-// círculo (como la foto de perfil de Instagram), así que aquí se ve ese
-// círculo, se arrastra la imagen para moverla y se cambia su tamaño con la
-// barra (o pellizcando en el celular). Al guardar se recorta en el navegador
-// a un cuadrado de OUTPUT px: lo que se sube es justo lo que se vio. Panel
-// propio (<dialog>, desde abajo en el celular), como el ColorPicker
+// Encuadre del logo antes de subirlo, con la forma del estilo de la página
+// pública: el clásico lo muestra en un círculo (como la foto de perfil de
+// Instagram) y la Vitrina, cuadrado de borde a borde arriba, así que aquí se
+// ve ese círculo o el cuadrado entero. Se arrastra la imagen para moverla y se
+// cambia su tamaño con la barra (o pellizcando en el celular). Al guardar se
+// recorta en el navegador a un cuadrado de OUTPUT px en los dos casos: lo que
+// se sube es justo lo que se vio. Panel propio (<dialog>, desde abajo en el
+// celular), como el ColorPicker
 
-const OUTPUT = 512; // px del lado: el logo se muestra a 64 px, hasta 3x en pantallas densas
+const OUTPUT = 512; // px del lado: el logo se muestra a 64 px, hasta 3x en pantallas densas (la Vitrina lo agranda a todo el ancho)
+
+// "circle": estilo clásico; "square": la Vitrina
+export type LogoShape = "circle" | "square";
 const MAX_ZOOM = 4;
 const KEY_STEP = 0.02; // fracción del círculo que mueve cada flecha
 
@@ -78,6 +83,7 @@ export function LogoCropper({
   file,
   businessName,
   brandColor,
+  shape = "circle",
   onCancel,
   onSave,
   onError,
@@ -85,10 +91,12 @@ export function LogoCropper({
   file: File;
   businessName: string;
   brandColor: string | null; // el de la página pública (null: el de Reservahoy)
+  shape?: LogoShape;
   onCancel: () => void;
   onSave: (logo: Blob) => void;
   onError: (message: string) => void;
 }) {
+  const square = shape === "square";
   const dialog = useRef<HTMLDialogElement | null>(null);
   const area = useRef<HTMLDivElement | null>(null);
   const [img, setImg] = useState<Loaded | null>(null);
@@ -219,8 +227,10 @@ export function LogoCropper({
             Ajustar logo
           </h2>
           <p className="mt-0.5 text-xs text-gray-500">
-            Tus clientes lo verán dentro del círculo. Arrastra la imagen para
-            moverla y cambia su tamaño con la barra.
+            {square
+              ? "Tus clientes lo verán cuadrado, de borde a borde arriba de tu página."
+              : "Tus clientes lo verán dentro del círculo."}{" "}
+            Arrastra la imagen para moverla y cambia su tamaño con la barra.
           </p>
         </div>
         <div className="grid gap-4 sm:grid-cols-[min(16rem,calc(100dvh-13rem))_minmax(0,1fr)] sm:items-center">
@@ -235,13 +245,19 @@ export function LogoCropper({
             onPointerUp={onPointerUp}
             onPointerCancel={onPointerUp}
             onKeyDown={onKeyDown}
-            className="relative mx-auto aspect-square w-[min(16rem,100%,calc(100dvh-13rem))] sm:w-full cursor-grab touch-none overflow-hidden rounded-control bg-white outline-offset-2 select-none active:cursor-grabbing"
+            className={`relative mx-auto aspect-square w-[min(16rem,100%,calc(100dvh-13rem))] sm:w-full cursor-grab touch-none overflow-hidden bg-white outline-offset-2 select-none active:cursor-grabbing ${square ? "" : "rounded-control"}`}
           >
             {img && <Framed img={img} frame={frame} />}
-            {/* Fuera del círculo se oscurece: eso no se verá */}
+            {/* En el clásico, fuera del círculo se oscurece: eso no se verá.
+                En la Vitrina se ve el cuadrado entero, con su borde marcado */}
             <div
               aria-hidden
-              className="pointer-events-none absolute inset-0 rounded-full shadow-[0_0_0_100vmax_rgb(12_11_27/0.55)] ring-2 ring-white"
+              data-crop-shape={shape}
+              className={`pointer-events-none absolute inset-0 ${
+                square
+                  ? "ring-2 ring-white ring-inset"
+                  : "rounded-full shadow-[0_0_0_100vmax_rgb(12_11_27/0.55)] ring-2 ring-white"
+              }`}
             />
           </div>
           <div className="flex min-w-0 flex-col gap-4 sm:gap-3">
@@ -265,17 +281,34 @@ export function LogoCropper({
               <span className="text-xs font-medium text-gray-700">
                 Así se verá en tu página
               </span>
-              <div
-                style={brandStyle(brandColor)}
-                className="mt-1 flex min-w-0 items-center gap-3 rounded-card bg-brand p-3 text-brand-fg sm:py-2"
-              >
-                <div className="relative h-16 w-16 shrink-0 overflow-hidden rounded-full bg-white ring-1 ring-black/10">
-                  {img && <Framed img={img} frame={frame} />}
+              {square ? (
+                // La Vitrina en chico: el logo a todo el ancho y el nombre
+                // centrado debajo, sobre el fondo teñido con el color
+                <div
+                  style={brandStyle(brandColor)}
+                  data-public-style="showcase"
+                  className="mt-1 w-40 max-w-full overflow-hidden rounded-[14px] border border-line"
+                >
+                  <div className="relative aspect-square overflow-hidden bg-white">
+                    {img && <Framed img={img} frame={frame} />}
+                  </div>
+                  <p className="truncate px-2 py-2 text-center text-lg leading-tight font-bold tracking-[-0.02em] [font-stretch:75%]">
+                    {businessName}
+                  </p>
                 </div>
-                <span className="min-w-0 truncate text-lg font-semibold tracking-tight">
-                  {businessName}
-                </span>
-              </div>
+              ) : (
+                <div
+                  style={brandStyle(brandColor)}
+                  className="mt-1 flex min-w-0 items-center gap-3 rounded-card bg-brand p-3 text-brand-fg sm:py-2"
+                >
+                  <div className="relative h-16 w-16 shrink-0 overflow-hidden rounded-full bg-white ring-1 ring-black/10">
+                    {img && <Framed img={img} frame={frame} />}
+                  </div>
+                  <span className="min-w-0 truncate text-lg font-semibold tracking-tight">
+                    {businessName}
+                  </span>
+                </div>
+              )}
             </div>
           </div>
         </div>

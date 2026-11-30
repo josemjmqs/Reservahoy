@@ -368,6 +368,9 @@ function BusinessSection() {
     }
   }
 
+  // El logo se encuadra con la forma del estilo elegido (aunque no esté guardado)
+  const showcase = form?.publicStyle === "SHOWCASE";
+
   return (
     <>
       <h2 className="mb-2 mt-6 text-sm font-medium text-gray-900">
@@ -414,11 +417,18 @@ function BusinessSection() {
               />
             </Field>
             <div>
+              {/* Con la forma del estilo elegido abajo (aunque no esté
+                  guardado): círculo en el clásico, cuadrado en la Vitrina */}
               <PhotoPicker
                 noun="logo"
-                round
+                round={!showcase}
+                square={showcase}
                 alt="Logo del negocio"
-                hint="Opcional. Aparece en tu página en un círculo, junto al nombre: puedes usar tu foto de perfil de Instagram. JPG, PNG o WebP."
+                hint={
+                  showcase
+                    ? "Opcional. Con el estilo Vitrina aparece cuadrado, de borde a borde arriba de tu página. JPG, PNG o WebP."
+                    : "Opcional. Aparece en tu página en un círculo, junto al nombre: puedes usar tu foto de perfil de Instagram. JPG, PNG o WebP."
+                }
                 imageUrl={logoUrl}
                 busy={logoBusy}
                 onPick={(file) => {
@@ -431,6 +441,7 @@ function BusinessSection() {
                 <LogoCropper
                   file={logoFile}
                   businessName={form.name}
+                  shape={showcase ? "square" : "circle"}
                   // El color del formulario, aunque no esté guardado todavía
                   brandColor={
                     /^#[0-9a-f]{6}$/i.test(form.brandColor)
