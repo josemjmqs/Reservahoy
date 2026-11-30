@@ -73,3 +73,20 @@ test("en la agenda de hoy, las reservas que ya pasaron van abajo", async ({
   await expect(card).toBeVisible();
   await expect(pastSection).toHaveCount(0);
 });
+
+// Un ?date= con buena forma pero que no existe (2032-02-30) abre hoy: antes
+// se pedía tal cual a la API, que respondía 500
+test("un ?date= que no existe abre la agenda de hoy", async ({ page }) => {
+  await loginAsDemo(page);
+  await page.clock.setFixedTime(zonedTime("2032-01-20", "12:00"));
+  const agendaRequests: string[] = [];
+  page.on("request", (r) => {
+    if (r.url().includes("/api/agenda?")) agendaRequests.push(r.url());
+  });
+  await page.goto("/dashboard/agenda?date=2032-02-30");
+  await expect(page.getByLabel("Día", { exact: true })).toHaveValue(
+    "2032-01-20",
+  );
+  await expect.poll(() => agendaRequests.length).toBeGreaterThan(0);
+  expect(agendaRequests.every((u) => u.includes("from=2032-01-20"))).toBe(true);
+});
