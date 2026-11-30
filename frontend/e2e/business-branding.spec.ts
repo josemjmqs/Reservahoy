@@ -173,8 +173,8 @@ test("el dueño elige la Vitrina en Ajustes y la página pública la usa; el cl�
     ).toBeLessThanOrEqual(0);
 
     // Con logo (simulado: en CI no hay R2), la página abre con el logo
-    // cuadrado, sin el círculo, de borde a borde: todo el ancho útil (sin la
-    // barra de desplazamiento, que en escritorio reserva su espacio)
+    // cuadrado, sin el círculo, de borde a borde: tan ancho como el <body>
+    // (en escritorio la barra de desplazamiento reserva su espacio al lado)
     const logoUrl = `data:image/png;base64,${PNG.toString("base64")}`;
     await page.route(`**/api/public/${DEMO.slug}`, async (route) => {
       const res = await route.fetch();
@@ -186,19 +186,18 @@ test("el dueño elige la Vitrina en Ajustes y la página pública la usa; el cl�
     await page.reload();
     const logo = page.getByAltText("Logo de Peluquería Demo");
     await expect(logo).toBeVisible();
-    expect(
-      await logo.evaluate((img) => {
-        const r = img.getBoundingClientRect();
-        const square = Math.round(r.width) === Math.round(r.height);
-        return {
-          left: r.left,
-          fullWidth:
-            Math.round(r.width) === document.documentElement.clientWidth,
-          square,
-          radius: getComputedStyle(img).borderRadius,
-        };
-      }),
-    ).toEqual({ left: 0, fullWidth: true, square: true, radius: "0px" });
+    const box = await logo.evaluate((img) => {
+      const r = img.getBoundingClientRect();
+      return {
+        left: r.left,
+        width: Math.round(r.width),
+        height: Math.round(r.height),
+        body: Math.round(document.body.getBoundingClientRect().width),
+        radius: getComputedStyle(img).borderRadius,
+      };
+    });
+    expect(box).toMatchObject({ left: 0, width: box.body, radius: "0px" });
+    expect(box.height).toBe(box.width);
     await page.unroute(`**/api/public/${DEMO.slug}`);
 
     // De vuelta al clásico desde Ajustes: sin el atributo
