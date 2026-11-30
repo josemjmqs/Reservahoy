@@ -67,23 +67,14 @@ function PublicFrame({
         // ancho, con un máximo para no tapar los servicios. El logo va
         // siempre entero (contain): en el celular o si es apaisado la llena;
         // si es más alto (un logo cuadrado en el computador), queda al centro
-        // sin estirarse y los lados se llenan con el mismo logo ampliado y
-        // difuminado, en vez de cortarlo y agrandarlo hasta verse borroso
-        <div className="relative overflow-hidden">
-          {/* eslint-disable-next-line @next/next/no-img-element -- el mismo archivo, decorativo */}
-          <img
-            src={hero}
-            alt=""
-            aria-hidden
-            className="absolute inset-0 h-full w-full scale-150 object-cover blur-2xl"
-          />
-          {/* eslint-disable-next-line @next/next/no-img-element -- el logo ya viene reducido; no usamos el optimizador de Vercel */}
-          <img
-            src={hero}
-            alt={`Logo de ${business.name}`}
-            className="relative block h-auto max-h-[min(75vh,32rem)] w-full object-contain"
-          />
-        </div>
+        // sin estirarse, con el fondo de la página a los lados, en vez de
+        // cortarlo y agrandarlo hasta verse borroso
+        // eslint-disable-next-line @next/next/no-img-element -- el logo ya viene reducido; no usamos el optimizador de Vercel
+        <img
+          src={hero}
+          alt={`Logo de ${business.name}`}
+          className="block h-auto max-h-[min(75vh,32rem)] w-full object-contain"
+        />
       )}
       {children}
     </div>
