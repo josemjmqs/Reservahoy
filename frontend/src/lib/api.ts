@@ -27,7 +27,7 @@ export async function api<T>(
   // cambiar la contraseña en otro dispositivo): se va al login con un aviso en
   // vez de mostrar "Unauthorized". La promesa queda pendiente para que la
   // pantalla no alcance a mostrar el error mientras navega. /auth/me queda
-  // fuera: al abrir el panel sin sesión, dashboard/layout lleva al login sin aviso
+  // fuera: al abrir el panel sin sesión, dashboard/DashboardShell lleva al login sin aviso
   if (
     res.status === 401 &&
     path !== "/auth/me" &&
