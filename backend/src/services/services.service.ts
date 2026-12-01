@@ -40,7 +40,7 @@ export class ServicesService {
   // asigna a todos (cada uno hace sus servicios); los demás se suman en Equipo
   async create(userId: string, dto: CreateServiceDto) {
     const { businessId, memberId } = await this.ownerMembership(userId);
-    assertTotalCoversDuration(dto.durationMin, dto.totalMin);
+    assertTotal(dto.durationMin, dto.totalMin, dto.totalMaxMin);
     const { category, subcategories, ...rest } = dto;
     const created = await this.prisma.service.create({
       data: {
@@ -103,12 +103,20 @@ export class ServicesService {
   async update(userId: string, id: string, dto: UpdateServiceDto) {
     const businessId = await this.ownerBusinessId(userId);
     const current = await this.findOwned(id, businessId);
-    // Solo si se cambia alguno de los dos (activar un servicio no lo revisa);
-    // el que no viene se toma de lo guardado
-    if (dto.durationMin !== undefined || dto.totalMin !== undefined) {
-      assertTotalCoversDuration(
+    // Solo si se cambia alguna duración (activar un servicio no lo revisa);
+    // la que no viene se toma de lo guardado. Quitar la duración total quita
+    // también su máximo
+    let totalMaxMin = dto.totalMaxMin;
+    if (dto.totalMin === null && totalMaxMin === undefined) totalMaxMin = null;
+    if (
+      dto.durationMin !== undefined ||
+      dto.totalMin !== undefined ||
+      totalMaxMin !== undefined
+    ) {
+      assertTotal(
         dto.durationMin ?? current.durationMin,
         dto.totalMin === undefined ? current.totalMin : dto.totalMin,
+        totalMaxMin === undefined ? current.totalMaxMin : totalMaxMin,
       );
     }
     // Lo que no viene se toma de lo guardado; quitar la categoría quita
@@ -134,6 +142,7 @@ export class ServicesService {
       data: {
         ...rest,
         ...path,
+        totalMaxMin,
         description: normalizeText(dto.description),
       },
     });
@@ -161,14 +170,27 @@ export class ServicesService {
   }
 }
 
-// La duración total (informativa) incluye el tiempo de atención: no puede ser menor
-function assertTotalCoversDuration(
+// La duración total (informativa) incluye el tiempo de atención: no puede ser
+// menor. Si es un rango, el máximo va con un mínimo (totalMin) y es mayor que él
+function assertTotal(
   durationMin: number,
   totalMin: number | null | undefined,
+  totalMaxMin: number | null | undefined,
 ) {
   if (totalMin != null && totalMin < durationMin) {
     throw new BadRequestException(
       'La duración total no puede ser menor que el tiempo de atención',
+    );
+  }
+  if (totalMaxMin == null) return;
+  if (totalMin == null) {
+    throw new BadRequestException(
+      'Para usar un rango, indica también la duración total mínima',
+    );
+  }
+  if (totalMaxMin <= totalMin) {
+    throw new BadRequestException(
+      'El máximo de la duración total debe ser mayor que el mínimo',
     );
   }
 }

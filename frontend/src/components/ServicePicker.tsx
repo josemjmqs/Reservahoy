@@ -2,7 +2,11 @@
 
 import { useEffect, useRef, useState } from "react";
 import { ServiceThumb } from "@/components/ServiceThumb";
-import { centerInView, smoothScrollBy } from "@/lib/center-in-view";
+import {
+  centerInView,
+  revealInView,
+  smoothScrollBy,
+} from "@/lib/center-in-view";
 import { publicDuration } from "@/lib/format";
 import { allServices, categoryTree, type CategoryNode } from "@/lib/services";
 import type { PublicBusiness } from "@/lib/types";
@@ -94,9 +98,26 @@ export function ServicePicker({
   const [openPath, setOpenPath] = useState<string[]>([]);
   const isOpen = (path: string[]) =>
     path.every((name, i) => openPath[i] === name);
+  // La categoría que se acaba de abrir, para mostrar lo que trae (null si se
+  // cerró una)
+  const justOpened = useRef<string[] | null>(null);
   // cerrar una categoría cierra también las de adentro
-  const toggle = (path: string[]) =>
-    setOpenPath(isOpen(path) ? path.slice(0, -1) : path);
+  const toggle = (path: string[]) => {
+    const closing = isOpen(path);
+    justOpened.current = closing ? null : path;
+    setOpenPath(closing ? path.slice(0, -1) : path);
+  };
+  // Al abrir una categoría la página baja lo necesario para que se vea lo que
+  // trae, sin que su encabezado salga de la pantalla. Corre después de que se
+  // cierra la que estaba abierta, con las posiciones ya al día
+  useEffect(() => {
+    const path = justOpened.current;
+    justOpened.current = null;
+    if (!path) return;
+    // el bloque de la categoría: su encabezado y lo que se abrió
+    const block = document.getElementById(panelId(path))?.parentElement;
+    if (block) revealInView(block);
+  }, [openPath]);
 
   if (services.length === 0)
     return (
@@ -126,7 +147,7 @@ export function ServicePicker({
               // con sangría y una línea a la izquierda: se ve qué queda
               // dentro de la subcategoría
               <div
-                id={panelId(child)}
+                id={panelId(child.path)}
                 className="border-t border-gray-100 pl-4"
               >
                 <div className="border-l border-gray-200">{content(child)}</div>
@@ -171,7 +192,10 @@ export function ServicePicker({
                 onToggle={() => toggle(node.path)}
               />
               {open && (
-                <div id={panelId(node)} className="border-t border-gray-100">
+                <div
+                  id={panelId(node.path)}
+                  className="border-t border-gray-100"
+                >
                   {content(node)}
                 </div>
               )}
@@ -183,8 +207,8 @@ export function ServicePicker({
   );
 }
 
-const panelId = (node: CategoryNode<unknown>) =>
-  `category-${node.path.join("-").replace(/W+/g, "-")}`;
+const panelId = (path: string[]) =>
+  `category-${path.join("-").replace(/W+/g, "-")}`;
 
 // Encabezado de una categoría, que la abre y la cierra. Una subcategorías
 // (`nested`) va sobre un fondo gris: así no se confunde con un servicio
@@ -208,7 +232,7 @@ function CategoryHeader({
     <button
       type="button"
       aria-expanded={open}
-      aria-controls={panelId(node)}
+      aria-controls={panelId(node.path)}
       onClick={onToggle}
       className={`flex w-full items-center justify-between gap-3 px-4 text-left transition ${
         nested ? "bg-gray-50 py-2.5 hover:bg-gray-100" : "py-3 hover:bg-gray-50"
@@ -355,9 +379,7 @@ function ServiceRow({
       <span className="min-w-0 flex-1">
         <span className="block font-medium text-gray-900">{s.name}</span>
         <span className="flex items-baseline justify-between gap-3">
-          <span className="text-sm text-gray-500">
-            {publicDuration(s.durationMin, s.totalMin)}
-          </span>
+          <span className="text-sm text-gray-500">{publicDuration(s)}</span>
           {s.price !== null && (
             <span className="shrink-0 font-semibold tabular-nums text-gray-900">
               ${s.price.toLocaleString("es-CL")}

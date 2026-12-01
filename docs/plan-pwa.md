@@ -55,6 +55,6 @@ Dato nuevo y proveedores nuevos (servicios de push de Apple, Google y Mozilla; e
 int-spec de suscripciones (incluido que quitar acceso las borre), unitaria del contenido de la notificación, casos en `api-isolation.spec.ts`.
 
 ## Decisiones abiertas
-1. PR 1: merge automático o revisión del dueño en un iPhone con la vista previa de Vercel (recomendado lo segundo).
+1. PR 1: merge automático (decidido por el dueño); la prueba en un iPhone real va después del despliegue.
 2. Texto de la notificación, que se ve en la pantalla bloqueada: recomendado "Nueva reserva: Corte de pelo, mañana 10:30", sin el nombre del cliente.
 3. Preferencia de push: la misma `newBookingsScope` del correo más un interruptor por teléfono (recomendado) o una aparte.
