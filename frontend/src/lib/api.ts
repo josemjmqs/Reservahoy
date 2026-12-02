@@ -1,4 +1,5 @@
 import { clearDrafts } from "./photo-drafts";
+import { unsubscribeDevice } from "./push-device";
 
 export class ApiError extends Error {
   constructor(
@@ -35,8 +36,9 @@ export async function api<T>(
   ) {
     // Navegación completa a propósito: api() no es un componente (no hay
     // useRouter) y así se deja atrás todo el estado del panel. Como al cerrar
-    // sesión, se borran las fotos guardadas sin enviar
-    await clearDrafts();
+    // sesión, se borran las fotos guardadas sin enviar y este equipo deja de
+    // recibir avisos push (sin sesión, solo se quitan del navegador)
+    await Promise.all([clearDrafts(), unsubscribeDevice()]);
     // eslint-disable-next-line @next/next/no-location-assign-relative-destination
     window.location.assign("/login?expired=1");
     return new Promise<T>(() => {});

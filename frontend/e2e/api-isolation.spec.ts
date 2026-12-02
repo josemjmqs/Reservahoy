@@ -1,6 +1,10 @@
 import { readdirSync, readFileSync } from "fs";
 import { join } from "path";
-import { closeDb, deleteSupportRequestsByEmail } from "./db";
+import {
+  closeDb,
+  deletePushSubscriptionsByEmail,
+  deleteSupportRequestsByEmail,
+} from "./db";
 import {
   expect,
   request,
@@ -35,6 +39,8 @@ const dateIn = (days: number) =>
 const range = `from=${dateIn(-7)}&to=${dateIn(14)}`;
 
 const OWNER_EMAIL = "demo@reservahoy.local";
+// Equipo con avisos push de la dueña: los demás no lo pueden renovar ni borrar
+const ownerEndpoint = `https://fcm.googleapis.com/fcm/send/e2e-owner-${run}`;
 const STAFF_EMAIL = "diego@reservahoy.local";
 
 interface Ids {
@@ -307,6 +313,44 @@ const PANEL_ROUTES: Record<
     other: 201,
     staff: 201, // afterAll borra su mensaje
   },
+  // Avisos push: cada miembro activa y quita los de sus propios equipos. El
+  // negocio sale de su membresía; un endpoint de otro no se puede tomar sin
+  // activarlo (renew responde active: false) ni borrar
+  "GET /push/key": {
+    call: (c) => c.get("/push/key"),
+    other: 200,
+    staff: 200,
+  },
+  "POST /push/subscriptions": {
+    call: (c) =>
+      c.post("/push/subscriptions", {
+        data: {
+          endpoint: `https://fcm.googleapis.com/fcm/send/e2e-iso-${run}-${Math.random()}`,
+          p256dh: "BPub_e2e",
+          auth: "auth_e2e",
+        },
+      }),
+    other: 200,
+    staff: 200, // afterAll borra los suyos
+  },
+  "POST /push/subscriptions/renew": {
+    call: (c) =>
+      c.post("/push/subscriptions/renew", {
+        data: { endpoint: ownerEndpoint },
+      }),
+    other: async (res) => {
+      expect(await res.json()).toEqual({ active: false });
+    },
+    staff: async (res) => {
+      expect(await res.json()).toEqual({ active: false });
+    },
+  },
+  "DELETE /push/subscriptions": {
+    call: (c) =>
+      c.delete("/push/subscriptions", { data: { endpoint: ownerEndpoint } }),
+    other: 200,
+    staff: 200, // responde igual, pero el de la dueña sigue (afterAll lo revisa)
+  },
 };
 
 // Todas las rutas declaradas en los controladores del backend
@@ -366,6 +410,15 @@ test.beforeAll(async () => {
   });
   expect(register.ok()).toBeTruthy();
 
+  // Un equipo de la dueña con avisos push (el backend necesita VAPID_*)
+  const subscribed = await ownerA.post("/push/subscriptions", {
+    data: { endpoint: ownerEndpoint, p256dh: "BPub_e2e", auth: "auth_e2e" },
+  });
+  expect(
+    subscribed.ok(),
+    "¿El backend tiene VAPID_PUBLIC_KEY y VAPID_PRIVATE_KEY?",
+  ).toBeTruthy();
+
   // Recursos de la dueña: para el profesional son "de otro"
   const members = await (await ownerA.get("/members")).json();
   a.member = members.find((m: { role: string }) => m.role === "OWNER").id;
@@ -415,6 +468,15 @@ test.afterAll(async () => {
   await staffA?.patch("/settings", { data: { newBookings: "OWN" } });
   // POST /support del profesional dejó un mensaje (cuenta para su máximo por hora)
   await deleteSupportRequestsByEmail(STAFF_EMAIL);
+  // El equipo de la dueña sigue con sus avisos: nadie más lo renovó ni lo borró
+  const renewed = await ownerA?.post("/push/subscriptions/renew", {
+    data: { endpoint: ownerEndpoint },
+  });
+  expect(await renewed?.json()).toEqual({ active: true });
+  // Los equipos de prueba no deben recibir los avisos de reservas futuras
+  for (const email of [OWNER_EMAIL, STAFF_EMAIL, `e2e-${run}@test.local`]) {
+    await deletePushSubscriptionsByEmail(email);
+  }
   await closeDb();
   await Promise.all([anon, ownerA, ownerB, staffA].map((c) => c?.dispose()));
 });
