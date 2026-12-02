@@ -7,7 +7,7 @@ export const metadata = { title: 'Política de privacidad' };
 export default function PrivacyPage() {
   const contact = <a href={`mailto:${CONTACT_EMAIL}`}>{CONTACT_EMAIL}</a>;
   return (
-    <LegalPage title="Política de privacidad" updated="23 de noviembre de 2026">
+    <LegalPage title="Política de privacidad" updated="2 de diciembre de 2026">
       <p>
         Reservahoy es una plataforma que permite a negocios recibir reservas
         online. Esta política explica qué datos personales se tratan, para qué,
@@ -54,6 +54,15 @@ export default function PrivacyPage() {
           los datos del negocio: nombre, teléfono, dirección, color, logo y
           fotos de los servicios. El logo y las fotos de los servicios son
           públicos, porque se muestran en la página del negocio.
+        </li>
+        <li>
+          <strong>Avisos en el teléfono:</strong> si alguien del panel los
+          activa en un dispositivo, guardamos la dirección que entrega su
+          navegador para enviarle los avisos, sus claves de cifrado y el nombre
+          y la versión del navegador. Se borran al desactivarlos, al cerrar
+          sesión en ese dispositivo, al quitarle el acceso al panel, al cambiar
+          la contraseña con el enlace de recuperación o a los 30 días sin abrir
+          el panel en ese dispositivo.
         </li>
         <li>
           <strong>Mensajes de ayuda:</strong> cuando alguien del panel nos
@@ -116,6 +125,13 @@ export default function PrivacyPage() {
           Sentry: aviso de errores técnicos. Recibe qué falló y en qué
           pantalla, sin nombres, correos, teléfonos ni enlaces de reservas.
         </li>
+        <li>
+          El servicio de avisos del navegador de cada dispositivo donde alguien
+          del panel activó los avisos (Apple, Google, Mozilla o Microsoft): los
+          entrega a ese dispositivo. El aviso va cifrado, solo ese dispositivo
+          puede leerlo, y dice el servicio, el día y la hora de una reserva,
+          nunca los datos del cliente.
+        </li>
       </ul>
       <p>
         Estos proveedores operan fuera de Chile (por ejemplo, en Estados
@@ -131,7 +147,9 @@ export default function PrivacyPage() {
         No usamos cookies de seguimiento ni publicidad. En el panel, las fotos
         de &quot;servicio listo&quot; que aún no se envían quedan guardadas solo
         en ese navegador hasta enviarlas, por 7 días como máximo, y se borran al
-        cerrar sesión.
+        cerrar sesión. Si activas los avisos en el teléfono, el navegador
+        guarda un pequeño programa (service worker) que solo muestra esos
+        avisos: no guarda páginas ni datos.
       </p>
 
       <h2>Cuánto tiempo los conservamos</h2>

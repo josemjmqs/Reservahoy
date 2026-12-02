@@ -12,6 +12,7 @@ import type { NotificationsService } from '../notifications/notifications.servic
 import type { PrismaService } from '../prisma/prisma.service';
 import type { StorageService } from '../storage/storage.service';
 import { BookingsService } from './bookings.service';
+import { noPush } from '../push/testing';
 
 // BookingsService real contra PostgreSQL; el correo y R2 se reemplazan
 const prisma = new PrismaClient();
@@ -26,7 +27,7 @@ const notifications = {
 } as unknown as NotificationsService;
 const storage = { urlFor: () => null } as unknown as StorageService;
 const availability = new AvailabilityService(db, storage);
-const bookings = new BookingsService(db, availability, notifications);
+const bookings = new BookingsService(db, availability, notifications, noPush);
 
 const run = Date.now().toString(36);
 const tz = 'America/Santiago';
@@ -223,6 +224,7 @@ describe('dos clientes por la misma hora', () => {
       db,
       new RacingAvailability(db, storage),
       notifications,
+      noPush,
     );
     const email = `perdio-${run}@test.local`;
     const attempt = racing.create(slug, {

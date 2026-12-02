@@ -16,6 +16,8 @@ import {
 } from "@/components/icons";
 import { isOwner, MeProvider } from "@/lib/me";
 import { clearDrafts } from "@/lib/photo-drafts";
+import { disablePush, syncPush } from "@/lib/push";
+import { unsubscribeDevice } from "@/lib/push-device";
 // Desde que carga el panel: Chrome avisa que se puede instalar al cargar la
 // página, antes de que se abra Ajustes (InstallAppCard)
 import "@/lib/install";
@@ -144,7 +146,8 @@ export function DashboardShell({
         .then(setMe)
         .catch(async (err) => {
           if (err instanceof ApiError && err.status === 403) {
-            await clearDrafts();
+            // Al quitarle el acceso el backend ya borró sus avisos push
+            await Promise.all([clearDrafts(), unsubscribeDevice()]);
             await api("/auth/logout", { method: "POST" }).catch(() => {});
             router.replace("/login?revoked=1");
           } else {
@@ -165,10 +168,18 @@ export function DashboardShell({
     }
   }, [me, pathname, router]);
 
+  // Avisos push de este equipo: se renuevan, o se quitan si ya no son de esta
+  // cuenta (lib/push.ts)
+  const memberId = me?.membership.memberId;
+  useEffect(() => {
+    if (memberId) void syncPush(memberId);
+  }, [memberId]);
+
   // Las fotos guardadas sin enviar pueden ser cosas de clientes: no quedan en
-  // un equipo compartido después de cerrar la sesión
+  // un equipo compartido después de cerrar la sesión, y el equipo deja de
+  // recibir avisos de reservas (antes de cerrarla, para avisarle al backend)
   async function logout() {
-    await clearDrafts();
+    await Promise.all([clearDrafts(), disablePush()]);
     await api("/auth/logout", { method: "POST" }).catch(() => {});
     router.push("/login");
   }

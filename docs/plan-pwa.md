@@ -1,5 +1,7 @@
 # Panel instalable (PWA) y avisos push
 
+Estado: PR 1 mergeado (josemjmqs/Reservahoy#189). PR 2 implementado con las decisiones recomendadas (texto sin datos del cliente; la misma preferencia del correo más el interruptor por dispositivo). Diferencias con este plan: no hay página "Sin conexión" (el service worker no escucha `fetch`, así nunca deja una versión vieja ni datos en caché), y se sumó `POST /push/subscriptions/renew` para que el panel renueve la suscripción y quite del navegador la que el backend ya borró. Las reglas vigentes están en `CLAUDE.md`.
+
 Plan de implementación. Dos PR separados: instalar el panel no guarda datos nuevos ni suma proveedores; las notificaciones push sí, y además traen el service worker.
 
 ## PR 1: panel instalable

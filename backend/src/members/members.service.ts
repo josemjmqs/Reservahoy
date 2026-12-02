@@ -101,8 +101,9 @@ export class MembersService {
   }
 
   // Al desactivar a alguien se le quita el acceso al instante: se cierran sus
-  // sesiones (sube sessionVersion; una persona pertenece a un solo negocio) y
-  // se anula su invitación pendiente, para que no reviva si lo reactivan. Solo
+  // sesiones (sube sessionVersion; una persona pertenece a un solo negocio), se
+  // anula su invitación pendiente, para que no reviva si lo reactivan, y sus
+  // equipos dejan de recibir avisos push de reservas. Solo
   // quien lo pasa de activo a inactivo lo hace (updateMany condicional): dos
   // clics no suben la versión dos veces
   private async revokeAccess(tx: Prisma.TransactionClient, id: string) {
@@ -125,5 +126,6 @@ export class MembersService {
       where: { memberId: id, usedAt: null, revokedAt: null },
       data: { revokedAt: new Date() },
     });
+    await tx.pushSubscription.deleteMany({ where: { memberId: id } });
   }
 }

@@ -17,6 +17,8 @@ import {
 import { PrismaService } from '../prisma/prisma.service';
 import { CreateBookingDto } from './dto/create-booking.dto';
 import { NotificationsService } from '../notifications/notifications.service';
+import { newBookingPush } from '../push/push-message';
+import { PushService } from '../push/push.service';
 
 @Injectable()
 export class BookingsService {
@@ -26,6 +28,7 @@ export class BookingsService {
     private readonly prisma: PrismaService,
     private readonly availability: AvailabilityService,
     private readonly notifications: NotificationsService,
+    private readonly push: PushService,
   ) {}
 
   async create(slug: string, dto: CreateBookingDto) {
@@ -167,11 +170,12 @@ export class BookingsService {
     }
   }
 
-  // Avisa por correo a los miembros activos y con cuenta según su preferencia
-  // (newBookingsScope): los dueños con ALL reciben todas; el profesional de la
-  // reserva, con ALL u OWN. ALL solo vale para un dueño: un profesional no
-  // recibe datos de clientes de otros. Nunca lanza: un fallo aquí no debe
-  // romper la reserva
+  // Avisa por correo, y con un push a los equipos donde activó los avisos, a
+  // los miembros activos y con cuenta según su preferencia (newBookingsScope):
+  // los dueños con ALL reciben todas; el profesional de la reserva, con ALL u
+  // OWN. ALL solo vale para un dueño: un profesional no recibe datos de
+  // clientes de otros. El push no lleva datos del cliente (newBookingPush).
+  // Nunca lanza: un fallo aquí no debe romper la reserva
   async notifyStaff(bookingId: string): Promise<void> {
     try {
       const booking = await this.prisma.booking.findUniqueOrThrow({
@@ -200,11 +204,12 @@ export class BookingsService {
             { id: booking.memberId, newBookingsScope: { in: ['ALL', 'OWN'] } },
           ],
         },
-        select: { user: { select: { email: true, name: true } } },
+        select: { id: true, user: { select: { email: true, name: true } } },
       });
+      const serviceName = booking.items.map((i) => i.service.name).join(' + ');
 
-      await Promise.all(
-        recipients.map(({ user }) =>
+      await Promise.all([
+        ...recipients.map(({ user }) =>
           this.notifications.newBookingForStaff({
             to: user!.email,
             recipientName: user!.name,
@@ -212,14 +217,29 @@ export class BookingsService {
             customerName: booking.customer.name,
             customerEmail: booking.customer.email,
             customerPhone: booking.customer.phone,
-            serviceName: booking.items.map((i) => i.service.name).join(' + '),
+            serviceName,
             memberName: booking.member.displayName,
             notes: booking.notes,
             startsAt: booking.startsAt,
             timezone: booking.business.timezone,
           }),
         ),
-      );
+        // Quien la atiende la ve sin su nombre; los dueños, con el del profesional
+        ...[true, false].map((own) =>
+          this.push.notify(
+            recipients
+              .filter((r) => (r.id === booking.memberId) === own)
+              .map((r) => r.id),
+            newBookingPush({
+              bookingId,
+              serviceName,
+              startsAt: booking.startsAt,
+              timezone: booking.business.timezone,
+              memberName: own ? undefined : booking.member.displayName,
+            }),
+          ),
+        ),
+      ]);
     } catch (e) {
       Sentry.captureException(e);
       this.logger.error('Error avisando la reserva nueva', e as Error);

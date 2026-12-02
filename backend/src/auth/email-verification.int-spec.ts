@@ -8,6 +8,7 @@ import type { NotificationsService } from '../notifications/notifications.servic
 import type { PrismaService } from '../prisma/prisma.service';
 import type { StorageService } from '../storage/storage.service';
 import { AuthService } from './auth.service';
+import { noPush } from '../push/testing';
 
 // AuthService real contra PostgreSQL; el correo se reemplaza por un registro en memoria
 const prisma = new PrismaClient();
@@ -28,7 +29,7 @@ const auth = new AuthService(
 );
 const storage = { urlFor: () => null } as unknown as StorageService;
 const availability = new AvailabilityService(db, storage);
-const bookings = new BookingsService(db, availability, notifications);
+const bookings = new BookingsService(db, availability, notifications, noPush);
 
 const run = Date.now().toString(36);
 const email = `verify-${run}@test.local`;

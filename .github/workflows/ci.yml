@@ -118,6 +118,9 @@ jobs:
           npx prisma migrate deploy
           npx prisma db seed
           npm run build
+          # Claves VAPID de un solo uso para los avisos push (push.spec.ts y
+          # api-isolation.spec.ts): se generan en cada corrida y solo sirven ahí
+          eval "$(node -e "const k=require('web-push').generateVAPIDKeys();console.log('export VAPID_PUBLIC_KEY='+k.publicKey+' VAPID_PRIVATE_KEY='+k.privateKey)")"
           nohup node dist/main > ../backend.log 2>&1 &
 
       - name: Frontend

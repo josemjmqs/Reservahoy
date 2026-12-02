@@ -9,6 +9,7 @@ import {
 import Link from "next/link";
 import { ColorPicker } from "@/components/ColorPicker";
 import { InstallAppCard } from "@/components/InstallAppCard";
+import { PushSettings } from "@/components/PushSettings";
 import { LogoCropper } from "@/components/LogoCropper";
 import { PhotoPicker } from "@/components/PhotoPicker";
 import { Button, buttonClass, Field, Input } from "@/components/ui";
@@ -637,6 +638,10 @@ export default function SettingsPage() {
           </fieldset>
         ) : (
           !error && <p className="text-sm text-gray-500">Cargando...</p>
+        )}
+        {/* Los avisos en el teléfono siguen a la opción de correo */}
+        {settings && ready && (
+          <PushSettings newBookings={settings.newBookings} />
         )}
         {error && <p className="mt-2 text-sm text-red-600">{error}</p>}
       </div>

@@ -125,6 +125,28 @@ export async function deleteSupportRequestsByEmail(email: string) {
   );
 }
 
+// Borra los equipos con avisos push de una cuenta: los de prueba tienen
+// endpoints inventados y no deben recibir los avisos de reservas futuras
+export async function deletePushSubscriptionsByEmail(email: string) {
+  await db().query(
+    `DELETE FROM "PushSubscription" WHERE "memberId" IN (
+       SELECT m.id FROM "Member" m JOIN "User" u ON u.id = m."userId"
+       WHERE u.email = $1)`,
+    [email.trim().toLowerCase()],
+  );
+}
+
+// Equipos con avisos push de una cuenta, para revisar lo que guardó el panel
+export async function pushSubscriptionsByEmail(email: string) {
+  const { rows } = await db().query<{ endpoint: string; browser: string | null }>(
+    `SELECT p.endpoint, p.browser FROM "PushSubscription" p
+       JOIN "Member" m ON m.id = p."memberId" JOIN "User" u ON u.id = m."userId"
+       WHERE u.email = $1`,
+    [email.trim().toLowerCase()],
+  );
+  return rows;
+}
+
 export async function closeDb() {
   await pool?.end();
   pool = undefined;
