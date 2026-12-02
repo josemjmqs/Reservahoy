@@ -16,7 +16,27 @@ import {
 //   del navegador o del teléfono, no desde la página)
 // - needs-install: iPhone y iPad solo los permiten con la app instalada
 // - unsupported: el navegador no tiene avisos push
-export type PushState = "on" | "off" | "blocked" | "needs-install" | "unsupported";
+// - unavailable: el servidor no tiene las claves VAPID; no se muestra nada
+export type PushState =
+  | "on"
+  | "off"
+  | "blocked"
+  | "needs-install"
+  | "unsupported"
+  | "unavailable";
+
+// Sin claves VAPID en el backend no hay avisos para nadie: el bloque de
+// Ajustes no aparece. Una vez por página
+let serverKey: Promise<string | null> | null = null;
+function publicKey(): Promise<string | null> {
+  serverKey ??= api<{ publicKey: string | null }>("/push/key")
+    .then((r) => r.publicKey)
+    .catch(() => {
+      serverKey = null; // sin red: se vuelve a preguntar la próxima vez
+      return null;
+    });
+  return serverKey;
+}
 
 function support(): "ok" | "needs-install" | "unsupported" {
   // En Safari de iPhone, fuera de la app instalada, no existe PushManager
@@ -79,6 +99,7 @@ export function syncPush(memberId: string): Promise<void> {
 }
 
 export async function readPushState(memberId: string): Promise<PushState> {
+  if (!(await publicKey())) return "unavailable";
   const s = support();
   if (s !== "ok") return s;
   if (Notification.permission === "denied") return "blocked";
@@ -94,11 +115,11 @@ export async function enablePush(): Promise<PushState> {
   if (permission === "denied") return "blocked";
   if (permission !== "granted") return "off"; // cerró la pregunta sin elegir
 
-  const { publicKey } = await api<{ publicKey: string | null }>("/push/key");
-  if (!publicKey) {
+  const serverPublicKey = await publicKey();
+  if (!serverPublicKey) {
     throw new Error("Los avisos en el teléfono no están disponibles por ahora");
   }
-  const key = keyBytes(publicKey);
+  const key = keyBytes(serverPublicKey);
   await navigator.serviceWorker.register("/sw.js", { scope: PUSH_SCOPE });
   const registration = await navigator.serviceWorker.ready;
   let sub = await registration.pushManager.getSubscription();

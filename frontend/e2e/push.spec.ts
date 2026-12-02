@@ -127,16 +127,19 @@ test.describe("en Chromium", () => {
   test("el service worker muestra el aviso con el texto y el enlace que manda el backend", async ({ page }) => {
     await loginAsDemo(page);
     await openSettings(page);
+    // El service worker que controla esta página (sw.js hace clients.claim)
     const cdp = await page.context().newCDPSession(page);
-    const registrationId = new Promise<string>((resolve) =>
-      cdp.on("ServiceWorker.workerRegistrationUpdated", ({ registrations }) => {
-        const r = registrations.find((x) => x.scopeURL.endsWith("/dashboard/") && !x.isDeleted);
-        if (r) resolve(r.registrationId);
-      }),
-    );
+    const { targetInfo } = await cdp.send("Target.getTargetInfo");
+    let registrationId: string | undefined;
+    let status: string | undefined;
+    cdp.on("ServiceWorker.workerVersionUpdated", ({ versions }) => {
+      const mine = versions.find((v) => v.controlledClients?.includes(targetInfo.targetId));
+      if (mine) ({ registrationId, status } = mine);
+    });
     await cdp.send("ServiceWorker.enable");
     await section(page).getByRole("button", { name: "Activar avisos" }).click();
     await expect(section(page)).toContainText("Activados en este dispositivo.");
+    await expect.poll(() => status).toBe("activated");
 
     const message = {
       title: "Nueva reserva",
@@ -144,22 +147,37 @@ test.describe("en Chromium", () => {
       url: "/dashboard/agenda?date=2033-01-10",
       tag: "booking-e2e",
     };
-    await cdp.send("ServiceWorker.deliverPushMessage", {
-      origin: new URL(page.url()).origin,
-      registrationId: await registrationId,
-      data: JSON.stringify(message),
-    });
+    // La entrega de prueba por el protocolo de Chrome a veces se pierde (pasa
+    // 1 de cada 5 a 30 veces, aunque el service worker esté "activated"; en el
+    // uso real el push llega del servicio de Apple o Google, no por aquí): si
+    // no hay notificación, se vuelve a entregar. Con el mismo tag, una entrega
+    // repetida reemplaza a la anterior y la prueba exige una sola, exacta
+    const deliver = () =>
+      cdp.send("ServiceWorker.deliverPushMessage", {
+        origin: new URL(page.url()).origin,
+        registrationId: registrationId!,
+        data: JSON.stringify(message),
+      });
+    let delivered = 0;
     await expect
-      .poll(() =>
-        page.evaluate(async () => {
-          const reg = await navigator.serviceWorker.getRegistration("/dashboard/");
-          return (await reg!.getNotifications()).map((n) => ({
-            title: n.title,
-            body: n.body,
-            tag: n.tag,
-            data: n.data,
-          }));
-        }),
+      .poll(
+        async () => {
+          const shown = await page.evaluate(async () => {
+            const reg = await navigator.serviceWorker.getRegistration("/dashboard/");
+            return (await reg!.getNotifications()).map((n) => ({
+              title: n.title,
+              body: n.body,
+              tag: n.tag,
+              data: n.data,
+            }));
+          });
+          if (shown.length === 0 && delivered < 5) {
+            delivered++;
+            await deliver();
+          }
+          return shown;
+        },
+        { intervals: [1500], timeout: 15_000 },
       )
       .toEqual([
         {
@@ -169,6 +187,17 @@ test.describe("en Chromium", () => {
           data: { url: message.url },
         },
       ]);
+  });
+
+  // Si el backend todavía no tiene VAPID_*, no se ofrece algo que daría error
+  test("sin las claves en el servidor, el bloque no aparece", async ({ page }) => {
+    await page.route("**/api/push/key", (route) =>
+      route.fulfill({ json: { publicKey: null } }),
+    );
+    await loginAsDemo(page);
+    await page.goto("/dashboard/settings");
+    await expect(page.getByText("Correo cuando entra una reserva")).toBeVisible();
+    await expect(page.getByText("Avisos en este dispositivo", { exact: true })).toHaveCount(0);
   });
 
   test("bloqueados para el sitio, explica dónde permitirlos", async ({ page }) => {

@@ -39,7 +39,8 @@ export function PushSettings({ newBookings }: { newBookings: NotifyScope }) {
     }
   }
 
-  if (!state) return null;
+  // unavailable: el servidor no tiene las claves de los avisos
+  if (!state || state === "unavailable") return null;
 
   let body: React.ReactNode;
   if (state === "on" || state === "off") {
