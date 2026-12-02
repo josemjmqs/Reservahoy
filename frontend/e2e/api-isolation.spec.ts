@@ -47,7 +47,9 @@ interface Ids {
 type Call = (ctx: APIRequestContext, a: Ids) => Promise<APIResponse>;
 // Estado esperado (o varios aceptables) o una revisión propia de la respuesta
 type Outcome =
-  number | number[] | ((res: APIResponse, a: Ids) => Promise<void>);
+  | number
+  | number[]
+  | ((res: APIResponse, a: Ids) => Promise<void>);
 
 async function expectOutcome(res: APIResponse, expected: Outcome, a: Ids) {
   if (typeof expected === "function") {
@@ -140,6 +142,15 @@ const PANEL_ROUTES: Record<
     call: (c) =>
       c.post("/services", { data: { name: "Servicio B", durationMin: 30 } }),
     other: 201,
+    staff: 403,
+  },
+  "PATCH /services/categories": {
+    // B no tiene la categoría de A: no puede renombrarla
+    call: (c) =>
+      c.patch("/services/categories", {
+        data: { path: ["Cortes"], newPath: ["Hackeado"] },
+      }),
+    other: 404,
     staff: 403,
   },
   "PATCH /services/:id": {

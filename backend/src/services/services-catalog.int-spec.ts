@@ -136,7 +136,10 @@ describe('crear servicios', () => {
         })
       ).map((a) => a.memberId);
 
-    const corte = await service.create(userId, { name: 'Corte', durationMin: 30 });
+    const corte = await service.create(userId, {
+      name: 'Corte',
+      durationMin: 30,
+    });
     expect(await assignedTo(corte.id)).toEqual([ownerMemberId]);
     const barba = await service.create(coOwnerUserId, {
       name: 'Barba',
@@ -292,6 +295,175 @@ describe('desactivar servicios (borrado lógico)', () => {
     });
     expect(kept.status).toBe('CONFIRMED');
     expect(kept.items.map((i) => i.serviceId)).toEqual([s.id]);
+  });
+});
+
+describe('renombrar categorías', () => {
+  // Un negocio aparte, para que las categorías de las otras pruebas no se crucen
+  let ownerId: string;
+  let foreignId: string;
+  const ids: Record<string, string> = {};
+  const pathOf = async (key: string) => {
+    const s = await stored(ids[key]);
+    return [s.category, ...s.subcategories];
+  };
+
+  beforeAll(async () => {
+    const b = await prisma.business.create({
+      data: { name: 'Categorías', slug: `int-catalog-rename-${run}` },
+    });
+    ownerId = (
+      await prisma.user.create({
+        data: {
+          email: `catalog-rename-${run}@test.local`,
+          name: 'r',
+          password: 'x',
+        },
+      })
+    ).id;
+    await prisma.member.create({
+      data: {
+        role: 'OWNER',
+        displayName: 'Dueña',
+        userId: ownerId,
+        businessId: b.id,
+      },
+    });
+    const make = async (
+      key: string,
+      category?: string,
+      subcategories?: string[],
+    ) => {
+      ids[key] = (
+        await service.create(ownerId, {
+          name: key,
+          durationMin: 30,
+          category,
+          subcategories,
+        })
+      ).id;
+    };
+    await make('corte', 'Cortes');
+    await make('degradado', 'Cortes', ['Hombre', 'Degradados']);
+    await make('clasico', 'Cortes', ['Hombre']);
+    await make('melena', 'Cortes', ['Mujer']);
+    await make('tinte', 'Color');
+    await make('suelto');
+    await service.deactivate(ownerId, ids.clasico);
+    // Otro negocio con una categoría que se llama igual
+    foreignId = (
+      await service.create(otherUserId, {
+        name: 'Ajeno',
+        durationMin: 30,
+        category: 'Cortes',
+      })
+    ).id;
+  });
+
+  afterAll(async () => {
+    const b = await prisma.business.findUniqueOrThrow({
+      where: { slug: `int-catalog-rename-${run}` },
+    });
+    await prisma.service.deleteMany({ where: { businessId: b.id } });
+    await prisma.member.deleteMany({ where: { businessId: b.id } });
+    await prisma.user.delete({ where: { id: ownerId } });
+    await prisma.business.delete({ where: { id: b.id } });
+  });
+
+  it('una subcategoría cambia en sus servicios (también los desactivados) y en los de adentro', async () => {
+    expect(
+      await service.renameCategory(ownerId, {
+        path: ['Cortes', 'Hombre'],
+        newPath: ['Cortes', 'Caballero'],
+      }),
+    ).toEqual({ updated: 2 });
+    expect(await pathOf('clasico')).toEqual(['Cortes', 'Caballero']);
+    expect(await pathOf('degradado')).toEqual([
+      'Cortes',
+      'Caballero',
+      'Degradados',
+    ]);
+    expect(await pathOf('melena')).toEqual(['Cortes', 'Mujer']);
+    expect(await pathOf('corte')).toEqual(['Cortes']);
+  });
+
+  it('la categoría de arriba cambia en todo su árbol, no en otras ni en otro negocio', async () => {
+    expect(
+      await service.renameCategory(ownerId, {
+        path: ['Cortes'],
+        newPath: [' Peluquería '],
+      }),
+    ).toEqual({ updated: 4 });
+    expect(await pathOf('corte')).toEqual(['Peluquería']);
+    expect(await pathOf('melena')).toEqual(['Peluquería', 'Mujer']);
+    expect(await pathOf('degradado')).toEqual([
+      'Peluquería',
+      'Caballero',
+      'Degradados',
+    ]);
+    expect(await pathOf('tinte')).toEqual(['Color']);
+    expect(await pathOf('suelto')).toEqual([null]);
+    expect((await stored(foreignId)).category).toBe('Cortes');
+  });
+
+  it('varios niveles a la vez: cada servicio cambia los que comparte con el camino', async () => {
+    await service.renameCategory(ownerId, {
+      path: ['Peluquería', 'Caballero'],
+      newPath: ['Cortes', 'Hombre'],
+    });
+    expect(await pathOf('degradado')).toEqual([
+      'Cortes',
+      'Hombre',
+      'Degradados',
+    ]);
+    expect(await pathOf('melena')).toEqual(['Cortes', 'Mujer']);
+    expect(await pathOf('corte')).toEqual(['Cortes']);
+  });
+
+  it('con el nombre de una que ya existe en ese nivel, se juntan', async () => {
+    await service.renameCategory(ownerId, {
+      path: ['Color'],
+      newPath: ['Cortes'],
+    });
+    expect(await pathOf('tinte')).toEqual(['Cortes']);
+  });
+
+  it('sin cambios no toca nada', async () => {
+    expect(
+      await service.renameCategory(ownerId, {
+        path: ['Cortes'],
+        newPath: ['Cortes'],
+      }),
+    ).toEqual({ updated: 0 });
+  });
+
+  it('una categoría que no existe (o es de otro negocio) responde 404', async () => {
+    await expect(
+      service.renameCategory(ownerId, { path: ['Uñas'], newPath: ['Manos'] }),
+    ).rejects.toBeInstanceOf(NotFoundException);
+    await expect(
+      service.renameCategory(ownerId, {
+        path: ['Cortes', 'Niños'],
+        newPath: ['Cortes', 'Infantil'],
+      }),
+    ).rejects.toBeInstanceOf(NotFoundException);
+    await expect(
+      service.renameCategory(otherUserId, {
+        path: ['Cortes', 'Mujer'],
+        newPath: ['Cortes', 'X'],
+      }),
+    ).rejects.toBeInstanceOf(NotFoundException);
+    expect(await pathOf('melena')).toEqual(['Cortes', 'Mujer']);
+  });
+
+  it('el camino nuevo debe tener los mismos niveles (400)', async () => {
+    await expect(
+      service.renameCategory(ownerId, {
+        path: ['Cortes', 'Mujer'],
+        newPath: ['Damas'],
+      }),
+    ).rejects.toBeInstanceOf(BadRequestException);
+    expect(await pathOf('melena')).toEqual(['Cortes', 'Mujer']);
   });
 });
 

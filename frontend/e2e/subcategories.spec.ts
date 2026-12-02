@@ -62,3 +62,56 @@ test("un servicio en subcategorías del panel aparece anidado en la página púb
     if (created) await page.request.delete(`/api/services/${created.id}`);
   }
 });
+
+// El dueño renombra una subcategoría desde su encabezado: cambia en sus
+// servicios y en los de adentro, y la categoría de arriba no se toca
+test("renombrar una subcategoría cambia el camino de sus servicios", async ({
+  page,
+}) => {
+  const id = Date.now().toString(36);
+  const category = `Renombrar E2E ${id}`;
+  await loginAsDemo(page);
+  const created: string[] = [];
+  for (const [name, subcategories] of [
+    [`Directo ${id}`, ["Antes"]],
+    [`Adentro ${id}`, ["Antes", "Interior"]],
+  ] as const) {
+    const res = await page.request.post("/api/services", {
+      data: { name, durationMin: 30, category, subcategories },
+    });
+    expect(res.ok()).toBeTruthy();
+    created.push((await res.json()).id);
+  }
+
+  try {
+    await page.goto("/dashboard/services");
+    await page
+      .getByRole("button", {
+        name: `Renombrar ${category} › Antes`,
+        exact: true,
+      })
+      .click();
+    const form = page
+      .locator("form")
+      .filter({ hasText: "Renombrar subcategoría" });
+    // cada nivel del camino tiene su campo; la categoría queda igual
+    await expect(form.getByLabel("Categoría", { exact: true })).toHaveValue(category);
+    await form.getByLabel("Subcategoría").fill("Después");
+    await form.getByRole("button", { name: "Guardar" }).click();
+
+    await expect(
+      page.getByRole("heading", {
+        name: `${category} › Después`,
+        exact: false,
+      }),
+    ).toHaveCount(2); // la subcategoría y la de adentro
+    await expect(
+      page.getByRole("heading", { name: `${category} › Después › Interior` }),
+    ).toBeVisible();
+    await expect(page.getByText(`${category} › Antes`)).toHaveCount(0);
+  } finally {
+    for (const serviceId of created) {
+      await page.request.delete(`/api/services/${serviceId}`);
+    }
+  }
+});

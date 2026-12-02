@@ -12,6 +12,7 @@ import { detectImageType } from '../storage/image-type';
 import { StorageService } from '../storage/storage.service';
 import { CreateServiceDto } from './dto/create-service.dto';
 import { UpdateServiceDto } from './dto/update-service.dto';
+import { RenameCategoryDto } from './dto/rename-category.dto';
 
 @Injectable()
 export class ServicesService {
@@ -147,6 +148,59 @@ export class ServicesService {
       },
     });
     return this.withImageUrl(updated);
+  }
+
+  // No hay tabla de categorías: renombrar una es cambiar el nombre en todos los
+  // servicios que la usan (también los desactivados), en una transacción. Se
+  // puede renombrar cualquier nivel del camino a la vez: cada servicio cambia
+  // los niveles que comparte con `path` (con ["Cortes", "Hombre"] ->
+  // ["Peluquería", "Hombre"], un servicio de "Cortes › Mujer" también pasa a
+  // "Peluquería"). Si el nombre nuevo ya existe en ese nivel, se juntan
+  async renameCategory(userId: string, dto: RenameCategoryDto) {
+    const businessId = await this.ownerBusinessId(userId);
+    // el DTO ya los recorta; se repite como en create/update (normalizeText)
+    const path = dto.path.map((name) => name.trim());
+    const newPath = dto.newPath.map((name) => name.trim());
+    if (newPath.some((name) => !name)) {
+      throw new BadRequestException(
+        'El nombre de la categoría no puede quedar vacío',
+      );
+    }
+    if (newPath.length !== path.length) {
+      throw new BadRequestException(
+        'El nombre nuevo debe tener los mismos niveles que la categoría',
+      );
+    }
+    return this.prisma.$transaction(async (tx) => {
+      const services = await tx.service.findMany({
+        where: { businessId, category: path[0] },
+        select: { id: true, category: true, subcategories: true },
+      });
+      const isTarget = (p: string[]) => path.every((name, i) => p[i] === name);
+      if (!services.some((s) => isTarget([s.category!, ...s.subcategories]))) {
+        throw new NotFoundException('Categoría no encontrada');
+      }
+      let updated = 0;
+      for (const s of services) {
+        const current = [s.category!, ...s.subcategories];
+        // los niveles que comparte con `path`, desde arriba
+        let shared = 0;
+        while (shared < path.length && current[shared] === path[shared]) {
+          shared++;
+        }
+        const renamed = current.map((name, i) =>
+          i < shared ? newPath[i] : name,
+        );
+        if (renamed.every((name, i) => name === current[i])) continue;
+        const [category, ...subcategories] = renamed;
+        await tx.service.update({
+          where: { id: s.id },
+          data: { category, subcategories },
+        });
+        updated++;
+      }
+      return { updated };
+    });
   }
 
   // Borrado lógico: se desactiva para no perder el historial de reservas

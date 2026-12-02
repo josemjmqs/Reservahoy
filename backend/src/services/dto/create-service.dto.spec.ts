@@ -2,6 +2,7 @@ import { plainToInstance } from 'class-transformer';
 import { validate } from 'class-validator';
 import { CreateServiceDto } from './create-service.dto';
 import { UpdateServiceDto } from './update-service.dto';
+import { RenameCategoryDto } from './rename-category.dto';
 
 const base = { name: 'Corte de pelo', durationMin: 30 };
 
@@ -161,5 +162,38 @@ describe('CreateServiceDto', () => {
     expect((await parse({ name: '   ' }, UpdateServiceDto)).errors).toEqual([
       'name',
     ]);
+  });
+});
+
+describe('RenameCategoryDto', () => {
+  it('quita los espacios de cada nivel', async () => {
+    const { dto, errors } = await parse(
+      { path: [' Cortes ', 'Hombre'], newPath: ['Cortes', ' Caballero '] },
+      RenameCategoryDto,
+    );
+    expect(errors).toEqual([]);
+    expect(dto).toMatchObject({
+      path: ['Cortes', 'Hombre'],
+      newPath: ['Cortes', 'Caballero'],
+    });
+  });
+
+  it('cada camino va de 1 a 5 niveles de 1 a 40 caracteres', async () => {
+    const check = async (newPath: unknown) =>
+      (await parse({ path: ['Cortes'], newPath }, RenameCategoryDto)).messages;
+    expect(await check(['a', 'b', 'c', 'd', 'c'.repeat(40)])).toEqual([]);
+    expect(await check([])).toEqual(['Falta la categoría']);
+    expect(await check(['a', 'b', 'c', 'd', 'e', 'f'])).toEqual([
+      'Una categoría puede tener hasta 5 niveles',
+    ]);
+    expect(await check(['Cortes', '  '])).toEqual([
+      'El nombre de la categoría no puede quedar vacío',
+    ]);
+    expect(await check(['c'.repeat(41)])).toEqual([
+      'La categoría puede tener hasta 40 caracteres',
+    ]);
+    expect(
+      (await parse({ newPath: ['Cortes'] }, RenameCategoryDto)).errors,
+    ).toEqual(['path']);
   });
 });

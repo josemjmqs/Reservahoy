@@ -236,6 +236,11 @@ export default function ServicesPage() {
     preview: string;
   } | null>(null);
   const [photoBusyId, setPhotoBusyId] = useState<string | null>(null);
+  // categoría que se está renombrando: su camino y los nombres nuevos de cada nivel
+  const [renaming, setRenaming] = useState<{
+    path: string[];
+    names: string[];
+  } | null>(null);
 
   const load = useCallback(async () => {
     setServices(await fetchServices());
@@ -322,6 +327,7 @@ export default function ServicesPage() {
 
   function startEdit(s: Service) {
     setError("");
+    setRenaming(null);
     setEditingId(s.id);
     setEdit({
       name: s.name,
@@ -363,6 +369,33 @@ export default function ServicesPage() {
         }),
       });
       setEditingId(null);
+      await load();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Error inesperado");
+    }
+  }
+
+  // Abrir el renombre cierra la edición de un servicio: si no, guardarla
+  // volvería a poner el nombre anterior
+  function startRename(path: string[]) {
+    setError("");
+    setEditingId(null);
+    setRenaming({ path, names: [...path] });
+  }
+
+  async function saveRename(e: React.FormEvent) {
+    e.preventDefault();
+    if (!renaming) return;
+    setError("");
+    try {
+      await api("/services/categories", {
+        method: "PATCH",
+        body: JSON.stringify({
+          path: renaming.path,
+          newPath: renaming.names.map((n) => n.trim()),
+        }),
+      });
+      setRenaming(null);
       await load();
     } catch (err) {
       setError(err instanceof Error ? err.message : "Error inesperado");
@@ -504,21 +537,80 @@ export default function ServicesPage() {
       ) : (
         groups.map(({ path, services: items }) => (
           <section key={path.join(" › ")} className="mb-6">
-            {showGroupHeaders && (
-              <h2 className="mb-2 flex flex-wrap items-baseline gap-x-2 text-sm font-semibold text-gray-900">
-                <span className="min-w-0 break-words">
-                  {/* las categorías de arriba, más suaves */}
-                  {path.slice(0, -1).map((name, i) => (
-                    <span key={i} className="font-normal text-gray-500">
-                      {name} ›{" "}
-                    </span>
-                  ))}
-                  {path.at(-1)}
-                </span>
-                <span className="text-xs font-normal text-gray-500">
-                  {items.length} {items.length === 1 ? "servicio" : "servicios"}
-                </span>
-              </h2>
+            {renaming && renaming.path.join(" › ") === path.join(" › ") ? (
+              <Card className="mb-2">
+                <form onSubmit={saveRename} className="flex flex-col gap-3">
+                  <h2 className="text-sm font-semibold text-gray-900">
+                    Renombrar {path.length === 1 ? "categoría" : "subcategoría"}
+                  </h2>
+                  <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+                    {renaming.names.map((name, i) => (
+                      <Field
+                        key={i}
+                        label={i === 0 ? "Categoría" : "Subcategoría"}
+                      >
+                        <Input
+                          value={name}
+                          onChange={(e) => {
+                            const names = [...renaming.names];
+                            names[i] = e.target.value;
+                            setRenaming({ ...renaming, names });
+                          }}
+                          required
+                          maxLength={CATEGORY_MAX}
+                          pattern=".*\S.*"
+                          autoFocus={i === path.length - 1}
+                        />
+                      </Field>
+                    ))}
+                  </div>
+                  <p className="text-xs text-muted">
+                    Cambia en todos los servicios que la usan, también en los
+                    desactivados y en sus subcategorías.
+                  </p>
+                  <div className="flex gap-2">
+                    <Button className="px-3 py-1">Guardar</Button>
+                    <Button
+                      type="button"
+                      variant="secondary"
+                      className="px-3 py-1"
+                      onClick={() => setRenaming(null)}
+                    >
+                      Cancelar
+                    </Button>
+                  </div>
+                </form>
+              </Card>
+            ) : (
+              showGroupHeaders && (
+                <h2 className="mb-2 flex flex-wrap items-baseline gap-x-2 text-sm font-semibold text-gray-900">
+                  <span className="min-w-0 break-words">
+                    {/* las categorías de arriba, más suaves */}
+                    {path.slice(0, -1).map((name, i) => (
+                      <span key={i} className="font-normal text-gray-500">
+                        {name} ›{" "}
+                      </span>
+                    ))}
+                    {path.at(-1)}
+                  </span>
+                  <span className="text-xs font-normal text-gray-500">
+                    {items.length}{" "}
+                    {items.length === 1 ? "servicio" : "servicios"}
+                  </span>
+                  {/* "Sin categoría" no es una categoría: no se renombra */}
+                  {items.every((s) => s.category) && (
+                    <button
+                      type="button"
+                      onClick={() => startRename(path)}
+                      aria-label={`Renombrar ${path.join(" › ")}`}
+                      // área de toque más alta que el texto, sin mover la fila
+                      className="-my-2 rounded-control px-1 py-2 text-xs font-medium text-accent hover:text-accent-hover hover:underline"
+                    >
+                      Renombrar
+                    </button>
+                  )}
+                </h2>
+              )
             )}
             <ul className="divide-y divide-gray-200 rounded-card border border-line bg-white">
               {items.map(renderRow)}
