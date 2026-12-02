@@ -6,7 +6,7 @@ export const metadata = { title: 'Términos de uso' };
 
 export default function TermsPage() {
   return (
-    <LegalPage title="Términos de uso" updated="25 de noviembre de 2026">
+    <LegalPage title="Términos de uso" updated="2 de diciembre de 2026">
       <p>
         Reservahoy es operado por {OPERATOR_NAME}, persona natural (en estos
         términos, &quot;Reservahoy&quot;). Al usar Reservahoy aceptas estos
@@ -53,7 +53,8 @@ export default function TermsPage() {
         <li>
           <strong>Objeto y finalidad:</strong> recibir, guardar y mostrar
           reservas, enviar los correos del servicio (confirmaciones, avisos,
-          cancelaciones, &quot;servicio listo&quot;) y mantener la plataforma
+          cancelaciones, &quot;servicio listo&quot;) y los avisos en el
+          teléfono que activen tú o tu equipo, y mantener la plataforma
           segura. Reservahoy trata los datos solo para eso y según tus
           instrucciones, que son las que das al usar el panel. No los usa para
           fines propios, no los vende ni los comparte con terceros fuera de lo
