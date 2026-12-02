@@ -1,0 +1,114 @@
+import { expect, test } from "@playwright/test";
+import { fakePayments, loginAsDemo, loginAsStaff } from "./helpers";
+
+// "Cobros" en Ajustes y la vuelta de Mercado Pago. En CI no hay claves de
+// Mercado Pago: se simula la API de pagos (el backend real, con Mercado Pago
+// simulado, está en payments.service.int-spec.ts)
+
+const FORM = "Cómo se paga una reserva";
+
+test("sin las claves en el servidor, Cobros no aparece", async ({ page }) => {
+  await page.route("**/api/payments/account", (r) =>
+    r.fulfill({ json: { available: false, account: null } }),
+  );
+  await loginAsDemo(page);
+  const loaded = page.waitForResponse("**/api/payments/account");
+  await page.goto("/dashboard/settings");
+  await loaded;
+  await expect(page.getByLabel("Nombre del negocio")).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Cobros" })).toHaveCount(0);
+});
+
+test("el dueño conecta, elige cómo se cobra y desconecta", async ({ page }) => {
+  const api = await fakePayments(page);
+  await page.route("https://auth.mercadopago.cl/**", (r) =>
+    r.fulfill({ contentType: "text/html", body: "Autorizar en Mercado Pago" }),
+  );
+  await loginAsDemo(page);
+  await page.goto("/dashboard/settings");
+  await expect(page.getByRole("heading", { name: "Cobros" })).toBeVisible();
+  await expect(page.getByText(FORM)).toHaveCount(0);
+  await page.getByRole("button", { name: "Conectar Mercado Pago" }).click();
+  await expect(page.getByText("Autorizar en Mercado Pago")).toBeVisible();
+
+  // Vuelve con el código: lo usa una vez y lo saca de la dirección
+  await page.goto("/dashboard/settings/mercadopago?code=TG-1&state=abc");
+  await expect(page.getByText(/quedó conectada/)).toBeVisible();
+  expect(page.url()).not.toContain("TG-1");
+  expect(api.connects).toEqual([{ code: "TG-1", state: "abc" }]);
+
+  await page.getByRole("link", { name: "Ir a Ajustes" }).click();
+  await expect(page.getByText(/Cuenta 3895, conectada el/)).toBeVisible();
+  await expect(
+    page.getByRole("radio", { name: /Pago en el local/ }),
+  ).toBeChecked();
+
+  await page.getByRole("radio", { name: /Abono/ }).check();
+  await page.getByLabel("Porcentaje del abono").fill("25");
+  await page
+    .getByLabel("Política de devolución")
+    .fill("Se devuelve avisando antes.");
+  await page.getByRole("button", { name: "Guardar cobros" }).click();
+  await expect(page.getByText("Guardado.")).toBeVisible();
+  expect(api.patches.at(-1)).toEqual({
+    depositPercent: 25,
+    paymentPolicy: "Se devuelve avisando antes.",
+  });
+
+  // Solo manda lo que cambió
+  await page.getByRole("radio", { name: /Pago completo/ }).check();
+  await page.getByRole("button", { name: "Guardar cobros" }).click();
+  await expect.poll(() => api.patches.at(-1)).toEqual({ depositPercent: 100 });
+
+  page.once("dialog", (d) => d.accept());
+  await page.getByRole("button", { name: "Desconectar" }).click();
+  await expect(
+    page.getByRole("button", { name: "Conectar Mercado Pago" }),
+  ).toBeVisible();
+});
+
+test("si Mercado Pago rechazó la conexión, pide hacerla de nuevo", async ({
+  page,
+}) => {
+  await fakePayments(page, { connected: true, needsReconnect: true });
+  await loginAsDemo(page);
+  await page.goto("/dashboard/settings");
+  await expect(page.getByText(/ya no acepta la conexión/)).toBeVisible();
+  await expect(
+    page.getByRole("button", { name: "Volver a conectar" }),
+  ).toBeVisible();
+  await expect(page.getByText(FORM)).toHaveCount(0);
+});
+
+test("volver sin autorizar, o con un error, lo explica", async ({ page }) => {
+  await loginAsDemo(page);
+  await page.goto("/dashboard/settings/mercadopago?error=access_denied");
+  await expect(
+    page.getByText("No se autorizó la conexión con Mercado Pago."),
+  ).toBeVisible();
+
+  await page.route("**/api/payments/connect", (r) =>
+    r.fulfill({
+      status: 400,
+      json: { message: "La conexión venció o ya se usó" },
+    }),
+  );
+  await page.goto("/dashboard/settings/mercadopago?code=TG-1&state=abc");
+  await expect(page.getByText("La conexión venció o ya se usó")).toBeVisible();
+  await page.getByRole("link", { name: "Volver a Ajustes" }).click();
+  await expect(page.getByRole("heading", { name: "Ajustes" })).toBeVisible();
+});
+
+test("el profesional no ve Cobros ni puede conectar", async ({ page }) => {
+  await loginAsStaff(page);
+  await page.goto("/dashboard/settings");
+  await expect(page.getByText("Correo cuando entra una reserva")).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Cobros" })).toHaveCount(0);
+
+  // El backend real lo niega
+  const state = "a".repeat(64);
+  await page.goto(`/dashboard/settings/mercadopago?code=TG-1&state=${state}`);
+  await expect(
+    page.getByText("Solo el dueño puede conectar la cuenta de cobros"),
+  ).toBeVisible();
+});

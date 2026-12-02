@@ -111,6 +111,8 @@ describe('BusinessService', () => {
       address: null,
       brandColor: null,
       publicStyle: 'CLASSIC',
+      depositPercent: null,
+      paymentPolicy: null,
       logoUrl: null,
       logoFullUrl: null,
     });

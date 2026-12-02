@@ -351,6 +351,34 @@ const PANEL_ROUTES: Record<
     other: 200,
     staff: 200, // responde igual, pero el de la dueña sigue (afterAll lo revisa)
   },
+  // Cuenta de Mercado Pago: solo un dueño, y siempre la de su propio negocio
+  // (no hay id que apuntar; los cruces, en payments.service.int-spec.ts). Sin
+  // las claves MP_* conectar responde 503, después de mirar el rol
+  "GET /payments/account": {
+    call: (c) => c.get("/payments/account"),
+    other: async (res) => {
+      expect((await res.json()).account).toBeNull();
+    },
+    staff: 403,
+  },
+  "POST /payments/connect/start": {
+    call: (c) => c.post("/payments/connect/start"),
+    other: [200, 503],
+    staff: 403,
+  },
+  "POST /payments/connect": {
+    call: (c) =>
+      c.post("/payments/connect", {
+        data: { code: "TG-x", state: "a".repeat(64) },
+      }),
+    other: [400, 503],
+    staff: 403,
+  },
+  "DELETE /payments/account": {
+    call: (c) => c.delete("/payments/account"),
+    other: 200,
+    staff: 403,
+  },
 };
 
 // Todas las rutas declaradas en los controladores del backend

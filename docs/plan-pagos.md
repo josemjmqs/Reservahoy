@@ -1,0 +1,142 @@
+# Pago al reservar con Mercado Pago
+
+Estado: PR 1 (conectar la cuenta) hecho; el resto, sin implementar. Parte de la decisión de `CLAUDE.md` (Pendientes, "Pagos"): cobro directo, el negocio conecta su propia cuenta y Reservahoy nunca tiene el dinero. El proveedor elegido es Mercado Pago, con OAuth y Checkout Pro.
+
+## Qué entra y qué no
+
+Entra: el dueño conecta su cuenta, elige qué porcentaje se paga al reservar, el cliente paga en Mercado Pago y la reserva se confirma sola.
+
+Cómo se paga lo elige solo el dueño, para todo el negocio (decidido): el cliente no elige entre pagar ahora o en el local.
+
+No entra en la primera versión: pagar en línea al terminar el servicio, comisión de Reservahoy, devoluciones desde el panel, otro proveedor, guardar tarjetas, cobrar el saldo restante.
+
+## Cómo funciona
+
+1. El dueño conecta su cuenta en Ajustes y define el porcentaje (10 a 100) y su política de devolución.
+2. El cliente elige hora. Si hay algo que cobrar, la reserva se crea `PENDING` con un `Payment` y se abre la página de Mercado Pago.
+3. Al aprobarse, la reserva pasa a `CONFIRMED` y recién ahí salen el correo al cliente y los avisos al equipo (correo y push).
+4. Si no se paga a tiempo, la reserva pasa a `CANCELLED` y la hora se libera.
+
+`PENDING` ya existe; hoy la API no lo crea (solo el seed y la demo, sin pago). Ya ocupa la hora en `booking_no_overlap`, `findMemberSlots`, los bloqueos y la Agenda, así que la restricción no cambia. Una `PENDING` sin `Payment` nunca se vence sola.
+
+## Paso 0: comprobar con cuentas de prueba (antes de programar)
+
+Lo de aquí sale de resúmenes de búsqueda de la documentación de Mercado Pago, que no se pudo leer directo, o no se encontró. Se comprueba con una aplicación y cuentas de prueba, y puede cambiar el plan:
+
+- Que OAuth funcione en Chile con `offline_access`, y si hace falta que Mercado Pago apruebe la aplicación.
+- API: la de **Orders** (`POST /v1/orders`, responde `checkout_url`). Mercado Pago la recomienda para integraciones nuevas y deja Preferencias como heredada. Comprobar que funcione con el token OAuth de otro vendedor en Chile.
+- Que se pueda cobrar sin `marketplace_fee`.
+- Los campos de una order para validar el pago (referencia, cuenta que cobra, monto, moneda y estado) y los del aviso (qué cuenta y qué order).
+- Reintentos del aviso: cuántos y cada cuánto.
+- Cómo se pone vencimiento a una order y si impide pagar después, si se pueden evitar los pagos pendientes (en Preferencias es `binary_mode`, que puede bajar la aprobación) y si se pueden excluir los medios en efectivo.
+- Monto mínimo, tarifas vigentes y si el dueño puede revocar el acceso desde su cuenta, y cómo nos enteramos.
+- Si probar OAuth exige una URL https pública (en local no llegan los avisos).
+
+### Resultados (2 de diciembre de 2026, cuentas de prueba)
+
+- Se puede crear una order sin el correo del cliente (`payer` omitido).
+- La order trae con qué validar el cobro: `user_id` (cuenta que cobra), `total_amount`, `currency` (CLP), `external_reference` y `status`.
+- Una order con `expiration_time` de 15 minutos, consultada después de que la página de pago avisara que se agotó el tiempo, sigue en `created`: el vencimiento no se puede leer del estado y lo decide nuestro temporizador.
+- Una order en `created` se puede cancelar (`POST /v1/orders/{id}/cancel`, con `X-Idempotency-Key`) y queda en `canceled`. Su enlace ya no deja pagar: "No se puede continuar con este pago" y un botón "Volver a la tienda" hacia una de las direcciones de vuelta (en la prueba las tres eran la misma). No quedó comprobado cuánto faltaba para que venciera la order al abrirlo. `/pago` tiene que servir también para quien vuelve sin haber pagado.
+- Las orders de prueba tienen un id que empieza con `ORDTST`.
+- Las credenciales de prueba no muestran Client ID ni Client Secret (solo Public Key, Access Token y la cuenta de prueba), y activar producción pide sector, sitio web y aceptar términos.
+- OAuth funciona en Chile con una aplicación creada dentro de una cuenta de prueba "Marketplace", sin pedir aprobación: otra cuenta de prueba (Vendedor) autorizó, y el código se cambió por un token de 180 días con `offline_access` y `refresh_token`. Sin PKCE ni `test_token`. La URL de vuelta fue `https://reservahoy.cl` (no se probó una local). Falta verlo con la aplicación real.
+- Con ese token se creó una order que cobra la cuenta conectada (`user_id` de la order igual al de OAuth), sin `marketplace_fee`, y se pagó (`processed` / `accredited`). El token dice `live_mode: true` aunque la cuenta sea de prueba: `live_mode` no sirve para distinguirlas (`/users/me` trae la etiqueta `test_user`).
+- El aviso de un cobro hecho con el token de OAuth llega a la aplicación de la plataforma, sin que el vendedor configure nada, un par de segundos después del pago: `POST` con `?data.id=<order>&data.external_reference=<referencia>&type=order`. El cuerpo trae `action` (`order.processed`), `application_id`, `user_id` (la cuenta que cobra), `live_mode: false` y en `data` el estado, los montos, la moneda, `external_reference` y los pagos con su id (`PAY...`) y medio (`account_money`). Sin datos del comprador. Cabeceras: `x-signature` (`ts` en segundos y `v1`), `x-request-id`, `x-socket-timeout: 25000`.
+- La firma se comprobó con un aviso real: HMAC-SHA256 en hexadecimal de `id:<data.id en minúsculas>;request-id:<x-request-id>;ts:<ts>;` con la clave secreta de la aplicación como texto, comparado con `v1`. El `data.id` es el de la dirección y llega en mayúsculas: tal como llega no coincide. El panel muestra una sola clave.
+- Renovar cambia los dos tokens, el de acceso y el de renovación.
+- El token trae muchos más permisos de los que se usan (devoluciones, contracargos, tarjetas de clientes, suscripciones, `urn:global:admin:oauth`), sin haberlos pedido. El panel ofrece solo tres permisos para la aplicación (lectura, acceso offline y escritura), sin elegir cuáles por función; no se probó quitar lectura. Filtrar un token es grave: cifrado y nunca en logs ni Sentry.
+- Un pago aprobado deja la order en `processed` / `accredited`, con `total_paid_amount` y el pago en `transactions.payments` (también `processed` / `accredited`).
+
+Tarifas publicadas (resumen de búsqueda de mercadopago.cl, sin fecha en la página; no se vieron en el panel): Checkout 3,19 % + IVA con el dinero al instante y 2,89 % + IVA a 10 días; nuevos usuarios, 2,99 % y 2,69 % + IVA. Confirmarlas antes de mostrarlas a los negocios.
+
+### Pendientes del paso 0
+
+- Reintentos del aviso: se hizo un cobro de prueba con webhook.site respondiendo `500` y falta mirar cuántos avisos llegaron y cada cuánto (después, volver a ponerlo en `200`).
+- Repetir la conexión con la aplicación real, que exige activar producción (lo decide el dueño).
+- Monto mínimo, excluir medios en efectivo y evitar pagos pendientes.
+- Si el dueño puede revocar el acceso desde su cuenta y cómo nos enteramos.
+- Si la URL de vuelta puede ser local.
+
+## PR 1: conectar la cuenta (hecho)
+
+Con `MP_CLIENT_ID`, `MP_CLIENT_SECRET` y `PAYMENTS_ENC_KEY` en Render. Sin ellas, Ajustes no muestra el bloque (como los avisos push sin VAPID), así el código se despliega antes de activarlo. `MP_WEBHOOK_SECRET` y `MP_ENABLED` (en `false` corta los cobros nuevos, pero sigue procesando avisos de pagos ya iniciados) llegan con el PR 2, que es donde se usan.
+
+Por comprobar con Mercado Pago real: PKCE (hay que activarlo en la aplicación; en el paso 0 se probó sin él) y que el rechazo de un token llegue como `invalid_grant`. En iPhone, la app instalada abre Mercado Pago en una hoja de Safari, que puede no tener la sesión del panel: se conecta desde el navegador.
+
+### Datos
+- `PaymentAccount`: `businessId` único, `mpUserId` único, `accessToken` y `refreshToken` cifrados, `expiresAt`, `connectedAt`. Cifrado AES-256-GCM con `crypto` de Node (no hay cifrado en el proyecto todavía). Los respaldos llevan solo el texto cifrado; si se pierde la clave, los dueños reconectan.
+- `PaymentConnectAttempt`: hash del `state` (`newToken`/`hashToken`), `memberId`, verificador PKCE cifrado, vence a los 10 minutos, un solo uso.
+- `Business.depositPercent Int?` (`null` = no se cobra) y `Business.paymentPolicy String?` (hasta 500 caracteres, obligatoria para activar).
+
+### Rutas (solo `OWNER`, en `PANEL_ROUTES`)
+- `POST /payments/connect/start` responde la URL de autorización; `POST /payments/connect` recibe `code` y `state`; `GET /payments/account`; `DELETE /payments/account`. Nunca responden los tokens.
+- El `redirect_uri` es una página del panel (`/dashboard/settings/mercadopago`) que hace el `POST`, **no un GET del backend**: la demo es de solo lectura porque `blockedForDemo` rechaza lo que no sea GET, y un GET que guarda el token se lo saltaría.
+- `PATCH /business` valida el porcentaje (409 si no hay cuenta conectada) y el panel manda los campos nuevos solo si cambiaron.
+
+### Token
+- Vence a los 180 días y al renovarlo cambia también el de renovación. Se renueva al usarlo o al abrir Ajustes si le quedan menos de 30 días, con bloqueo de fila (`FOR UPDATE`) para que dos peticiones no usen el mismo. Un negocio sin movimiento por 180 días tiene que reconectar.
+- Si Mercado Pago rechaza el token: marca la cuenta como desconectada, avisa por correo a los dueños y a Sentry (sin datos).
+- Desconectar borra los tokens. 409 si hay pagos en curso (duran 20 minutos).
+
+## PR 2: cobrar al reservar
+
+### Datos
+- `Payment`: `bookingId` único, `businessId`, `status` (`PENDING`, `APPROVED`, `EXPIRED`, `REFUNDED`, `CHARGED_BACK`, `UNMATCHED`), `amount` y `total` en pesos enteros, `policyText` (la que aceptó el cliente), `orderId` único, `providerPaymentId` único, `expiresAt`, `paidAt`.
+- `BookingItem.price Int?`: precio al reservar (hoy se lee el del servicio, que puede cambiar).
+
+### Crear la reserva (`BookingsService.create`)
+- Se cobra `depositPercent` sobre la suma de los servicios con precio. Si la suma es 0, la reserva se confirma como hoy.
+- La reserva y el `Payment` se crean en la misma transacción; la order se crea **después** (nunca una llamada externa dentro de la transacción). Si Mercado Pago falla, la reserva pasa a `CANCELLED` y se responde 503.
+- A Mercado Pago van el monto, "Reserva en {negocio}" y `external_reference` = id del `Payment`. Nunca nombre, correo, notas ni el nombre del servicio. Tampoco el `manageToken`, que permite cancelar: la vuelta es a `/pago`, que lo busca en `sessionStorage`; si se abrió en otro navegador, dice que revise su correo. `pago` va en `RESERVED_SLUGS`.
+- La order vence a los 15 minutos y la hora se retiene 20, para alcanzar a recibir el aviso.
+- Abuso: el límite de 3 reservas por hora por correo se mantiene, se suma un máximo de una `PENDING` por correo y negocio (reintentar reutiliza esa reserva) y un `@Throttle` propio en la ruta.
+
+### Enterarse del pago
+Tres caminos llaman al mismo `syncPayment`, que consulta el pago en Mercado Pago y nunca confía en lo que llega:
+- **Aviso** `POST /payments/webhook` (en `PUBLIC_ROUTES`): verifica `x-signature` (con el `data.id` en minúsculas), usa `@SkipThrottle` (los avisos llegan desde pocas IP y el límite global es 60 por minuto) y no usa DTO (el `ValidationPipe` rechaza campos desconocidos). Responde 200 si no hay nada que hacer.
+- **Vuelta del cliente** (`/pago`).
+- **Vencimiento**: un temporizador por pago en el proceso y una revisión al arrancar. No un sondeo periódico: mantendría despierta a Neon. Al vencer, primero cancela la order en Mercado Pago y recién después libera la hora; si no se pudo cancelar porque se pagó en ese momento, la reserva se confirma. Lo mismo al cancelar una reserva por pagar (el cliente o el negocio). Si Mercado Pago no responde, reintenta 3 veces en 5 minutos y después libera la hora.
+
+`syncPayment` exige que la cuenta, el monto, la moneda y la referencia coincidan. La confirmación es un `updateMany` condicional y solo quien pasa la reserva a `CONFIRMED` envía los correos, como al cancelar. Durante un despliegue puede haber dos procesos, y así no se repite.
+
+### Pagó pero no hay reserva
+Cancelar la order antes de liberar la hora debería dejarlo en casos raros. Si el pago llega con la reserva vencida o cancelada, se intenta confirmarla de nuevo. Si choca con `booking_no_overlap`, o la canceló una persona, queda `UNMATCHED`: correo a los dueños y al cliente, y un aviso fijo en la Agenda hasta resolverlo. Igual con un segundo pago aprobado de la misma reserva. El negocio devuelve desde su cuenta.
+
+### Página pública (los dos estilos)
+Antes del botón: cuánto se paga ahora, cuánto queda por pagar en el local y la política del negocio. El botón dice "Pagar $X y reservar". `/reserva/[token]` muestra "Por pagar" con el botón para pagar, o lo pagado. `/pago` es una pantalla nueva que ven los clientes: usa el skill `frontend-design`.
+
+## PR 3: panel y cancelaciones
+
+- Agenda: "Por pagar" (con la hora en que se libera) y "Abono pagado $X" o "Pagada". Una por pagar deja solo "Confirmar sin pago" y "Cancelar". Depende de tener un `Payment` sin pagar, no del estado: `COMPLETABLE` y `canComplete` no cambian (una `PENDING` sin pago, como las de la demo, se completa igual que hoy) y el backend responde 409 al completar o marcar "No se presentó" una por pagar. El profesional ve el pago de sus reservas.
+- Cancelar una pagada: el diálogo dice el monto y que la devolución se hace en Mercado Pago; el correo al cliente también.
+- Si el cliente cancela una pagada, o un profesional, se avisa por correo a los dueños (hoy no se avisa; es un pendiente de `CLAUDE.md`).
+- Devolución o contracargo hechos en Mercado Pago actualizan el estado cuando llega el aviso.
+- Ajustes explica, antes de conectar, la comisión de Mercado Pago y que ante un contracargo su Programa de Protección al Vendedor no cubre servicios.
+
+## PR 4: legal y activación
+
+1. `/terminos`: cambiar "ni gestiona pagos entre ellos". El negocio es el vendedor; Reservahoy solo conecta y no es parte de la compraventa, reembolsos, contracargos ni boletas.
+2. `/privacidad`: Mercado Pago, los datos de pago que guardamos y los de la cuenta conectada, con la fecha en las dos páginas.
+3. Sumar todo a la revisión legal pendiente.
+4. **Antes de activar**, correo a los negocios por el proveedor nuevo (compromiso de los términos).
+5. Claves en Render, el dueño crea la aplicación en Mercado Pago, y un pago real con su propio negocio.
+6. Reglas en `CLAUDE.md`, sacar "Pagos" de pendientes.
+
+Para los fundadores es una función nueva: la activan si quieren.
+
+## Pruebas
+
+- Unitarias: cálculo del abono, firma del aviso, cifrado, que nada personal llegue a la order.
+- Integración (Mercado Pago simulado): aviso repetido, dos a la vez, perdido, con monto o cuenta que no coincide; pago tardío con la hora libre y ocupada; vencimiento; cancelar mientras se paga; `BookingsService.create` sin cobro igual que hoy.
+- e2e: reserva con pago simulado, `/pago` sin `sessionStorage`, Ajustes, la demo no puede conectar, `api-isolation.spec.ts`, `mobile-viewports.spec.ts` y la página pública en los dos estilos.
+- `scrub.spec.ts`: nada de pagos ni tokens llega a Sentry.
+
+## Decisiones abiertas (recomendado)
+
+1. Cobro: un solo porcentaje por negocio (`depositPercent`). En Ajustes se muestra como tres opciones: "Pago en el local" (`null`, como hoy), "Abono" (10 a 99) y "Pago completo" (100).
+2. Servicios sin precio: no suman al abono.
+3. Tiempo para pagar: 15 minutos, la hora retenida 20.
+4. Si Mercado Pago falla: no se reserva (503). Dejar reservar sin abono anularía la exigencia.
+5. El cliente puede cancelar una reserva pagada; la devolución sigue la política del negocio.
+6. Sin comisión de Reservahoy y gratis para todos por ahora.

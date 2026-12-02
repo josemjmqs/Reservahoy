@@ -21,6 +21,7 @@ import { BusinessModule } from './business/business.module';
 import { InvitationsModule } from './invitations/invitations.module';
 import { SupportModule } from './support/support.module';
 import { PushModule } from './push/push.module';
+import { PaymentsModule } from './payments/payments.module';
 
 @Module({
   imports: [
@@ -46,6 +47,7 @@ import { PushModule } from './push/push.module';
     InvitationsModule,
     SupportModule,
     PushModule,
+    PaymentsModule,
   ],
   controllers: [AppController, HealthController],
   providers: [
