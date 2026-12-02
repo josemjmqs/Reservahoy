@@ -171,14 +171,22 @@ export default function RegisterPage() {
           <Button disabled={loading}>
             {loading ? "Creando..." : "Crear cuenta"}
           </Button>
+          {/* Se abren aparte para no perder lo escrito: otra pestaña en el
+              navegador y, en la app instalada (iPhone), una hoja de Safari
+              encima, que se cierra y vuelve aquí */}
           <p className="text-xs text-gray-500">
             Al crear tu cuenta aceptas los{" "}
-            <Link href="/terminos" className="text-indigo-600 hover:underline">
+            <Link
+              href="/terminos"
+              target="_blank"
+              className="text-indigo-600 hover:underline"
+            >
               términos
             </Link>{" "}
             y la{" "}
             <Link
               href="/privacidad"
+              target="_blank"
               className="text-indigo-600 hover:underline"
             >
               política de privacidad
