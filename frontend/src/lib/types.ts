@@ -179,4 +179,17 @@ export interface BusinessInfo {
   // El original con su proporción (Vitrina); null en un logo subido antes de
   // guardarlo, y sin el campo en un backend anterior: se usa logoUrl
   logoFullUrl?: string | null;
+  // Pago al reservar; sin los campos (backend anterior), en el local
+  depositPercent?: number | null;
+  paymentPolicy?: string | null;
+}
+
+// GET /payments/account: la cuenta de Mercado Pago del negocio (solo un dueño)
+export interface PaymentStatus {
+  available: boolean; // false: el servidor no tiene las claves de los cobros
+  account: {
+    mpUserId: string;
+    connectedAt: string;
+    needsReconnect: boolean; // Mercado Pago ya no acepta la conexión
+  } | null;
 }

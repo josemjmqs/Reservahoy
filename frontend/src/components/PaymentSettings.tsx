@@ -1,0 +1,280 @@
+"use client";
+
+import { useCallback, useEffect, useState, type FormEvent } from "react";
+import { Button, Field, Input, Textarea } from "@/components/ui";
+import { api } from "@/lib/api";
+import type { BusinessInfo, PaymentStatus } from "@/lib/types";
+
+// Cómo se paga una reserva. Se guarda como Business.depositPercent: null en el
+// local, 10 a 99 un abono y 100 el total
+type Mode = "LOCAL" | "DEPOSIT" | "FULL";
+
+const MODES: { value: Mode; label: string; hint: string }[] = [
+  {
+    value: "LOCAL",
+    label: "Pago en el local",
+    hint: "El cliente reserva sin pagar, como hasta ahora.",
+  },
+  {
+    value: "DEPOSIT",
+    label: "Abono",
+    hint: "Paga una parte al reservar y el resto en el local.",
+  },
+  {
+    value: "FULL",
+    label: "Pago completo",
+    hint: "Paga todo al reservar.",
+  },
+];
+
+const DEFAULT_PERCENT = "30";
+
+const modeOf = (percent: number | null): Mode =>
+  percent === null ? "LOCAL" : percent === 100 ? "FULL" : "DEPOSIT";
+
+const fetchAll = () =>
+  Promise.all([
+    api<PaymentStatus>("/payments/account"),
+    api<BusinessInfo>("/business"),
+  ]);
+
+const longDate = (iso: string) =>
+  new Date(iso).toLocaleDateString("es-CL", {
+    day: "numeric",
+    month: "long",
+    year: "numeric",
+    timeZone: "America/Santiago",
+  });
+
+const messageOf = (e: unknown) =>
+  e instanceof Error ? e.message : "Error inesperado";
+
+// "Cobros" en Ajustes (solo un dueño): la cuenta de Mercado Pago del negocio y
+// cuánto se paga al reservar. No aparece si el servidor no tiene las claves
+export function PaymentSettings() {
+  const [status, setStatus] = useState<PaymentStatus | null>(null);
+  const [saved, setSaved] = useState<BusinessInfo | null>(null);
+  const [mode, setMode] = useState<Mode>("LOCAL");
+  const [percent, setPercent] = useState(DEFAULT_PERCENT);
+  const [policy, setPolicy] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [done, setDone] = useState(false);
+  const [error, setError] = useState("");
+
+  const apply = useCallback((b: BusinessInfo) => {
+    const current = b.depositPercent ?? null;
+    setSaved(b);
+    setMode(modeOf(current));
+    if (modeOf(current) === "DEPOSIT") setPercent(String(current));
+    setPolicy(b.paymentPolicy ?? "");
+  }, []);
+
+  const load = useCallback(
+    () =>
+      fetchAll().then(([s, b]) => {
+        setStatus(s);
+        apply(b);
+      }),
+    [apply],
+  );
+
+  useEffect(() => {
+    // Un backend anterior a los cobros responde 404: el bloque no aparece
+    load().catch(() => {});
+  }, [load]);
+
+  async function run(action: () => Promise<void>) {
+    setBusy(true);
+    setDone(false);
+    setError("");
+    try {
+      await action();
+    } catch (e) {
+      setError(messageOf(e));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  const connect = () =>
+    run(async () => {
+      const { url } = await api<{ url: string }>("/payments/connect/start", {
+        method: "POST",
+      });
+      window.location.assign(url);
+    });
+
+  const disconnect = () => {
+    const ok = confirm(
+      "¿Desconectar tu cuenta de Mercado Pago? Tus clientes volverán a pagar en el local.",
+    );
+    if (!ok) return;
+    void run(async () => {
+      await api("/payments/account", { method: "DELETE" });
+      await load();
+    });
+  };
+
+  const save = (e: FormEvent) => {
+    e.preventDefault();
+    const depositPercent =
+      mode === "LOCAL" ? null : mode === "FULL" ? 100 : Number(percent);
+    void run(async () => {
+      apply(
+        await api<BusinessInfo>("/business", {
+          method: "PATCH",
+          body: JSON.stringify({
+            ...(depositPercent !== (saved?.depositPercent ?? null) && {
+              depositPercent,
+            }),
+            ...(policy.trim() !== (saved?.paymentPolicy ?? "") && {
+              paymentPolicy: policy,
+            }),
+          }),
+        }),
+      );
+      setDone(true);
+    });
+  };
+
+  if (!status?.available || !saved) return null;
+  const { account } = status;
+
+  return (
+    <>
+      <h2 className="mb-2 mt-6 text-sm font-medium text-gray-900">Cobros</h2>
+      <div className="rounded-card border border-line bg-white p-4">
+        <div className="flex flex-wrap items-start justify-between gap-3">
+          <div className="min-w-0 flex-1 basis-60">
+            <p className="font-medium">Mercado Pago</p>
+            {!account && (
+              <p className="mt-0.5 text-sm text-gray-600">
+                Conecta tu cuenta para que tus clientes paguen al reservar. El
+                dinero llega directo a ti, menos la comisión de Mercado Pago.
+                Reservahoy no lo recibe.
+              </p>
+            )}
+            {account && !account.needsReconnect && (
+              <p className="mt-0.5 text-sm text-gray-600">
+                Cuenta {account.mpUserId}, conectada el{" "}
+                {longDate(account.connectedAt)}.
+              </p>
+            )}
+            {account?.needsReconnect && (
+              <p className="mt-0.5 text-sm text-amber-800">
+                Mercado Pago ya no acepta la conexión con la cuenta{" "}
+                {account.mpUserId}. Vuelve a conectarla para poder cobrar.
+              </p>
+            )}
+          </div>
+          <div className="flex flex-wrap gap-2">
+            {(!account || account.needsReconnect) && (
+              <Button
+                type="button"
+                disabled={busy}
+                onClick={connect}
+                className="h-10 sm:h-auto"
+              >
+                {account ? "Volver a conectar" : "Conectar Mercado Pago"}
+              </Button>
+            )}
+            {account && (
+              <Button
+                type="button"
+                variant="secondary"
+                disabled={busy}
+                onClick={disconnect}
+                className="h-10 sm:h-auto"
+              >
+                Desconectar
+              </Button>
+            )}
+          </div>
+        </div>
+
+        {account && !account.needsReconnect && (
+          <form onSubmit={save} className="mt-4 border-t border-line pt-4">
+            <fieldset disabled={busy} className="min-w-0">
+              <legend className="font-medium">Cómo se paga una reserva</legend>
+              <div className="mt-3 space-y-2">
+                {MODES.map((m) => (
+                  <label
+                    key={m.value}
+                    className={`flex min-h-10 cursor-pointer items-start gap-3 rounded-control border px-3 py-2 transition has-[:disabled]:cursor-default has-[:disabled]:opacity-60 ${
+                      mode === m.value
+                        ? "border-indigo-600 bg-indigo-50"
+                        : "border-gray-200 hover:bg-gray-50"
+                    }`}
+                  >
+                    <input
+                      type="radio"
+                      name="payment-mode"
+                      value={m.value}
+                      checked={mode === m.value}
+                      onChange={() => setMode(m.value)}
+                      className="mt-1 h-4 w-4 accent-indigo-600"
+                    />
+                    <span className="min-w-0">
+                      <span className="block text-sm font-medium text-gray-900">
+                        {m.label}
+                      </span>
+                      <span className="block text-sm text-gray-600">
+                        {m.hint}
+                      </span>
+                    </span>
+                  </label>
+                ))}
+              </div>
+              {mode === "DEPOSIT" && (
+                <Field
+                  label="Porcentaje del abono"
+                  hint="De 10 a 99, sobre el precio de los servicios. Los que no tienen precio no suman."
+                  className="mt-3"
+                >
+                  <Input
+                    type="number"
+                    inputMode="numeric"
+                    min={10}
+                    max={99}
+                    step={1}
+                    required
+                    value={percent}
+                    onChange={(e) => setPercent(e.target.value)}
+                    className="w-24"
+                  />
+                </Field>
+              )}
+              {mode !== "LOCAL" && (
+                <Field
+                  label="Política de devolución"
+                  hint="Tu cliente la ve antes de pagar. Las devoluciones las haces tú desde Mercado Pago."
+                  className="mt-3"
+                >
+                  <Textarea
+                    rows={3}
+                    required
+                    maxLength={500}
+                    value={policy}
+                    onChange={(e) => setPolicy(e.target.value)}
+                    placeholder="Si cancelas con más de 24 horas de anticipación, te devolvemos el abono."
+                  />
+                </Field>
+              )}
+              <div className="mt-3 flex items-center gap-3">
+                <Button type="submit" className="h-10 sm:h-auto">
+                  {busy ? "Guardando..." : "Guardar cobros"}
+                </Button>
+                {done && (
+                  <span role="status" className="text-sm text-green-700">
+                    Guardado.
+                  </span>
+                )}
+              </div>
+            </fieldset>
+          </form>
+        )}
+        {error && <p className="mt-2 text-sm text-red-600">{error}</p>}
+      </div>
+    </>
+  );
+}
