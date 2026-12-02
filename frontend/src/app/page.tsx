@@ -263,57 +263,6 @@ export default function Home() {
           </div>
         </section>
 
-        <section id="como-funciona" className="scroll-mt-4 border-y border-gray-200 bg-white">
-          <div className="mx-auto max-w-[1120px] px-5 py-10 sm:px-6 md:py-12">
-            <h2 className="text-[28px] font-bold tracking-tight md:text-[32px]">
-              Cómo funciona
-            </h2>
-            <ol className="mt-5 grid grid-cols-[repeat(auto-fit,minmax(min(260px,100%),1fr))] gap-3 md:gap-4">
-              {STEPS.map((step, i) => (
-                <li key={step.title} className="rounded-2xl border border-gray-200 bg-gray-50 p-5">
-                  <h3 className="flex items-center gap-3 text-lg font-semibold">
-                    <span className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-indigo-600 text-base font-bold text-white">
-                      {i + 1}
-                    </span>
-                    {step.title}
-                  </h3>
-                  <p className="mt-2 text-[15px] leading-relaxed text-gray-600">{step.text}</p>
-                </li>
-              ))}
-            </ol>
-          </div>
-        </section>
-
-        <section className="mx-auto max-w-[1120px] px-5 py-10 sm:px-6 md:py-12">
-          <h2 className="text-[28px] font-bold tracking-tight md:text-[32px]">
-            Todo lo que necesitas, sin complicaciones
-          </h2>
-          <p className="mt-3 text-[15px] text-gray-600">Para negocios que atienden con hora:</p>
-          <ul className="mt-2 flex flex-wrap gap-2">
-            {BUSINESS_TYPES.map((type) => (
-              <li
-                key={type}
-                className="rounded-full border border-gray-200 bg-white px-3 py-1.5 text-[15px]"
-              >
-                {type}
-              </li>
-            ))}
-          </ul>
-          <ul className="mt-6 grid grid-cols-[repeat(auto-fit,minmax(min(300px,100%),1fr))] gap-x-8 gap-y-3">
-            {FEATURES.map((f) => (
-              <li key={f.title} className="flex gap-2.5">
-                <span className="mt-0.5">
-                  <CheckIcon />
-                </span>
-                <p className="min-w-0 text-[15px] leading-relaxed text-gray-600">
-                  <strong className="font-semibold text-gray-900">{f.title}.</strong>{" "}
-                  {f.text}
-                </p>
-              </li>
-            ))}
-          </ul>
-        </section>
-
         <section className="border-y border-gray-200 bg-white">
           <div className="mx-auto flex max-w-[1120px] flex-wrap items-center gap-x-8 gap-y-4 px-5 py-10 sm:px-6 md:py-12">
             {/* eslint-disable-next-line @next/next/no-img-element -- la foto ya viene reducida (400 px); no usamos el optimizador de Vercel */}
@@ -358,6 +307,59 @@ export default function Home() {
                 <WhatsAppNumber className="text-[15px] text-gray-600" />
               </div>
             </div>
+          </div>
+        </section>
+
+        <section id="como-funciona" className="scroll-mt-4">
+          <div className="mx-auto max-w-[1120px] px-5 py-10 sm:px-6 md:py-12">
+            <h2 className="text-[28px] font-bold tracking-tight md:text-[32px]">
+              Cómo funciona
+            </h2>
+            <ol className="mt-5 grid grid-cols-[repeat(auto-fit,minmax(min(260px,100%),1fr))] gap-3 md:gap-4">
+              {STEPS.map((step, i) => (
+                <li key={step.title} className="rounded-2xl border border-gray-200 bg-white p-5">
+                  <h3 className="flex items-center gap-3 text-lg font-semibold">
+                    <span className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-indigo-600 text-base font-bold text-white">
+                      {i + 1}
+                    </span>
+                    {step.title}
+                  </h3>
+                  <p className="mt-2 text-[15px] leading-relaxed text-gray-600">{step.text}</p>
+                </li>
+              ))}
+            </ol>
+          </div>
+        </section>
+
+        <section className="border-y border-gray-200 bg-white">
+          <div className="mx-auto max-w-[1120px] px-5 py-10 sm:px-6 md:py-12">
+            <h2 className="text-[28px] font-bold tracking-tight md:text-[32px]">
+              Todo lo que necesitas, sin complicaciones
+            </h2>
+            <p className="mt-3 text-[15px] text-gray-600">Para negocios que atienden con hora:</p>
+            <ul className="mt-2 flex flex-wrap gap-2">
+              {BUSINESS_TYPES.map((type) => (
+                <li
+                  key={type}
+                  className="rounded-full border border-gray-200 bg-white px-3 py-1.5 text-[15px]"
+                >
+                  {type}
+                </li>
+              ))}
+            </ul>
+            <ul className="mt-6 grid grid-cols-[repeat(auto-fit,minmax(min(300px,100%),1fr))] gap-x-8 gap-y-3">
+              {FEATURES.map((f) => (
+                <li key={f.title} className="flex gap-2.5">
+                  <span className="mt-0.5">
+                    <CheckIcon />
+                  </span>
+                  <p className="min-w-0 text-[15px] leading-relaxed text-gray-600">
+                    <strong className="font-semibold text-gray-900">{f.title}.</strong>{" "}
+                    {f.text}
+                  </p>
+                </li>
+              ))}
+            </ul>
           </div>
         </section>
 
