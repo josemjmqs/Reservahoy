@@ -1,0 +1,50 @@
+import { expect, test } from "@playwright/test";
+import { openSlots, workdayFrom } from "./helpers";
+
+// Los términos y la privacidad se abren aparte desde un formulario: si no, quien
+// los lee pierde lo que escribió (y en la app instalada en iPhone no hay botón
+// atrás). En el navegador es otra pestaña; en la app, una hoja de Safari encima
+
+test("desde el registro, los términos y la privacidad se abren aparte sin perder lo escrito", async ({
+  page,
+  context,
+}) => {
+  await page.goto("/register");
+  await page.getByPlaceholder("Tu nombre").fill("Dueña Leyendo");
+
+  for (const [link, path] of [
+    ["términos", "/terminos"],
+    ["política de privacidad", "/privacidad"],
+  ] as const) {
+    const opened = context.waitForEvent("page");
+    await page.getByRole("link", { name: link, exact: true }).click();
+    const legal = await opened;
+    await expect(legal).toHaveURL(new RegExp(`${path}$`));
+    await legal.close();
+  }
+  await expect(page).toHaveURL(/\/register$/);
+  await expect(page.getByPlaceholder("Tu nombre")).toHaveValue("Dueña Leyendo");
+});
+
+test("a medio reservar, la privacidad se abre aparte sin perder la reserva", async ({
+  page,
+  context,
+}) => {
+  const [time] = await openSlots(page, {
+    category: "Cortes",
+    service: "Corte de pelo",
+    date: workdayFrom(10),
+  });
+  expect(time, "debería haber horas libres ese día").toBeTruthy();
+  await page.getByRole("button", { name: time, exact: true }).click();
+  await page.getByLabel("Nombre").fill("Cliente Leyendo");
+
+  const opened = context.waitForEvent("page");
+  await page.getByRole("link", { name: "política de privacidad" }).click();
+  const legal = await opened;
+  await expect(legal).toHaveURL(/\/privacidad$/);
+  await legal.close();
+
+  await expect(page.getByLabel("Nombre")).toHaveValue("Cliente Leyendo");
+  await expect(page.getByRole("button", { name: "Confirmar reserva" })).toBeVisible();
+});

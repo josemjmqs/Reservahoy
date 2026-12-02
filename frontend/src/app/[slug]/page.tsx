@@ -900,7 +900,8 @@ export default function PublicPage({
               <p className="text-xs text-gray-500">
                 Al reservar aceptas que {business.name} use tus datos para
                 gestionar tu reserva. Más información en la{" "}
-                <Link href="/privacidad" className="underline">
+                {/* Aparte, para no perder la reserva a medio llenar */}
+                <Link href="/privacidad" target="_blank" className="underline">
                   política de privacidad
                 </Link>
                 .
