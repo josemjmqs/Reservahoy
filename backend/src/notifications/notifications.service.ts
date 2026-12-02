@@ -125,6 +125,12 @@ export interface NewBookingEmailData {
   timezone: string;
 }
 
+export interface PaymentAccountDisconnectedEmailData {
+  to: string;
+  recipientName: string;
+  businessName: string;
+}
+
 export interface SupportRequestEmailData {
   id: string;
   kind: 'PROBLEM' | 'SUGGESTION' | 'QUESTION';
@@ -377,6 +383,24 @@ export class NotificationsService {
         administrar la agenda y el negocio en el panel (el enlace vale 7 días):</p>
         <p><a href="${link}">Crear mi cuenta</a></p>
         <p>Si no esperabas esta invitación, ignora este mensaje.</p>`,
+    });
+  }
+
+  // Mercado Pago dejó de aceptar la conexión de un negocio: a cada dueño. Nunca
+  // lanza
+  async paymentAccountDisconnected(
+    data: PaymentAccountDisconnectedEmailData,
+  ): Promise<void> {
+    const settings = `${this.frontendUrl}/dashboard/settings`;
+    await this.send('cuenta de Mercado Pago desconectada', {
+      from: this.from,
+      to: data.to,
+      subject: `Vuelve a conectar Mercado Pago en ${data.businessName}`,
+      html: `<p>Hola ${escapeHtml(data.recipientName)},</p>
+        <p>Mercado Pago ya no acepta la conexión con
+        <strong>${escapeHtml(data.businessName)}</strong>. Puede pasar si se quitó
+        el permiso desde la cuenta de Mercado Pago.</p>
+        <p><a href="${settings}">Conectarla de nuevo en Ajustes</a></p>`,
     });
   }
 

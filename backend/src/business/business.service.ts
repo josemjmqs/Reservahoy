@@ -1,8 +1,10 @@
 import {
   BadRequestException,
+  ConflictException,
   Injectable,
   ServiceUnavailableException,
 } from '@nestjs/common';
+import type { Prisma } from '@prisma/client';
 import { randomBytes } from 'crypto';
 import { assertOwner, getMembership } from '../auth/membership';
 import { PrismaService } from '../prisma/prisma.service';
@@ -19,6 +21,8 @@ const SELECT = {
   publicStyle: true,
   logoKey: true,
   logoFullKey: true,
+  depositPercent: true,
+  paymentPolicy: true,
 } as const;
 
 // Datos del negocio que ven los clientes (página pública y correos)
@@ -59,20 +63,58 @@ export class BusinessService {
 
   async update(userId: string, dto: UpdateBusinessDto) {
     const businessId = await this.ownerBusinessId(userId);
-    const business = await this.prisma.business.update({
-      where: { id: businessId },
-      data: {
-        ...(dto.name !== undefined && { name: dto.name }),
-        ...(dto.phone !== undefined && { phone: dto.phone }),
-        ...(dto.address !== undefined && { address: dto.address }),
-        ...(dto.brandColor !== undefined && { brandColor: dto.brandColor }),
-        ...(dto.publicStyle !== undefined && {
-          publicStyle: dto.publicStyle,
-        }),
-      },
-      select: SELECT,
+    const business = await this.prisma.$transaction(async (tx) => {
+      const updated = await tx.business.update({
+        where: { id: businessId },
+        data: {
+          ...(dto.name !== undefined && { name: dto.name }),
+          ...(dto.phone !== undefined && { phone: dto.phone }),
+          ...(dto.address !== undefined && { address: dto.address }),
+          ...(dto.brandColor !== undefined && { brandColor: dto.brandColor }),
+          ...(dto.publicStyle !== undefined && {
+            publicStyle: dto.publicStyle,
+          }),
+          ...(dto.depositPercent !== undefined && {
+            depositPercent: dto.depositPercent,
+          }),
+          ...(dto.paymentPolicy !== undefined && {
+            paymentPolicy: dto.paymentPolicy,
+          }),
+        },
+        select: SELECT,
+      });
+      if (dto.depositPercent !== undefined || dto.paymentPolicy !== undefined) {
+        await this.assertCanCharge(tx, businessId, updated);
+      }
+      return updated;
     });
     return this.withLogoUrl(business);
+  }
+
+  // Cobrar al reservar pide la cuenta de Mercado Pago conectada y la política de
+  // devolución. Va después de guardar, en la misma transacción: si no se cumple
+  // se deshace, y con la fila del negocio tomada PaymentsService.disconnect
+  // espera, así no queda un cobro activo sin cuenta
+  private async assertCanCharge(
+    tx: Prisma.TransactionClient,
+    businessId: string,
+    b: { depositPercent: number | null; paymentPolicy: string | null },
+  ) {
+    if (b.depositPercent === null) return;
+    if (!b.paymentPolicy) {
+      throw new BadRequestException(
+        'Escribe tu política de devolución para cobrar al reservar',
+      );
+    }
+    const account = await tx.paymentAccount.findFirst({
+      where: { businessId, disconnectedAt: null },
+      select: { id: true },
+    });
+    if (!account) {
+      throw new ConflictException(
+        'Conecta tu cuenta de Mercado Pago para cobrar al reservar',
+      );
+    }
   }
 
   // file: el recorte circular (cuadrado de 512 px). full: la imagen original

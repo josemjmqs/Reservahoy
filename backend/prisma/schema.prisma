@@ -43,6 +43,12 @@ model Business {
   // Estilo de la página pública: CLASSIC (franja de color arriba) o SHOWCASE
   // ("Vitrina": toldo y página teñidos con el color de marca). Lo elige el dueño
   publicStyle PublicStyle @default(CLASSIC)
+  // Pago al reservar (docs/plan-pagos.md): porcentaje que se paga en línea,
+  // 10 a 100; null = se paga en el local, como siempre. Pide una cuenta de
+  // Mercado Pago conectada y la política de devolución
+  depositPercent Int?
+  // Política de devolución del negocio, hasta 500 caracteres
+  paymentPolicy  String?
   // Negocio de demostración (prisma/demo.mts): sus cuentas entran sin
   // contraseña con POST /auth/demo y no pueden cambiar nada, y su página
   // pública no guarda reservas
@@ -54,6 +60,7 @@ model Business {
   bookings  Booking[]
   blocks    TimeBlock[]
   supportRequests SupportRequest[]
+  paymentAccount PaymentAccount?
 }
 
 model User {
@@ -90,6 +97,7 @@ model Member {
   invitations       MemberInvitation[]
   supportRequests   SupportRequest[]
   pushSubscriptions PushSubscription[]
+  paymentConnectAttempts PaymentConnectAttempt[]
 
   @@unique([userId, businessId])
   @@index([businessId])
@@ -292,6 +300,36 @@ model PushSubscription {
   lastSeenAt DateTime @default(now())
   memberId   String
   member     Member   @relation(fields: [memberId], references: [id], onDelete: Cascade)
+
+  @@index([memberId])
+}
+
+// Cuenta de Mercado Pago que un negocio conectó (OAuth) para cobrar al
+// reservar: la plata va directo a ella, Reservahoy nunca la tiene. Los tokens
+// van cifrados (payments/token-cipher.ts) y nunca salen por la API ni a Sentry
+model PaymentAccount {
+  id             String    @id @default(cuid())
+  mpUserId       String    @unique // la cuenta que cobra (user_id de Mercado Pago)
+  // null si Mercado Pago rechazó el token: hay que volver a conectarla
+  accessToken    String?
+  refreshToken   String?
+  expiresAt      DateTime // 180 días; se renueva antes
+  connectedAt    DateTime  @default(now())
+  disconnectedAt DateTime? // Mercado Pago rechazó el token
+  businessId     String    @unique
+  business       Business  @relation(fields: [businessId], references: [id], onDelete: Cascade)
+}
+
+// Conexión con Mercado Pago empezada y sin terminar: de un solo uso, vale 10
+// minutos y solo para el miembro que la empezó. Del state se guarda el hash
+model PaymentConnectAttempt {
+  id        String   @id @default(cuid())
+  stateHash String   @unique
+  verifier  String // verificador PKCE, cifrado
+  expiresAt DateTime
+  createdAt DateTime @default(now())
+  memberId  String
+  member    Member   @relation(fields: [memberId], references: [id], onDelete: Cascade)
 
   @@index([memberId])
 }

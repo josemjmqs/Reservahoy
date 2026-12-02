@@ -2,10 +2,13 @@ import { PublicStyle } from '@prisma/client';
 import { Transform } from 'class-transformer';
 import {
   IsEnum,
+  IsInt,
   IsOptional,
   IsString,
   Matches,
+  Max,
   MaxLength,
+  Min,
   MinLength,
   ValidateIf,
 } from 'class-validator';
@@ -70,4 +73,20 @@ export class UpdateBusinessDto {
   @ValidateIf((_, v) => v !== undefined)
   @IsEnum(PublicStyle, { message: 'Estilo de página desconocido' })
   publicStyle?: PublicStyle;
+
+  // Porcentaje que el cliente paga al reservar. null = se paga en el local
+  @IsOptional()
+  @ValidateIf((_, v) => v !== null)
+  @IsInt({ message: 'El porcentaje debe ser un número entero' })
+  @Min(10, { message: 'El abono mínimo es 10 %' })
+  @Max(100, { message: 'El porcentaje no puede pasar de 100 %' })
+  depositPercent?: number | null;
+
+  // Política de devolución que ve el cliente antes de pagar. Vacía la borra
+  @IsOptional()
+  @Transform(emptyToNull)
+  @ValidateIf((_, v) => v !== null)
+  @IsString()
+  @MaxLength(500)
+  paymentPolicy?: string | null;
 }
