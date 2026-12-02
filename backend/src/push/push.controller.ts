@@ -10,7 +10,7 @@ import {
 } from '@nestjs/common';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 import {
-  DeletePushSubscriptionDto,
+  PushEndpointDto,
   PushSubscriptionDto,
 } from './dto/push-subscription.dto';
 import { PushService } from './push.service';
@@ -40,10 +40,17 @@ export class PushController {
     return this.push.subscribe(req.user.userId, dto);
   }
 
+  // El panel la llama al abrirse con los avisos activos en ese equipo
+  @Post('subscriptions/renew')
+  @HttpCode(200)
+  renew(@Request() req: AuthenticatedRequest, @Body() dto: PushEndpointDto) {
+    return this.push.renew(req.user.userId, dto.endpoint);
+  }
+
   @Delete('subscriptions')
   unsubscribe(
     @Request() req: AuthenticatedRequest,
-    @Body() dto: DeletePushSubscriptionDto,
+    @Body() dto: PushEndpointDto,
   ) {
     return this.push.unsubscribe(req.user.userId, dto.endpoint);
   }

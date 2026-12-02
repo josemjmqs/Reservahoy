@@ -121,6 +121,35 @@ describe('PushService.subscribe y unsubscribe', () => {
     expect((await owners(endpoint('b')))!.memberId).toBe(users.beto.memberId);
   });
 
+  it('renovar solo vale para el mismo miembro y una suscripción vigente', async () => {
+    await push.subscribe(users.ana.userId, {
+      endpoint: endpoint('r'),
+      ...keys,
+    });
+    expect(await push.renew(users.ana.userId, endpoint('r'))).toEqual({
+      active: true,
+    });
+    // otra cuenta en el mismo equipo no se la queda sin activarla
+    expect(await push.renew(users.beto.userId, endpoint('r'))).toEqual({
+      active: false,
+    });
+    expect((await owners(endpoint('r')))!.memberId).toBe(users.ana.memberId);
+    // vencida (30 días sin abrir el panel) ya no revive
+    await prisma.pushSubscription.update({
+      where: { endpoint: endpoint('r') },
+      data: {
+        lastSeenAt: new Date(Date.now() - PUSH_SUBSCRIPTION_TTL_MS - 1000),
+      },
+    });
+    expect(await push.renew(users.ana.userId, endpoint('r'))).toEqual({
+      active: false,
+    });
+    // y una que el backend ya borró, tampoco
+    expect(await push.renew(users.ana.userId, endpoint('nunca'))).toEqual({
+      active: false,
+    });
+  });
+
   it('cada uno borra solo los suyos', async () => {
     await push.subscribe(users.ana.userId, {
       endpoint: endpoint('c'),

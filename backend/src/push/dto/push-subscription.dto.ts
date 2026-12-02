@@ -22,7 +22,8 @@ class PushEndpointRule implements ValidatorConstraintInterface {
 // Claves en base64url, como las entrega PushSubscription.toJSON()
 const BASE64URL = /^[A-Za-z0-9_-]+={0,2}$/;
 
-export class DeletePushSubscriptionDto {
+// Para quitar o renovar un equipo: basta su endpoint
+export class PushEndpointDto {
   @IsString()
   @MaxLength(1000)
   endpoint: string;

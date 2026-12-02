@@ -53,9 +53,9 @@ export class PushService {
     return { publicKey: this.vapid?.publicKey ?? null };
   }
 
-  // Activa los avisos en un equipo, o lo renueva (el panel lo llama cada vez
-  // que se abre con los avisos activos). El endpoint identifica al equipo: si
-  // otra cuenta los había activado ahí, pasa a esta
+  // Activa los avisos en un equipo (al tocar "Activar" en Ajustes). El
+  // endpoint identifica al equipo: si otra cuenta los había activado ahí, pasa
+  // a esta
   async subscribe(userId: string, dto: PushSubscriptionDto) {
     if (!this.vapid) {
       throw new ServiceUnavailableException(
@@ -76,6 +76,24 @@ export class PushService {
       update: data,
     });
     return { ok: true };
+  }
+
+  // El panel, al abrirse en un equipo con los avisos activos, renueva su
+  // suscripción para que no venza. Solo si es de este miembro: si el backend
+  // ya la borró (le quitaron el acceso, restableció la contraseña, venció) o
+  // la activó otra cuenta en ese equipo, responde active: false y el panel la
+  // quita del navegador, en vez de mostrar activos unos avisos que no llegan
+  async renew(userId: string, endpoint: string) {
+    const { memberId } = await getMembership(this.prisma, userId);
+    const { count } = await this.prisma.pushSubscription.updateMany({
+      where: {
+        endpoint,
+        memberId,
+        lastSeenAt: { gte: new Date(Date.now() - PUSH_SUBSCRIPTION_TTL_MS) },
+      },
+      data: { lastSeenAt: new Date() },
+    });
+    return { active: count > 0 };
   }
 
   // Solo la del propio miembro: el endpoint de otro no se puede borrar
