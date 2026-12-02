@@ -253,6 +253,24 @@ describe('sesiones', () => {
     expect(await auth.validateSession(after)).not.toBeNull();
   });
 
+  it('cambiar la contraseña con el enlace también quita los avisos push de sus equipos', async () => {
+    const { id: memberId } = await prisma.member.findFirstOrThrow({
+      where: { userId },
+    });
+    await prisma.pushSubscription.create({
+      data: {
+        endpoint: `https://fcm.googleapis.com/fcm/send/auth-${run}`,
+        p256dh: 'k',
+        auth: 'a',
+        memberId,
+      },
+    });
+
+    await auth.resetPassword(await requestReset(), 'clave-sesiones-2');
+
+    expect(await prisma.pushSubscription.count({ where: { memberId } })).toBe(0);
+  });
+
   it('un token sin versión (anterior a este cambio) vale mientras la versión sea 0', async () => {
     const user = await prisma.user.create({
       data: { email: `old-token-${run}@test.local`, name: 'Antiguo', password: 'x' },

@@ -23,6 +23,7 @@ import type { StorageService } from '../storage/storage.service';
 import { TimeBlocksService } from '../time-blocks/time-blocks.service';
 import { WorkingHoursService } from '../working-hours/working-hours.service';
 import { InvitationsService } from './invitations.service';
+import { noPush } from '../push/testing';
 
 // Qué puede hacer quien entró al negocio aceptando una invitación: por ahora es
 // un segundo dueño (OWNER), con los mismos permisos que la dueña que lo invitó.
@@ -68,6 +69,7 @@ const bookings = new BookingsService(
   db,
   {} as AvailabilityService,
   notifications,
+  noPush,
 );
 const business = new BusinessService(db, storage);
 const hours = new WorkingHoursService(db);

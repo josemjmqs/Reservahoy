@@ -8,6 +8,7 @@ import type { NotificationsService } from '../notifications/notifications.servic
 import type { PrismaService } from '../prisma/prisma.service';
 import type { StorageService } from '../storage/storage.service';
 import { AuthService } from './auth.service';
+import { noPush } from '../push/testing';
 
 // Negocio de demostración (Business.demo): sus cuentas entran sin contraseña
 // con demoLogin, la sesión sale marcada como demo (JwtAuthGuard solo la deja
@@ -27,7 +28,7 @@ const notifications = {
 const auth = new AuthService(db, jwt, notifications);
 const storage = { urlFor: () => null } as unknown as StorageService;
 const availability = new AvailabilityService(db, storage);
-const bookings = new BookingsService(db, availability, notifications);
+const bookings = new BookingsService(db, availability, notifications, noPush);
 
 const run = Date.now().toString(36);
 const demoSlug = `int-demo-${run}`;

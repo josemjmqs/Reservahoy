@@ -4,6 +4,7 @@ import type { ConfigService } from '@nestjs/config';
 import type { NotificationsService as Notifications } from '../notifications/notifications.service';
 import type { PrismaService } from '../prisma/prisma.service';
 import type { AvailabilityService } from '../availability/availability.service';
+import type { PushService } from '../push/push.service';
 
 // Lo que llega a Sentry desde el backend, con @sentry/nestjs simulado: nada
 // sale a la red y se revisa con qué se llamó. Sentry es un tercero que ve todos
@@ -163,6 +164,7 @@ describe('avisos que fallan sin romper el flujo', () => {
       brokenDb(),
       {} as AvailabilityService,
       {} as Notifications,
+      {} as PushService,
     );
     await expect(bookings.notifyStaff('reserva')).resolves.toBeUndefined();
     expect(captureException).toHaveBeenCalledTimes(1);

@@ -20,6 +20,7 @@ import { SettingsModule } from './settings/settings.module';
 import { BusinessModule } from './business/business.module';
 import { InvitationsModule } from './invitations/invitations.module';
 import { SupportModule } from './support/support.module';
+import { PushModule } from './push/push.module';
 
 @Module({
   imports: [
@@ -44,6 +45,7 @@ import { SupportModule } from './support/support.module';
     BusinessModule,
     InvitationsModule,
     SupportModule,
+    PushModule,
   ],
   controllers: [AppController, HealthController],
   providers: [

@@ -6,6 +6,8 @@ import type {
   NotificationsService,
 } from '../notifications/notifications.service';
 import type { PrismaService } from '../prisma/prisma.service';
+import type { PushMessage } from '../push/push-message';
+import type { PushService } from '../push/push.service';
 import { BookingsService } from './bookings.service';
 
 // Aviso por correo de reservas nuevas, contra PostgreSQL y con el correo simulado
@@ -17,10 +19,19 @@ const notifications = {
     return Promise.resolve();
   },
 } as unknown as NotificationsService;
+// Avisos push simulados: a qué miembros y con qué texto
+const pushed: { memberIds: string[]; message: PushMessage }[] = [];
+const push = {
+  notify: (memberIds: string[], message: PushMessage) => {
+    if (memberIds.length) pushed.push({ memberIds, message });
+    return Promise.resolve();
+  },
+} as unknown as PushService;
 const bookings = new BookingsService(
   prisma as unknown as PrismaService,
   {} as AvailabilityService,
   notifications,
+  push,
 );
 const run = Date.now().toString(36);
 
@@ -130,7 +141,20 @@ afterAll(async () => {
 
 beforeEach(() => {
   sent.length = 0;
+  pushed.length = 0;
 });
+
+// Nombre visible de cada miembro que recibió un push, con el texto que le llegó
+async function pushedTo() {
+  const members = await prisma.member.findMany({
+    where: { id: { in: pushed.flatMap((p) => p.memberIds) } },
+    select: { id: true, displayName: true },
+  });
+  const name = (id: string) => members.find((m) => m.id === id)!.displayName;
+  return pushed
+    .flatMap((p) => p.memberIds.map((id) => ({ to: name(id), ...p.message })))
+    .sort((a, b) => a.to.localeCompare(b.to));
+}
 
 describe('BookingsService.notifyStaff', () => {
   it('escribe solo a miembros activos, con cuenta y con los avisos activados', async () => {
@@ -225,10 +249,34 @@ describe('BookingsService.notifyStaff con profesionales con cuenta', () => {
     expect(sent.every((s) => s.memberName === 'Eli')).toBe(true);
   });
 
+  // El push llega a los mismos que el correo; se ve en la pantalla bloqueada,
+  // así que solo lleva servicio, día y hora (y el profesional, a los dueños)
+  it('el push llega a los mismos, sin datos del cliente', async () => {
+    await bookings.notifyStaff(eliBookingId);
+    const got = await pushedTo();
+    expect(got.map((p) => p.to)).toEqual(['Ana', 'Eli']);
+    expect(got[0]).toMatchObject({
+      title: 'Nueva reserva',
+      // la reserva de Eli tiene uno de los servicios (beforeAll toma el primero
+      // que devuelve la base, sin orden)
+      body: expect.stringMatching(
+        /^(Corte|Barba) · jueves 5 de mayo, 10:00 · con Eli$/,
+      ),
+      url: '/dashboard/agenda?date=2033-05-05',
+      tag: `booking-${eliBookingId}`,
+    });
+    expect(got[1].body).toMatch(/^(Corte|Barba) · jueves 5 de mayo, 10:00$/);
+    const text = JSON.stringify(got);
+    for (const secret of ['Valentina', '1111', 'notify-c-', 'bici']) {
+      expect(text).not.toContain(secret);
+    }
+  });
+
   it('con NONE no recibe ni las suyas', async () => {
     await setScope('Eli', 'NONE');
     await bookings.notifyStaff(eliBookingId);
     expect(sent.map((s) => s.recipientName)).toEqual(['dueña']);
+    expect((await pushedTo()).map((p) => p.to)).toEqual(['Ana']);
     await setScope('Eli', 'OWN');
   });
 

@@ -89,6 +89,7 @@ model Member {
   services          MemberService[]
   invitations       MemberInvitation[]
   supportRequests   SupportRequest[]
+  pushSubscriptions PushSubscription[]
 
   @@unique([userId, businessId])
   @@index([businessId])
@@ -270,4 +271,27 @@ model SupportRequest {
 
   @@index([memberId, createdAt])
   @@index([businessId, createdAt])
+}
+
+// Avisos push en un equipo (el panel instalado en el teléfono, o un navegador):
+// lo que entrega el navegador al activarlos en Ajustes. Uno por equipo
+// (endpoint); si otra cuenta lo activa en el mismo equipo, pasa a ser suyo. Se
+// borran al desactivarlos, al cerrar sesión en ese equipo, al quitarle el acceso
+// al miembro, al restablecer su contraseña, cuando el servicio de push responde
+// que ya no existe y cuando el panel no lo renueva en 30 días (lo que dura la
+// sesión)
+model PushSubscription {
+  id         String   @id @default(cuid())
+  endpoint   String   @unique
+  p256dh     String
+  auth       String
+  // Solo nombre y versión del navegador (browserLabel), para reconocer el equipo
+  browser    String?
+  createdAt  DateTime @default(now())
+  // Lo renueva el panel cada vez que se abre con los avisos activos
+  lastSeenAt DateTime @default(now())
+  memberId   String
+  member     Member   @relation(fields: [memberId], references: [id], onDelete: Cascade)
+
+  @@index([memberId])
 }

@@ -183,6 +183,11 @@ export class AuthService {
         where: { userId: record.userId, usedAt: null },
         data: { usedAt: new Date() },
       }),
+      // y los equipos donde se cerró la sesión dejan de recibir avisos push
+      // (también este: se vuelven a activar desde Ajustes)
+      this.prisma.pushSubscription.deleteMany({
+        where: { member: { userId: record.userId } },
+      }),
     ]);
     return { ok: true };
   }
