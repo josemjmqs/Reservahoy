@@ -3,6 +3,7 @@ import { closeDb, createInvitation, deleteMember } from "./db";
 import {
   AUTH_FILE,
   DEMO,
+  fakePayments,
   loginAsDemo,
   loginAsStaff,
   openSlots,
@@ -253,6 +254,15 @@ for (const width of WIDTHS) {
       await page.goto("/dashboard/settings");
       await checkDialog(page, page.getByRole("button", { name: "Otro color" }), "Otro color");
       await checkDialog(page, () => pickLogo(page), "Ajustar logo");
+
+      // Cobros con la cuenta conectada (simulada) y todos sus campos a la vista
+      await fakePayments(page, { connected: true });
+      await page.goto("/dashboard/settings");
+      await page.getByRole("radio", { name: /Abono/ }).check();
+      await check(page, "Cobros");
+      await page.goto("/dashboard/settings/mercadopago");
+      await expect(page.getByText(/No se autorizó/)).toBeVisible();
+      await check(page, "vuelta de Mercado Pago");
     });
 
     test("panel del profesional", async ({ page }) => {

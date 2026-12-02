@@ -22,6 +22,8 @@ test("se entra al panel de demostración sin contraseña y no se puede cambiar n
     ["POST", "/api/services", { name: "Nuevo", durationMin: 30 }],
     ["PATCH", "/api/settings", { newBookings: "NONE" }],
     ["POST", "/api/support", { kind: "QUESTION", message: "Hola, una pregunta larga" }],
+    ["POST", "/api/payments/connect/start", {}],
+    ["POST", "/api/payments/connect", { code: "TG-x", state: "a".repeat(64) }],
   ] as const) {
     const res = await page.request.fetch(path, { method, data });
     expect(res.status(), `${method} ${path}`).toBe(403);

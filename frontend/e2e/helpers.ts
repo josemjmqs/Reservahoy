@@ -170,3 +170,54 @@ export async function pickTime(page: Page, field: Locator, hhmm: string) {
   await expect(panel).toBeHidden();
   await expect(field).toHaveText(hhmm);
 }
+
+// API de pagos simulada (en CI no hay claves de Mercado Pago): recuerda la
+// conexión y lo que se guardó, y anota lo que mandó el panel. El resto de
+// /business es el real
+export async function fakePayments(
+  page: Page,
+  start: { connected?: boolean; needsReconnect?: boolean } = {},
+) {
+  let connected = start.connected ?? false;
+  const money: Record<string, unknown> = {
+    depositPercent: null,
+    paymentPolicy: null,
+  };
+  const connects: unknown[] = [];
+  const patches: unknown[] = [];
+  await page.route("**/api/payments/account", (r) => {
+    if (r.request().method() === "DELETE") {
+      connected = false;
+      money.depositPercent = null;
+      return r.fulfill({ json: { ok: true } });
+    }
+    const account = {
+      mpUserId: "3895",
+      connectedAt: "2026-12-02T15:00:00.000Z",
+      needsReconnect: start.needsReconnect ?? false,
+    };
+    return r.fulfill({
+      json: { available: true, account: connected ? account : null },
+    });
+  });
+  await page.route("**/api/payments/connect/start", (r) =>
+    r.fulfill({
+      json: { url: "https://auth.mercadopago.cl/authorization?state=abc" },
+    }),
+  );
+  await page.route("**/api/payments/connect", (r) => {
+    connects.push(r.request().postDataJSON());
+    connected = true;
+    return r.fulfill({ json: { ok: true } });
+  });
+  await page.route("**/api/business", async (r) => {
+    if (r.request().method() === "PATCH") {
+      const data = r.request().postDataJSON();
+      patches.push(data);
+      Object.assign(money, data);
+    }
+    const res = await r.fetch({ method: "GET", postData: undefined });
+    return r.fulfill({ json: { ...(await res.json()), ...money } });
+  });
+  return { connects, patches };
+}
