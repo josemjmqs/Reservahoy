@@ -230,17 +230,39 @@ test("el dueño elige la Vitrina en Ajustes y la página pública la usa; el cl�
     expect(small.width).toBe(small.body);
     expect(Math.abs(small.height - small.width / 2)).toBeLessThanOrEqual(1);
 
-    // Uno cuadrado en el computador llega al 75% del alto, entero (sin
-    // estirarse ni recortarse), con el fondo de la página a los lados
+    // Con el logo, el nombre, el horario y el contacto se ven al entrar, sin
+    // desplazarse: el logo se achica lo necesario (nunca el encabezado)
+    const firstScreen = () =>
+      logo.evaluate((img) => {
+        const header = img.parentElement!.querySelector("header")!;
+        return {
+          height: Math.round(img.getBoundingClientRect().height),
+          fit: getComputedStyle(img).objectFit,
+          headerBottom: Math.round(header.getBoundingClientRect().bottom),
+          viewport: window.innerHeight,
+        };
+      });
+
+    // Uno alto en un teléfono
+    await page.setViewportSize({ width: 390, height: 664 });
+    logoFullUrl = await image(400, 800);
+    await page.reload();
+    await expect(logo).toHaveAttribute("src", logoFullUrl);
+    const tall = await firstScreen();
+    expect(tall.height).toBeGreaterThan(200);
+    expect(tall.headerBottom).toBeLessThanOrEqual(tall.viewport);
+
+    // Uno cuadrado en el computador llega como mucho al 75% del alto, entero
+    // (sin estirarse ni recortarse), con el fondo de la página a los lados
     await page.setViewportSize({ width: 1280, height: 800 });
     logoFullUrl = await image(200, 200);
     await page.reload();
     await expect(logo).toHaveAttribute("src", logoFullUrl);
-    const square = await logo.evaluate((img) => ({
-      height: Math.round(img.getBoundingClientRect().height),
-      fit: getComputedStyle(img).objectFit,
-    }));
-    expect(square).toEqual({ height: 600, fit: "contain" });
+    const square = await firstScreen();
+    expect(square.fit).toBe("contain");
+    expect(square.height).toBeGreaterThan(400);
+    expect(square.height).toBeLessThanOrEqual(600);
+    expect(square.headerBottom).toBeLessThanOrEqual(square.viewport);
     await page.unroute(`**/api/public/${DEMO.slug}`);
 
     // De vuelta al clásico desde Ajustes: sin el atributo

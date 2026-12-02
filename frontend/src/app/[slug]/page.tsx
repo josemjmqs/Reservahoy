@@ -43,21 +43,29 @@ const headerBand =
 
 const isShowcase = (b: PublicBusiness) => b.publicStyle === "SHOWCASE";
 
+// La Vitrina con logo abre con el logo de borde a borde y, justo debajo, el
+// encabezado (PublicFrame lo pone junto al logo, fuera del <main>)
+const hasHero = (b: PublicBusiness) =>
+  isShowcase(b) && !!(b.logoFullUrl ?? b.logoUrl);
+
 // Contenedor de la página con el color del negocio (brandStyle) y su estilo:
 // el clásico no cambia nada; la Vitrina (globals.css) tiñe todo el ancho de la
 // pantalla y abre con el logo de borde a borde (sin logo, deja arriba el
 // espacio de la cámara del teléfono, que en el clásico deja la franja). Crece
 // hasta abajo (body es flex) para que el fondo teñido llegue al final aunque la
-// página sea corta
+// página sea corta. `header` (el encabezado del negocio) va debajo del logo
+// cuando lo hay; sin logo lo pone la página en su <main>
 function PublicFrame({
   business,
+  header,
   children,
 }: {
   business: PublicBusiness;
+  header?: React.ReactNode;
   children: React.ReactNode;
 }) {
   const showcase = isShowcase(business);
-  const hero = showcase && (business.logoFullUrl ?? business.logoUrl);
+  const hero = hasHero(business) && (business.logoFullUrl ?? business.logoUrl);
   return (
     <div
       style={brandStyle(business.brandColor)}
@@ -65,22 +73,35 @@ function PublicFrame({
       className={`flex flex-1 flex-col ${showcase && !hero ? "pt-[env(safe-area-inset-top,0px)]" : ""}`}
     >
       {hero && (
-        // El logo original, con su proporción (un logo subido antes de
-        // guardarlo usa el recorte, cuadrado), sin el círculo, entero (nunca
-        // recortado), pegado arriba y debajo de la cámara del teléfono, al
-        // centro. Tan grande como quepa: todo el ancho de la pantalla y hasta
-        // el 75% de su alto (para que se vea que siguen los servicios). Se
-        // agranda si hace falta (el original se guarda de hasta 2560 px, así
-        // que casi nunca; un logo antiguo de 512 px sí). Un logo apaisado
-        // llena el ancho; uno cuadrado o alto llega al 75% del alto y queda
-        // con el fondo de la página a los lados (object-contain dentro de la
-        // caja de todo el ancho)
-        // eslint-disable-next-line @next/next/no-img-element -- el logo ya viene reducido; no usamos el optimizador de Vercel
-        <img
-          src={hero}
-          alt={`Logo de ${business.name}`}
-          className="block h-auto max-h-[75vh] w-full object-contain"
-        />
+        // El logo y el encabezado (nombre, horario y contacto) caben juntos en
+        // la primera pantalla: el bloque mide como mucho el alto de la
+        // pantalla menos 3,5rem (para que se asome el comienzo de los
+        // servicios) y, si no alcanza, se achica el logo (min-h-0), nunca el
+        // encabezado. Así al entrar se ve de inmediato quién es y cómo
+        // contactarlo. En una pantalla muy baja (un teléfono de lado) el
+        // bloque puede medir 26rem, para que el logo no desaparezca
+        <div className="flex max-h-[max(calc(100svh-3.5rem),26rem)] flex-col">
+          {/* El logo original, con su proporción (un logo subido antes de
+            guardarlo usa el recorte, cuadrado), sin el círculo, entero (nunca
+            recortado), pegado arriba y debajo de la cámara del teléfono, al
+            centro. Tan grande como quepa: todo el ancho de la pantalla y hasta
+            el 75% de su alto, menos lo que ocupe el encabezado. Se agranda si
+            hace falta (el original se guarda de hasta 2560 px, así que casi
+            nunca; un logo antiguo de 512 px sí). Un logo apaisado llena el
+            ancho; uno cuadrado o alto queda con el fondo de la página a los
+            lados (object-contain dentro de la caja de todo el ancho) */}
+          {/* eslint-disable-next-line @next/next/no-img-element -- el logo ya viene reducido; no usamos el optimizador de Vercel */}
+          <img
+            src={hero}
+            alt={`Logo de ${business.name}`}
+            className="block h-auto max-h-[75vh] min-h-0 w-full shrink object-contain"
+          />
+          {header && (
+            <div className="mx-auto w-full max-w-md shrink-0 px-6 pt-5 pb-1">
+              {header}
+            </div>
+          )}
+        </div>
       )}
       {children}
     </div>
@@ -402,17 +423,28 @@ export default function PublicPage({
     );
 
   const Header = isShowcase(business) ? ShowcaseHeader : BusinessHeader;
+  // Con el logo de la Vitrina, el encabezado va pegado a él (PublicFrame) para
+  // que se vean juntos al entrar; si no, al comienzo del <main>
+  const hero = hasHero(business);
 
-  if (!business.acceptsBookings)
+  if (!business.acceptsBookings) {
+    const closedHeader = (
+      <Header
+        name={business.name}
+        phone={business.phone}
+        address={business.address}
+        logoUrl={business.logoUrl}
+      />
+    );
     return (
-      <PublicFrame business={business}>
-        <main className="mx-auto w-full max-w-md px-6 py-10">
-          <Header
-            name={business.name}
-            phone={business.phone}
-            address={business.address}
-            logoUrl={business.logoUrl}
-          />
+      <PublicFrame
+        business={business}
+        header={hero ? closedHeader : undefined}
+      >
+        <main
+          className={`mx-auto w-full max-w-md px-6 pb-10 ${hero ? "pt-0" : "pt-10"}`}
+        >
+          {!hero && closedHeader}
           <p className="mt-6 text-gray-600">
             Este negocio todavía no recibe reservas online. Vuelve a intentarlo
             pronto.
@@ -420,6 +452,7 @@ export default function PublicPage({
         </main>
       </PublicFrame>
     );
+  }
 
   const tz = business.timezone;
   const fmt = (iso: string) => formatTime(iso, tz);
@@ -556,33 +589,38 @@ export default function PublicPage({
   const withThumbs = business.services.some((s) => s.imageUrl);
   // Columnas de categorías en una pantalla grande (0: sin grilla)
   const columns = serviceColumns(business.services);
+  const header = (
+    <Header
+      name={business.name}
+      phone={business.phone}
+      address={business.address}
+      logoUrl={business.logoUrl}
+      todayHours={business.todayHours}
+    />
+  );
 
   return (
     // El color de marca del negocio reemplaza al índigo en lo elegido y en
     // los botones principales (clases `bg-brand`, `text-brand-fg`...)
-    <PublicFrame business={business}>
+    <PublicFrame business={business} header={hero ? header : undefined}>
       <main
-        className={`mx-auto w-full max-w-md px-6 py-10 ${showBar ? "pb-[calc(8rem+var(--safe-bottom-max))]" : ""}`}
+        className={`mx-auto w-full max-w-md px-6 ${hero ? "pt-0" : "pt-10"} ${showBar ? "pb-[calc(8rem+var(--safe-bottom-max))]" : "pb-10"}`}
       >
         {/* En la Vitrina sin logo el nombre va a la izquierda: en una pantalla
           grande parte en el borde de la grilla de categorías, no en la columna
           angosta (con logo va centrado; el clásico es una tarjeta al centro) */}
-        <div
-          style={{ "--cols": columns } as React.CSSProperties}
-          className={
-            isShowcase(business) && !business.logoUrl && columns > 0
-              ? WIDE_SECTION
-              : undefined
-          }
-        >
-          <Header
-            name={business.name}
-            phone={business.phone}
-            address={business.address}
-            logoUrl={business.logoUrl}
-            todayHours={business.todayHours}
-          />
-        </div>
+        {!hero && (
+          <div
+            style={{ "--cols": columns } as React.CSSProperties}
+            className={
+              isShowcase(business) && !business.logoUrl && columns > 0
+                ? WIDE_SECTION
+                : undefined
+            }
+          >
+            {header}
+          </div>
+        )}
 
         {/* Negocio de demostración: el backend no guarda la reserva y responde
           con un mensaje que se muestra al confirmar */}
