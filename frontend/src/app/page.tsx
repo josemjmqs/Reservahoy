@@ -316,13 +316,16 @@ export default function Home() {
 
         <section className="border-y border-gray-200 bg-white">
           <div className="mx-auto flex max-w-[1120px] flex-wrap items-center gap-x-8 gap-y-4 px-5 py-10 sm:px-6 md:py-12">
-            <div
-              role="img"
-              aria-label="Iniciales de José Ignacio Díaz Hormazábal"
-              className="flex size-16 shrink-0 items-center justify-center rounded-full bg-indigo-50 text-2xl font-bold text-indigo-700 md:size-24 md:text-[32px]"
-            >
-              JD
-            </div>
+            {/* eslint-disable-next-line @next/next/no-img-element -- la foto ya viene reducida (400 px); no usamos el optimizador de Vercel */}
+            <img
+              src="/brand/jose-ignacio.jpg"
+              alt="José Ignacio Díaz Hormazábal"
+              width={400}
+              height={400}
+              loading="lazy"
+              decoding="async"
+              className="size-16 shrink-0 rounded-full bg-indigo-50 object-cover md:size-24"
+            />
             <div className="min-w-0 flex-[1_1_420px]">
               <p className="text-sm font-semibold tracking-wider text-indigo-600 uppercase">
                 Quién está detrás
