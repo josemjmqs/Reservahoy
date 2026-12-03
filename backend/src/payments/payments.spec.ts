@@ -1,6 +1,9 @@
 import { createHash, randomBytes } from 'crypto';
 import {
   authorizationUrl,
+  cancelOrder,
+  createOrder,
+  getOrder,
   exchangeCode,
   MercadoPagoError,
   newVerifier,
@@ -128,5 +131,92 @@ describe('Mercado Pago', () => {
     ).catch((x: unknown) => x)) as MercadoPagoError;
     expect(e).toBeInstanceOf(MercadoPagoError);
     expect(JSON.stringify(e) + e.message).not.toContain('APP_USR');
+  });
+});
+
+describe('orders de Mercado Pago', () => {
+  // Anota url, método y cabeceras; responde lo que se le pida
+  function ordersHttp(status: number, body: unknown) {
+    const calls: { url: string; init: RequestInit }[] = [];
+    const http = ((url: string, init: RequestInit) => {
+      calls.push({ url, init });
+      return Promise.resolve(new Response(JSON.stringify(body), { status }));
+    }) as unknown as typeof fetch;
+    return { http, calls };
+  }
+  const order = {
+    id: 'ORD01',
+    status: 'processed',
+    status_detail: 'accredited',
+    user_id: 777,
+    external_reference: 'pago-1',
+    total_amount: '6000',
+    currency: 'CLP',
+    checkout_url: 'https://mp/checkout',
+    transactions: { payments: [{ id: 'PAY01', status: 'processed' }] },
+    payer: { email: 'no-se-usa@test.local' },
+  };
+
+  it('crea la order con el token del negocio y una clave de idempotencia por pago', async () => {
+    const { http, calls } = ordersHttp(201, { ...order, status: 'created' });
+    const created = await createOrder(
+      'token-negocio',
+      {
+        reference: 'pago-1',
+        amount: 6000,
+        title: 'Reserva en Sol',
+        expiresInMin: 15,
+        returnUrl: 'https://reservahoy.cl/pago',
+      },
+      http,
+    );
+    const headers = calls[0].init.headers as Record<string, string>;
+    expect(calls[0].init.method).toBe('POST');
+    expect(headers.Authorization).toBe('Bearer token-negocio');
+    expect(headers['X-Idempotency-Key']).toBe('create-pago-1');
+    expect(created).toMatchObject({
+      id: 'ORD01',
+      checkoutUrl: 'https://mp/checkout',
+    });
+  });
+
+  it('de la order lee solo lo que se usa, nada del comprador', async () => {
+    const { http, calls } = ordersHttp(200, order);
+    const read = await getOrder('t', 'ORD01', http);
+    expect(calls[0].url).toBe('https://api.mercadopago.com/v1/orders/ORD01');
+    expect(read).toEqual({
+      id: 'ORD01',
+      status: 'processed',
+      statusDetail: 'accredited',
+      userId: '777',
+      reference: 'pago-1',
+      totalAmount: 6000,
+      currency: 'CLP',
+      checkoutUrl: 'https://mp/checkout',
+      paymentId: 'PAY01',
+    });
+  });
+
+  it('un error lleva el código de Mercado Pago; 401 es un token rechazado', async () => {
+    const conflict = ordersHttp(409, {
+      errors: [{ code: 'cannot_cancel_order' }],
+    });
+    const e = await cancelOrder('t', 'ORD01', conflict.http).catch(
+      (x: unknown) => x,
+    );
+    expect(e).toBeInstanceOf(MercadoPagoError);
+    expect(e).toMatchObject({
+      status: 409,
+      rejected: false,
+      code: 'cannot_cancel_order',
+    });
+    expect(conflict.calls[0].url).toMatch(/\/v1\/orders\/ORD01\/cancel$/);
+
+    const denied = ordersHttp(401, {
+      errors: [{ code: 'invalid_credentials' }],
+    });
+    await expect(getOrder('t', 'ORD01', denied.http)).rejects.toMatchObject({
+      rejected: true,
+    });
   });
 });

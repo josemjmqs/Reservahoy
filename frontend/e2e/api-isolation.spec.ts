@@ -80,6 +80,7 @@ const PUBLIC_ROUTES = [
   "GET /public/:slug/availability",
   "POST /public/:slug/bookings",
   "GET /public/bookings/:token",
+  "POST /public/bookings/:token/payment",
   "POST /public/bookings/:token/cancel",
   "GET /invitations/:token",
   "POST /invitations/:token/accept",
