@@ -36,7 +36,11 @@ export interface BookingEmailData {
   timezone: string;
   manageToken: string;
   businessAddress: string | null;
+  // Si se pagó al reservar: lo pagado y la suma de los servicios con precio
+  paid?: { amount: number; total: number };
 }
+
+const clp = (n: number) => `$${n.toLocaleString('es-CL')}`;
 
 // Enlace de búsqueda de Google Maps: no necesita clave y en el celular abre la
 // app de Maps. Igual que mapsUrl en el frontend (lib/maps.ts), lo revisa
@@ -242,6 +246,12 @@ export class NotificationsService {
     const address = data.businessAddress
       ? `<p>Dirección: <a href="${escapeHtml(mapsUrl(data.businessAddress))}">${escapeHtml(data.businessAddress)}</a> (ver en Google Maps)</p>`
       : '';
+    const remaining = data.paid ? data.paid.total - data.paid.amount : 0;
+    const paid = !data.paid
+      ? ''
+      : remaining > 0
+        ? `<p>Pagaste ${clp(data.paid.amount)} con Mercado Pago. Quedan ${clp(remaining)} para pagar en el local.</p>`
+        : `<p>Pagaste ${clp(data.paid.amount)} con Mercado Pago.</p>`;
 
     await this.send('confirmación de reserva', {
       from: this.from,
@@ -252,6 +262,7 @@ export class NotificationsService {
           <p>Tu reserva de <strong>${escapeHtml(data.serviceName)}</strong> en
           <strong>${escapeHtml(data.businessName)}</strong> quedó confirmada para
           el <strong>${when}</strong>.</p>
+          ${paid}
           ${address}
           <p>Si necesitas verla o cancelarla: <a href="${link}">administrar mi reserva</a>.</p>
         `,
@@ -399,7 +410,8 @@ export class NotificationsService {
       html: `<p>Hola ${escapeHtml(data.recipientName)},</p>
         <p>Mercado Pago ya no acepta la conexión con
         <strong>${escapeHtml(data.businessName)}</strong>. Puede pasar si se quitó
-        el permiso desde la cuenta de Mercado Pago.</p>
+        el permiso desde la cuenta de Mercado Pago. Mientras tanto, tus clientes
+        reservan sin pagar en línea, como antes de conectarla.</p>
         <p><a href="${settings}">Conectarla de nuevo en Ajustes</a></p>`,
     });
   }

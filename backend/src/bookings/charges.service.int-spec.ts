@@ -1,0 +1,562 @@
+import { ServiceUnavailableException } from '@nestjs/common';
+import type { ConfigService } from '@nestjs/config';
+import { PrismaClient } from '@prisma/client';
+import { randomBytes } from 'crypto';
+import { DateTime } from 'luxon';
+import { AgendaService } from '../agenda/agenda.service';
+import { AvailabilityService } from '../availability/availability.service';
+import type {
+  BookingEmailData,
+  NotificationsService,
+} from '../notifications/notifications.service';
+import { PaymentsService } from '../payments/payments.service';
+import { encryptToken } from '../payments/token-cipher';
+import type { PrismaService } from '../prisma/prisma.service';
+import { noPush } from '../push/testing';
+import type { StorageService } from '../storage/storage.service';
+import { BookingsService } from './bookings.service';
+import { ChargesService, depositFor } from './charges.service';
+import { ManageBookingService } from './manage.service';
+
+// Cobro al reservar contra PostgreSQL, con Mercado Pago simulado
+const prisma = new PrismaClient();
+const db = prisma as unknown as PrismaService;
+const key = randomBytes(32);
+const ENV: Record<string, string> = {
+  MP_CLIENT_ID: '123',
+  MP_CLIENT_SECRET: 'secreto',
+  PAYMENTS_ENC_KEY: key.toString('base64'),
+  FRONTEND_URL: 'https://reservahoy.cl',
+};
+const config = (vars: Record<string, string>) =>
+  ({ get: (k: string) => vars[k] }) as unknown as ConfigService;
+
+const confirmed: BookingEmailData[] = [];
+const notifications = {
+  bookingConfirmed: (d: BookingEmailData) => {
+    confirmed.push(d);
+    return Promise.resolve();
+  },
+  newBookingForStaff: () => Promise.resolve(),
+  bookingCancelledByBusiness: () => Promise.resolve(),
+  paymentAccountDisconnected: () => Promise.resolve(),
+} as unknown as NotificationsService;
+
+// Mercado Pago simulado: las orders que se crearon y lo que respondería
+const SELLER = '777';
+interface FakeOrder {
+  id: string;
+  status: string;
+  reference: string;
+  amount: number;
+  userId: string;
+}
+const mp = {
+  orders: new Map<string, FakeOrder>(),
+  created: [] as Record<string, unknown>[],
+  down: false,
+  unauthorized: false,
+  // Lo que pasa justo al cancelar (para simular un pago en ese momento)
+  onCancel: null as ((o: FakeOrder) => void) | null,
+};
+const orderJson = (o: FakeOrder) => ({
+  id: o.id,
+  status: o.status,
+  status_detail: o.status === 'processed' ? 'accredited' : null,
+  user_id: o.userId,
+  external_reference: o.reference,
+  total_amount: String(o.amount),
+  currency: 'CLP',
+  checkout_url: `https://mp.test/checkout/${o.id}`,
+  transactions: {
+    payments:
+      o.status === 'processed'
+        ? [{ id: `PAY-${o.id}`, status: 'processed' }]
+        : [],
+  },
+});
+const mpError = (status: number, code: string) =>
+  Response.json({ errors: [{ code }] }, { status });
+
+function fakeHttp(url: string, init?: RequestInit): Response {
+  if (mp.down) throw new TypeError('fetch failed');
+  if (mp.unauthorized) return mpError(401, 'invalid_credentials');
+  const path = url.replace('https://api.mercadopago.com/v1/orders', '');
+  const method = init?.method ?? 'GET';
+  if (method === 'POST' && path === '') {
+    const body = JSON.parse(String(init?.body)) as {
+      external_reference: string;
+      total_amount: string;
+    };
+    mp.created.push(body);
+    const o: FakeOrder = {
+      id: `ORD${mp.orders.size + 1}-${run}`,
+      status: 'created',
+      reference: body.external_reference,
+      amount: Number(body.total_amount),
+      userId: SELLER,
+    };
+    mp.orders.set(o.id, o);
+    return Response.json(orderJson(o), { status: 201 });
+  }
+  const [, id, action] = path.split('/');
+  const o = mp.orders.get(id);
+  if (!o) return mpError(404, 'order_not_found');
+  if (action === 'cancel') {
+    mp.onCancel?.(o);
+    if (o.status === 'canceled') return mpError(409, 'order_already_canceled');
+    if (o.status !== 'created') return mpError(409, 'cannot_cancel_order');
+    o.status = 'canceled';
+  }
+  return Response.json(orderJson(o));
+}
+
+const storage = { urlFor: () => null } as unknown as StorageService;
+const availability = new AvailabilityService(db, storage);
+const payments = new PaymentsService(db, notifications, config(ENV));
+payments.http = (async (url: string, init?: RequestInit) =>
+  fakeHttp(url, init)) as unknown as typeof fetch;
+const charges = new ChargesService(db, payments, config(ENV));
+const bookings = new BookingsService(
+  db,
+  availability,
+  notifications,
+  noPush,
+  charges,
+);
+const manage = new ManageBookingService(db, charges);
+const agenda = new AgendaService(db, notifications, charges);
+
+const run = Date.now().toString(36);
+const tz = 'America/Santiago';
+const slug = `int-charge-${run}`;
+const day = DateTime.now().setZone(tz).plus({ weeks: 2 }).startOf('week');
+const date = day.toISODate()!;
+const at = (time: string) =>
+  DateTime.fromISO(`${date}T${time}`, { zone: tz }).toUTC().toISO()!;
+
+let businessId: string;
+let ownerUserId: string;
+let corte: string; // $20.000
+let lavado: string; // sin precio
+let n = 0;
+const customer = () => ({
+  name: 'Clienta Pérez',
+  email: `charge-${n++}-${run}@test.local`,
+});
+
+const book = (time: string, extra: Record<string, unknown> = {}) =>
+  bookings.create(slug, {
+    serviceIds: [corte, lavado],
+    startsAt: at(time),
+    ...customer(),
+    ...extra,
+  });
+const paymentOf = (bookingId: string) =>
+  prisma.payment.findUniqueOrThrow({ where: { bookingId } });
+const bookingOf = (id: string) =>
+  prisma.booking.findUniqueOrThrow({ where: { id } });
+const orderOf = async (bookingId: string) =>
+  mp.orders.get((await paymentOf(bookingId)).orderId!)!;
+const free = async (time: string) =>
+  (await availability.getSlots(slug, [corte], date)).slots.includes(at(time));
+const connect = () =>
+  prisma.paymentAccount.upsert({
+    where: { businessId },
+    create: {
+      businessId,
+      mpUserId: SELLER,
+      accessToken: encryptToken(key, 'access'),
+      refreshToken: encryptToken(key, 'refresh'),
+      expiresAt: new Date(Date.now() + 100 * 24 * 3600 * 1000),
+    },
+    update: {
+      accessToken: encryptToken(key, 'access'),
+      refreshToken: encryptToken(key, 'refresh'),
+      disconnectedAt: null,
+    },
+  });
+
+beforeAll(async () => {
+  businessId = (
+    await prisma.business.create({ data: { name: 'Peluquería Sol', slug } })
+  ).id;
+  ownerUserId = (
+    await prisma.user.create({
+      data: {
+        email: `charge-owner-${run}@test.local`,
+        name: 'Dueña',
+        password: 'x',
+        emailVerifiedAt: new Date(),
+      },
+    })
+  ).id;
+  corte = (
+    await prisma.service.create({
+      data: { name: 'Corte', durationMin: 30, price: 20000, businessId },
+    })
+  ).id;
+  lavado = (
+    await prisma.service.create({
+      data: { name: 'Lavado', durationMin: 30, businessId },
+    })
+  ).id;
+  await prisma.member.create({
+    data: {
+      role: 'OWNER',
+      displayName: 'Ana',
+      businessId,
+      userId: ownerUserId,
+      services: {
+        create: [{ serviceId: corte }, { serviceId: lavado }],
+      },
+      hours: { create: { weekday: 1, opensAt: '09:00', closesAt: '18:00' } },
+    },
+  });
+});
+
+beforeEach(async () => {
+  confirmed.length = 0;
+  mp.created.length = 0;
+  mp.down = false;
+  mp.unauthorized = false;
+  mp.onCancel = null;
+  await connect();
+  await prisma.business.update({
+    where: { id: businessId },
+    data: { depositPercent: 30, paymentPolicy: 'Se devuelve avisando antes.' },
+  });
+  // Cada prueba parte con la agenda libre
+  await prisma.booking.updateMany({
+    where: { businessId, status: { in: ['PENDING', 'CONFIRMED'] } },
+    data: { status: 'CANCELLED' },
+  });
+});
+
+afterAll(async () => {
+  charges.onModuleDestroy();
+  await prisma.booking.deleteMany({ where: { businessId } });
+  await prisma.customer.deleteMany({ where: { businessId } });
+  await prisma.paymentAccount.deleteMany({ where: { businessId } });
+  await prisma.workingHours.deleteMany({ where: { member: { businessId } } });
+  await prisma.member.deleteMany({ where: { businessId } });
+  await prisma.service.deleteMany({ where: { businessId } });
+  await prisma.user.delete({ where: { id: ownerUserId } });
+  await prisma.business.delete({ where: { id: businessId } });
+  await prisma.$disconnect();
+});
+
+describe('depositFor', () => {
+  it('cobra el porcentaje sobre los servicios con precio, redondeado al peso', () => {
+    expect(depositFor([20000, null], 30)).toEqual({
+      total: 20000,
+      amount: 6000,
+    });
+    expect(depositFor([12345], 10)).toEqual({ total: 12345, amount: 1235 });
+    expect(depositFor([15000, 5000], 100)).toEqual({
+      total: 20000,
+      amount: 20000,
+    });
+    expect(depositFor([null], 50)).toEqual({ total: 0, amount: 0 });
+  });
+});
+
+describe('reservar con cobro', () => {
+  it('sin cobro configurado se confirma como siempre y guarda el precio', async () => {
+    await prisma.business.update({
+      where: { id: businessId },
+      data: { depositPercent: null },
+    });
+    const r = await book('09:00');
+    expect(r.status).toBe('CONFIRMED');
+    expect('payment' in r).toBe(false);
+    expect(confirmed).toHaveLength(1);
+    const items = await prisma.bookingItem.findMany({
+      where: { bookingId: r.id },
+      orderBy: { position: 'asc' },
+    });
+    expect(items.map((i) => i.price)).toEqual([20000, null]);
+    expect(
+      await prisma.payment.findUnique({ where: { bookingId: r.id } }),
+    ).toBeNull();
+  });
+
+  it('queda por pagar, ocupa la hora y no avisa hasta que se pague', async () => {
+    const r = await book('09:00');
+    expect(r.status).toBe('PENDING');
+    expect('payment' in r && r.payment).toEqual({
+      amount: 6000,
+      total: 20000,
+      checkoutUrl: expect.stringMatching(/^https:\/\/mp\.test\/checkout\//),
+    });
+    expect(confirmed).toHaveLength(0);
+    expect(await free('09:00')).toBe(false);
+
+    const payment = await paymentOf(r.id);
+    expect(payment).toMatchObject({
+      status: 'PENDING',
+      amount: 6000,
+      total: 20000,
+      policyText: 'Se devuelve avisando antes.',
+    });
+    // La hora se retiene 20 minutos
+    const held = payment.expiresAt.getTime() - payment.createdAt.getTime();
+    expect(held).toBeGreaterThan(19 * 60_000);
+    expect(held).toBeLessThan(21 * 60_000);
+  });
+
+  it('a Mercado Pago solo van el monto y el negocio, sin datos del cliente', async () => {
+    const r = await book('09:30');
+    const sent = JSON.stringify(mp.created.at(-1));
+    expect(mp.created.at(-1)).toMatchObject({
+      total_amount: '6000',
+      external_reference: (await paymentOf(r.id)).id,
+      expiration_time: 'PT15M',
+      items: [{ title: 'Reserva en Peluquería Sol', unit_price: '6000' }],
+      config: {
+        online: { success_url: 'https://reservahoy.cl/pago' },
+        payment_method: { not_allowed_types: ['ticket', 'atm'] },
+      },
+    });
+    expect(sent).not.toContain('Pérez');
+    expect(sent).not.toContain('@test.local');
+    expect(sent).not.toContain('Corte');
+    expect(sent).not.toContain((await bookingOf(r.id)).manageToken);
+  });
+
+  it('con los cobros apagados (MP_ENABLED=false) se reserva sin cobro', async () => {
+    const off = new PaymentsService(
+      db,
+      notifications,
+      config({ ...ENV, MP_ENABLED: 'false' }),
+    );
+    const offBookings = new BookingsService(
+      db,
+      availability,
+      notifications,
+      noPush,
+      new ChargesService(db, off, config(ENV)),
+    );
+    const r = await offBookings.create(slug, {
+      serviceIds: [corte],
+      startsAt: at('10:00'),
+      ...customer(),
+    });
+    expect(r.status).toBe('CONFIRMED');
+  });
+
+  it('si Mercado Pago no responde, no se reserva y la hora queda libre', async () => {
+    mp.down = true;
+    const email = customer().email;
+    await expect(book('10:30', { email })).rejects.toThrow(
+      ServiceUnavailableException,
+    );
+    const booking = await prisma.booking.findFirstOrThrow({
+      where: { businessId, customer: { email } },
+      include: { payment: true },
+    });
+    expect(booking.status).toBe('CANCELLED');
+    expect(booking.payment?.status).toBe('EXPIRED');
+    expect(await free('10:30')).toBe(true);
+  });
+
+  it('si Mercado Pago rechaza el token, el negocio vuelve al pago en el local', async () => {
+    mp.unauthorized = true;
+    await expect(book('11:00')).rejects.toThrow(ServiceUnavailableException);
+    const account = await prisma.paymentAccount.findUniqueOrThrow({
+      where: { businessId },
+    });
+    expect(account.disconnectedAt).not.toBeNull();
+    expect(account.accessToken).toBeNull();
+    // afterRejected corre sin esperar
+    for (let i = 0; i < 50; i++) {
+      const b = await prisma.business.findUniqueOrThrow({
+        where: { id: businessId },
+      });
+      if (b.depositPercent === null) break;
+      await new Promise((r) => setTimeout(r, 20));
+    }
+    mp.unauthorized = false;
+    const r = await book('11:00');
+    expect(r.status).toBe('CONFIRMED');
+  });
+
+  it('una sola por pagar por correo: reservar de nuevo suelta la anterior', async () => {
+    const email = customer().email;
+    const first = await book('12:00', { email });
+    const second = await book('12:00', { email });
+    expect((await bookingOf(first.id)).status).toBe('CANCELLED');
+    expect((await paymentOf(first.id)).status).toBe('CANCELLED');
+    expect((await orderOf(first.id)).status).toBe('canceled');
+    expect((await bookingOf(second.id)).status).toBe('PENDING');
+    // Las que no se pagaron no cuentan para el máximo de 3 por hora
+    await book('12:30', { email });
+    await book('13:00', { email });
+    await expect(book('13:30', { email })).resolves.toMatchObject({
+      status: 'PENDING',
+    });
+  });
+});
+
+describe('enterarse del pago', () => {
+  it('al volver el cliente se confirma y avisa una sola vez, con lo pagado', async () => {
+    const r = await book('14:00');
+    (await orderOf(r.id)).status = 'processed';
+    const view = await manage.syncPayment(r.manageToken);
+    expect(view.status).toBe('CONFIRMED');
+    expect(view.payment).toMatchObject({
+      status: 'APPROVED',
+      amount: 6000,
+      checkoutUrl: null,
+    });
+    const payment = await paymentOf(r.id);
+    expect(payment.providerPaymentId).toBe(`PAY-${payment.orderId}`);
+    expect(payment.paidAt).not.toBeNull();
+    expect(confirmed).toHaveLength(1);
+    expect(confirmed[0]).toMatchObject({
+      serviceName: 'Corte + Lavado',
+      paid: { amount: 6000, total: 20000 },
+    });
+
+    await manage.syncPayment(r.manageToken);
+    await charges.expire(payment.id);
+    expect(confirmed).toHaveLength(1);
+  });
+
+  it('mientras no se paga, la reserva muestra dónde pagar', async () => {
+    const r = await book('14:30');
+    const view = await manage.syncPayment(r.manageToken);
+    expect(view.status).toBe('PENDING');
+    expect(view.payment?.checkoutUrl).toMatch(/^https:\/\/mp\.test\//);
+    expect('paymentId' in view).toBe(false);
+  });
+
+  it('no confirma una order que no coincide con el pago', async () => {
+    const r = await book('15:00');
+    const order = await orderOf(r.id);
+    order.status = 'processed';
+    order.amount = 100;
+    await manage.syncPayment(r.manageToken);
+    expect((await bookingOf(r.id)).status).toBe('PENDING');
+
+    order.amount = 6000;
+    order.userId = 'otra-cuenta';
+    await manage.syncPayment(r.manageToken);
+    expect((await bookingOf(r.id)).status).toBe('PENDING');
+    expect(confirmed).toHaveLength(0);
+  });
+});
+
+describe('vencimiento', () => {
+  it('sin pagar: cancela la order y libera la hora', async () => {
+    const r = await book('15:30');
+    await charges.expire((await paymentOf(r.id)).id);
+    expect((await orderOf(r.id)).status).toBe('canceled');
+    expect((await paymentOf(r.id)).status).toBe('EXPIRED');
+    expect((await bookingOf(r.id)).status).toBe('CANCELLED');
+    expect(await free('15:30')).toBe(true);
+  });
+
+  it('si se pagó a último minuto, se confirma en vez de liberar', async () => {
+    const r = await book('16:00');
+    (await orderOf(r.id)).status = 'processed';
+    await charges.expire((await paymentOf(r.id)).id);
+    expect((await bookingOf(r.id)).status).toBe('CONFIRMED');
+    expect(confirmed).toHaveLength(1);
+  });
+
+  it('si se paga justo al cancelar la order, se confirma', async () => {
+    const r = await book('16:30');
+    mp.onCancel = (o) => {
+      o.status = 'processed';
+    };
+    await charges.expire((await paymentOf(r.id)).id);
+    expect((await bookingOf(r.id)).status).toBe('CONFIRMED');
+    expect((await paymentOf(r.id)).status).toBe('APPROVED');
+  });
+
+  it('si Mercado Pago no responde, reintenta y después libera igual', async () => {
+    const r = await book('17:00');
+    const { id } = await paymentOf(r.id);
+    mp.down = true;
+    await charges.expire(id);
+    expect((await paymentOf(r.id)).status).toBe('PENDING');
+    await charges.expire(id, 3);
+    expect((await paymentOf(r.id)).status).toBe('EXPIRED');
+    expect((await bookingOf(r.id)).status).toBe('CANCELLED');
+  });
+
+  it('un pago que llega después de liberar la hora recupera la reserva', async () => {
+    const r = await book('17:00');
+    mp.down = true;
+    await charges.expire((await paymentOf(r.id)).id, 3);
+    mp.down = false;
+    (await orderOf(r.id)).status = 'processed';
+    const view = await manage.syncPayment(r.manageToken);
+    expect(view.status).toBe('CONFIRMED');
+    expect(view.payment?.status).toBe('APPROVED');
+    expect(confirmed).toHaveLength(1);
+  });
+
+  it('si la hora ya la tomó otro, el pago queda sin reserva (UNMATCHED)', async () => {
+    const r = await book('09:00');
+    mp.down = true;
+    await charges.expire((await paymentOf(r.id)).id, 3);
+    mp.down = false;
+    await prisma.business.update({
+      where: { id: businessId },
+      data: { depositPercent: null },
+    });
+    await book('09:00'); // otra clienta toma la hora
+    (await orderOf(r.id)).status = 'processed';
+    const view = await manage.syncPayment(r.manageToken);
+    expect(view.status).toBe('CANCELLED');
+    expect(view.payment?.status).toBe('UNMATCHED');
+  });
+
+  it('al arrancar retoma los pagos pendientes y vence los atrasados', async () => {
+    const r = await book('10:00');
+    const { id } = await paymentOf(r.id);
+    await prisma.payment.update({
+      where: { id },
+      data: { expiresAt: new Date(Date.now() - 1000) },
+    });
+    await charges.resume();
+    for (let i = 0; i < 100; i++) {
+      if ((await paymentOf(r.id)).status !== 'PENDING') break;
+      await new Promise((res) => setTimeout(res, 20));
+    }
+    expect((await paymentOf(r.id)).status).toBe('EXPIRED');
+  });
+});
+
+describe('cancelar una reserva por pagar', () => {
+  it('el cliente: primero la order, y un pago que llegue después queda sin reserva', async () => {
+    const r = await book('11:30');
+    await manage.cancel(r.manageToken);
+    expect((await orderOf(r.id)).status).toBe('canceled');
+    expect((await paymentOf(r.id)).status).toBe('CANCELLED');
+    expect((await bookingOf(r.id)).status).toBe('CANCELLED');
+
+    (await orderOf(r.id)).status = 'processed';
+    const view = await manage.syncPayment(r.manageToken);
+    expect(view.status).toBe('CANCELLED');
+    expect(view.payment?.status).toBe('UNMATCHED');
+  });
+
+  it('el negocio desde la agenda', async () => {
+    const r = await book('12:00');
+    await agenda.updateStatus(ownerUserId, r.id, 'CANCELLED');
+    expect((await orderOf(r.id)).status).toBe('canceled');
+    expect((await paymentOf(r.id)).status).toBe('CANCELLED');
+    expect((await bookingOf(r.id)).status).toBe('CANCELLED');
+  });
+
+  it('si ya se había pagado, queda pagada y se cancela igual', async () => {
+    const r = await book('12:30');
+    (await orderOf(r.id)).status = 'processed';
+    await manage.cancel(r.manageToken);
+    expect((await paymentOf(r.id)).status).toBe('APPROVED');
+    expect((await bookingOf(r.id)).status).toBe('CANCELLED');
+  });
+});

@@ -4,6 +4,7 @@ import {
   Injectable,
   Logger,
   NotFoundException,
+  Optional,
 } from '@nestjs/common';
 import { BookingStatus, Prisma } from '@prisma/client';
 import { DateTime } from 'luxon';
@@ -12,6 +13,7 @@ import { getMembership, isOwner, scopeMemberId } from '../auth/membership';
 import { NotificationsService } from '../notifications/notifications.service';
 import type { EmailPhoto } from '../notifications/notifications.service';
 import { PrismaService } from '../prisma/prisma.service';
+import { ChargesService } from '../bookings/charges.service';
 import { detectImageType } from '../storage/image-type';
 
 // Fotos que se pueden mandar en el correo de "servicio listo"
@@ -57,6 +59,8 @@ export class AgendaService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly notifications: NotificationsService,
+    // Para cancelar una reserva por pagar (docs/plan-pagos.md)
+    @Optional() private readonly charges?: ChargesService,
   ) {}
 
   // Si se filtra por profesional, debe ser de tu negocio (404 si no)
@@ -156,6 +160,8 @@ export class AgendaService {
     await this.findScoped(userId, id);
 
     if (status === 'CANCELLED') {
+      // Por pagar: primero la order, para que ya no se pueda pagar
+      await this.charges?.release(id);
       // Solo quien pasa la reserva de activa a cancelada avisa al cliente, así
       // no le llegan dos correos si se cancela dos veces al mismo tiempo
       const { count } = await this.prisma.booking.updateMany({
