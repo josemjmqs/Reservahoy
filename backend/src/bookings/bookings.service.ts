@@ -6,8 +6,10 @@ import {
   HttpException,
   HttpStatus,
   Logger,
+  Optional,
+  ServiceUnavailableException,
 } from '@nestjs/common';
-import { Prisma } from '@prisma/client';
+import { Prisma, type BookingStatus } from '@prisma/client';
 import { DateTime } from 'luxon';
 import * as Sentry from '@sentry/nestjs';
 import {
@@ -19,6 +21,7 @@ import { CreateBookingDto } from './dto/create-booking.dto';
 import { NotificationsService } from '../notifications/notifications.service';
 import { newBookingPush } from '../push/push-message';
 import { PushService } from '../push/push.service';
+import { ChargesService, HOLD_MS } from './charges.service';
 
 @Injectable()
 export class BookingsService {
@@ -29,7 +32,12 @@ export class BookingsService {
     private readonly availability: AvailabilityService,
     private readonly notifications: NotificationsService,
     private readonly push: PushService,
-  ) {}
+    // Cobro al reservar (docs/plan-pagos.md). Opcional solo para las pruebas
+    // que no lo usan: sin él, un negocio que cobra no recibe reservas (503)
+    @Optional() private readonly charges?: ChargesService,
+  ) {
+    charges?.setAnnouncer((bookingId) => this.announce(bookingId));
+  }
 
   async create(slug: string, dto: CreateBookingDto) {
     const business = await this.prisma.business.findUnique({ where: { slug } });
@@ -56,6 +64,8 @@ export class BookingsService {
         businessId: business.id,
         customer: { email: dto.email },
         createdAt: { gte: since },
+        // Las que no se pagaron no cuentan: el cliente puede reintentar
+        NOT: { payment: { status: { in: ['EXPIRED', 'CANCELLED'] } } },
       },
     });
     if (recent >= 3) {
@@ -70,6 +80,22 @@ export class BookingsService {
       dto.serviceIds ?? (dto.serviceId ? [dto.serviceId] : []),
     );
     const { durationMin, stepMin } = blockFor(services);
+
+    if (business.depositPercent !== null && !this.charges) {
+      throw new ServiceUnavailableException(
+        'No pudimos conectar con Mercado Pago. Intenta de nuevo en unos minutos',
+      );
+    }
+    const quote =
+      (await this.charges?.quote(
+        business,
+        services.map((s) => s.price),
+      )) ?? null;
+    // Una sola reserva por pagar por correo: la anterior se suelta antes de
+    // buscar la hora, que puede ser la misma
+    if (quote) {
+      await this.charges!.releaseCustomerPending(business.id, dto.email);
+    }
 
     // Profesionales que hacen todos los servicios elegidos (o solo el elegido)
     const candidates = await this.availability.membersForServices(
@@ -111,8 +137,16 @@ export class BookingsService {
 
     const endsAt = new Date(startsAt.getTime() + durationMin * 60000);
 
+    let created: {
+      id: string;
+      startsAt: Date;
+      endsAt: Date;
+      status: BookingStatus;
+      manageToken: string;
+      paymentId: string | null;
+    };
     try {
-      const booking = await this.prisma.$transaction(async (tx) => {
+      created = await this.prisma.$transaction(async (tx) => {
         const customer = await tx.customer.upsert({
           where: {
             businessId_email: { businessId: business.id, email: dto.email },
@@ -125,11 +159,13 @@ export class BookingsService {
             phone: dto.phone,
           },
         });
-        return tx.booking.create({
+        const booking = await tx.booking.create({
           data: {
             startsAt,
             endsAt,
             notes: dto.notes,
+            // Con cobro queda por pagar: ocupa la hora hasta saber del pago
+            ...(quote && { status: 'PENDING' as const }),
             businessId: business.id,
             memberId: memberId!,
             customerId: customer.id,
@@ -137,36 +173,96 @@ export class BookingsService {
               create: services.map((s, position) => ({
                 serviceId: s.id,
                 position,
+                price: s.price,
               })),
             },
           },
         });
+        const payment =
+          quote &&
+          (await tx.payment.create({
+            data: {
+              ...quote,
+              expiresAt: new Date(Date.now() + HOLD_MS),
+              bookingId: booking.id,
+              businessId: business.id,
+            },
+          }));
+        return { ...booking, paymentId: payment ? payment.id : null };
       });
-
-      void this.notifications.bookingConfirmed({
-        to: dto.email,
-        customerName: dto.name,
-        businessName: business.name,
-        serviceName: services.map((s) => s.name).join(' + '),
-        startsAt: booking.startsAt,
-        timezone: business.timezone,
-        manageToken: booking.manageToken,
-        businessAddress: business.address,
-      });
-      void this.notifyStaff(booking.id);
-
-      return {
-        id: booking.id,
-        startsAt: booking.startsAt,
-        endsAt: booking.endsAt,
-        status: booking.status,
-        manageToken: booking.manageToken,
-      };
     } catch (e) {
       if (this.isOverlap(e)) {
         throw new ConflictException('Esa hora ya fue tomada');
       }
       throw e;
+    }
+
+    const result = {
+      id: created.id,
+      startsAt: created.startsAt,
+      endsAt: created.endsAt,
+      status: created.status,
+      manageToken: created.manageToken,
+    };
+    if (quote && created.paymentId) {
+      // Los correos salen al pagar (announce). Si Mercado Pago falla, la
+      // reserva se cancela y responde 503
+      const checkoutUrl = await this.charges!.start(created.paymentId);
+      return {
+        ...result,
+        payment: { amount: quote.amount, total: quote.total, checkoutUrl },
+      };
+    }
+
+    void this.notifications.bookingConfirmed({
+      to: dto.email,
+      customerName: dto.name,
+      businessName: business.name,
+      serviceName: services.map((s) => s.name).join(' + '),
+      startsAt: created.startsAt,
+      timezone: business.timezone,
+      manageToken: created.manageToken,
+      businessAddress: business.address,
+    });
+    void this.notifyStaff(created.id);
+    return result;
+  }
+
+  // Correos de una reserva que se confirmó al pagarse (ChargesService): al
+  // cliente, con lo que pagó, y al equipo. Nunca lanza
+  async announce(bookingId: string): Promise<void> {
+    try {
+      const booking = await this.prisma.booking.findUniqueOrThrow({
+        where: { id: bookingId },
+        select: {
+          startsAt: true,
+          manageToken: true,
+          customer: { select: { name: true, email: true } },
+          business: {
+            select: { name: true, timezone: true, address: true },
+          },
+          items: {
+            orderBy: { position: 'asc' },
+            select: { service: { select: { name: true } } },
+          },
+          payment: { select: { amount: true, total: true } },
+        },
+      });
+      void this.notifications.bookingConfirmed({
+        to: booking.customer.email,
+        customerName: booking.customer.name,
+        businessName: booking.business.name,
+        serviceName: booking.items.map((i) => i.service.name).join(' + '),
+        startsAt: booking.startsAt,
+        timezone: booking.business.timezone,
+        manageToken: booking.manageToken,
+        businessAddress: booking.business.address,
+        paid: booking.payment ?? undefined,
+      });
+      void this.notifyStaff(bookingId);
+    } catch (e) {
+      Sentry.captureException(e);
+      this.logger.error('Error avisando una reserva pagada', e as Error);
     }
   }
 

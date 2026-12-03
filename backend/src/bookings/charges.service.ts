@@ -1,0 +1,458 @@
+import {
+  Injectable,
+  Logger,
+  OnModuleDestroy,
+  OnModuleInit,
+  ServiceUnavailableException,
+} from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
+import { Prisma, type Payment, type PaymentStatus } from '@prisma/client';
+import * as Sentry from '@sentry/nestjs';
+import {
+  cancelOrder,
+  createOrder,
+  getOrder,
+  MercadoPagoError,
+  type MercadoPagoOrder,
+} from '../payments/mercado-pago';
+import { PaymentsService } from '../payments/payments.service';
+import { PrismaService } from '../prisma/prisma.service';
+
+// La order vence a los 15 minutos y la hora se retiene 20: así alcanza a
+// llegar el pago hecho en el último minuto (docs/plan-pagos.md)
+export const ORDER_TTL_MIN = 15;
+export const HOLD_MS = 20 * 60 * 1000;
+// Si Mercado Pago no responde al vencer: 3 reintentos en 5 minutos y después
+// se libera la hora igual
+export const RELEASE_RETRIES = 3;
+export const RELEASE_RETRY_MS = 100_000;
+
+const UNAVAILABLE =
+  'No pudimos conectar con Mercado Pago. Intenta de nuevo en unos minutos';
+
+// Lo que se paga al reservar: el porcentaje sobre la suma de los servicios con
+// precio (los que no tienen no suman), redondeado al peso
+export function depositFor(prices: (number | null)[], percent: number) {
+  const total = prices.reduce<number>((sum, p) => sum + (p ?? 0), 0);
+  return { total, amount: Math.round((total * percent) / 100) };
+}
+
+export interface Quote {
+  amount: number;
+  total: number;
+  policyText: string;
+}
+
+// El cobro de una reserva en Mercado Pago (docs/plan-pagos.md). La reserva
+// queda por pagar (PENDING, que ocupa la hora) hasta saber del pago, por
+// cualquiera de estos caminos, que terminan en el mismo `apply`:
+// - el cliente vuelve de Mercado Pago (`sync`, desde /pago)
+// - vence la hora retenida (`expire`, con un temporizador por pago y una
+//   revisión al arrancar): antes de liberarla se cancela la order, y si justo
+//   se pagó, se confirma
+// Nunca se confía en lo que llega: se consulta la order. Confirmar es un
+// updateMany condicional, así que con dos procesos (un despliegue) los correos
+// salen una sola vez
+@Injectable()
+export class ChargesService implements OnModuleInit, OnModuleDestroy {
+  private readonly logger = new Logger(ChargesService.name);
+  private readonly timers = new Map<string, NodeJS.Timeout>();
+  private readonly returnUrl: string;
+  // Los correos de una reserva confirmada (BookingsService.announce). Se
+  // registra desde BookingsService para no depender uno del otro
+  private announce: (bookingId: string) => Promise<void> = () =>
+    Promise.resolve();
+
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly payments: PaymentsService,
+    config: ConfigService,
+  ) {
+    const frontendUrl =
+      config.get<string>('FRONTEND_URL') ?? 'http://localhost:3001';
+    this.returnUrl = `${frontendUrl}/pago`;
+  }
+
+  setAnnouncer(announce: (bookingId: string) => Promise<void>) {
+    this.announce = announce;
+  }
+
+  onModuleInit() {
+    void this.resume().catch((e: unknown) => {
+      Sentry.captureException(e);
+      this.logger.error('No se pudieron revisar los pagos pendientes');
+    });
+  }
+
+  onModuleDestroy() {
+    for (const t of this.timers.values()) clearTimeout(t);
+    this.timers.clear();
+  }
+
+  // Al arrancar (o tras un despliegue) se retoman los pagos pendientes: los
+  // vencidos se revisan enseguida
+  async resume() {
+    const pending = await this.prisma.payment.findMany({
+      where: { status: 'PENDING' },
+      select: { id: true, expiresAt: true },
+    });
+    for (const p of pending) this.schedule(p.id, p.expiresAt);
+  }
+
+  // Si la reserva se cobra y cuánto. null: se reserva como siempre (sin cobro
+  // configurado, cobros apagados, sin cuenta conectada o nada que cobrar)
+  async quote(
+    business: {
+      id: string;
+      depositPercent: number | null;
+      paymentPolicy: string | null;
+    },
+    prices: (number | null)[],
+  ): Promise<Quote | null> {
+    if (business.depositPercent === null || !this.payments.chargesEnabled) {
+      return null;
+    }
+    const account = await this.prisma.paymentAccount.findUnique({
+      where: { businessId: business.id },
+      select: { accessToken: true },
+    });
+    if (!account?.accessToken) return null;
+    const { total, amount } = depositFor(prices, business.depositPercent);
+    if (amount <= 0) return null;
+    return { amount, total, policyText: business.paymentPolicy ?? '' };
+  }
+
+  // Una sola reserva por pagar por correo y negocio: si vuelve a reservar
+  // (otra hora, otros servicios), la anterior se suelta
+  async releaseCustomerPending(businessId: string, email: string) {
+    const pending = await this.prisma.payment.findMany({
+      where: {
+        businessId,
+        status: 'PENDING',
+        booking: { customer: { email } },
+      },
+      select: { bookingId: true },
+    });
+    for (const p of pending) {
+      await this.release(p.bookingId);
+      await this.prisma.booking.updateMany({
+        where: { id: p.bookingId, status: 'PENDING' },
+        data: { status: 'CANCELLED' },
+      });
+    }
+  }
+
+  // Crea la order de una reserva recién guardada y responde dónde pagar. Fuera
+  // de la transacción de la reserva: nunca una llamada externa adentro. Si
+  // Mercado Pago falla, la reserva se cancela y no se reserva (503)
+  async start(paymentId: string): Promise<string> {
+    const payment = await this.prisma.payment.findUniqueOrThrow({
+      where: { id: paymentId },
+      include: { business: { select: { name: true } } },
+    });
+    try {
+      const access = await this.payments.tokenFor(payment.businessId);
+      if (!access) throw new MercadoPagoError(null, false);
+      const order = await createOrder(
+        access.token,
+        {
+          reference: payment.id,
+          amount: payment.amount,
+          title: `Reserva en ${payment.business.name}`,
+          expiresInMin: ORDER_TTL_MIN,
+          returnUrl: this.returnUrl,
+        },
+        this.payments.http,
+      );
+      if (!order.checkoutUrl) throw new MercadoPagoError(null, false);
+      await this.prisma.payment.update({
+        where: { id: payment.id },
+        data: { orderId: order.id, checkoutUrl: order.checkoutUrl },
+      });
+      this.schedule(payment.id, payment.expiresAt);
+      return order.checkoutUrl;
+    } catch (e) {
+      if (e instanceof MercadoPagoError && e.rejected) {
+        await this.payments.rejectAccount(payment.businessId);
+      } else {
+        Sentry.captureException(e);
+      }
+      await this.close(payment.id);
+      throw new ServiceUnavailableException(UNAVAILABLE);
+    }
+  }
+
+  // El cliente volvió de Mercado Pago, o pregunta cómo va su pago. Responde el
+  // estado del pago después de revisar
+  async sync(paymentId: string): Promise<PaymentStatus | null> {
+    const payment = await this.prisma.payment.findUnique({
+      where: { id: paymentId },
+    });
+    if (!payment) return null;
+    if (!payment.orderId || !isOpen(payment.status)) return payment.status;
+    const access = await this.payments.tokenFor(payment.businessId);
+    if (!access) return payment.status;
+    try {
+      const order = await getOrder(
+        access.token,
+        payment.orderId,
+        this.payments.http,
+      );
+      return await this.apply(payment, order, access.mpUserId);
+    } catch (e) {
+      if (e instanceof MercadoPagoError) {
+        if (e.rejected) await this.payments.rejectAccount(payment.businessId);
+        this.logger.warn('No se pudo revisar un pago en Mercado Pago');
+        return payment.status;
+      }
+      throw e;
+    }
+  }
+
+  // La reserva se cancela antes de pagar (el cliente con su enlace o el
+  // negocio). Primero la order, para que ya no se pueda pagar; la reserva la
+  // cancela quien llama. Si justo se pagó, queda pagada: se cancela una
+  // reserva pagada y el negocio devuelve según su política
+  async release(bookingId: string) {
+    const payment = await this.prisma.payment.findUnique({
+      where: { bookingId },
+    });
+    if (!payment || payment.status !== 'PENDING') return;
+    this.clear(payment.id);
+    const access = payment.orderId
+      ? await this.payments.tokenFor(payment.businessId)
+      : null;
+    if (access && payment.orderId) {
+      const paid = await this.cancelOrPaid(payment.orderId, access.token).catch(
+        (e: unknown) => {
+          // La order vence sola a los 15 minutos; un pago que llegue después
+          // queda sin reserva (UNMATCHED)
+          this.logger.warn('No se pudo cancelar una order en Mercado Pago');
+          if (e instanceof MercadoPagoError && e.rejected) {
+            void this.payments.rejectAccount(payment.businessId);
+          }
+          return null;
+        },
+      );
+      if (paid) {
+        await this.apply(payment, paid, access.mpUserId);
+        return;
+      }
+    }
+    await this.prisma.payment.updateMany({
+      where: { id: payment.id, status: 'PENDING' },
+      data: { status: 'CANCELLED' },
+    });
+  }
+
+  // Venció la hora retenida: si se pagó, se confirma; si no, se cancela la
+  // order y recién entonces se libera la hora
+  async expire(paymentId: string, attempt = 0): Promise<void> {
+    this.timers.delete(paymentId);
+    const payment = await this.prisma.payment.findUnique({
+      where: { id: paymentId },
+    });
+    if (!payment || payment.status !== 'PENDING') return;
+    // Sin order (falló al crearla) o sin cómo revisarla: se libera
+    const access = payment.orderId
+      ? await this.payments.tokenFor(payment.businessId)
+      : null;
+    if (!access || !payment.orderId) {
+      await this.close(payment.id);
+      return;
+    }
+    try {
+      const paid = await this.cancelOrPaid(payment.orderId, access.token);
+      if (paid) {
+        await this.apply(payment, paid, access.mpUserId);
+        return;
+      }
+      await this.close(payment.id);
+    } catch (e) {
+      if (e instanceof MercadoPagoError && e.rejected) {
+        await this.payments.rejectAccount(payment.businessId);
+      } else if (attempt < RELEASE_RETRIES) {
+        this.schedule(
+          payment.id,
+          new Date(Date.now() + RELEASE_RETRY_MS),
+          attempt + 1,
+        );
+        return;
+      } else {
+        Sentry.captureException(e);
+      }
+      await this.close(payment.id);
+    }
+  }
+
+  // Cancela la order si no está pagada. Responde la order si estaba pagada
+  // (o se pagó justo al cancelar), y null si ya no se puede pagar
+  private async cancelOrPaid(orderId: string, token: string) {
+    const http = this.payments.http;
+    const order = await getOrder(token, orderId, http);
+    if (order.status === 'processed') return order;
+    if (order.status !== 'created' && order.status !== 'action_required') {
+      return null;
+    }
+    try {
+      await cancelOrder(token, orderId, http);
+      return null;
+    } catch (e) {
+      if (!(e instanceof MercadoPagoError)) throw e;
+      if (e.code === 'order_already_canceled') return null;
+      if (e.code !== 'cannot_cancel_order') throw e;
+      // Se pagó mientras tanto
+      const again = await getOrder(token, orderId, http);
+      if (again.status === 'processed') return again;
+      throw e;
+    }
+  }
+
+  // Lo que dice Mercado Pago de la order. Solo una order pagada cambia algo, y
+  // solo si es de este pago, por este monto, en pesos y a la cuenta del negocio
+  private async apply(
+    payment: Payment,
+    order: MercadoPagoOrder,
+    mpUserId: string,
+  ): Promise<PaymentStatus> {
+    if (order.status !== 'processed') return payment.status;
+    if (
+      order.reference !== payment.id ||
+      order.totalAmount !== payment.amount ||
+      order.currency !== 'CLP' ||
+      order.userId !== mpUserId
+    ) {
+      Sentry.captureMessage(
+        'Order de Mercado Pago que no coincide con el pago',
+      );
+      return payment.status;
+    }
+    this.clear(payment.id);
+    const paid = { providerPaymentId: order.paymentId, paidAt: new Date() };
+
+    if (payment.status === 'PENDING') {
+      const confirmed = await this.prisma.$transaction(async (tx) => {
+        const { count } = await tx.payment.updateMany({
+          where: { id: payment.id, status: 'PENDING' },
+          data: { status: 'APPROVED', ...paid },
+        });
+        if (count !== 1) return false;
+        const booking = await tx.booking.updateMany({
+          where: { id: payment.bookingId, status: 'PENDING' },
+          data: { status: 'CONFIRMED' },
+        });
+        return booking.count === 1;
+      });
+      if (confirmed) await this.announce(payment.bookingId);
+      return this.statusOf(payment.id);
+    }
+
+    // Se pagó después de liberar la hora por tiempo: se intenta recuperarla
+    if (payment.status === 'EXPIRED') {
+      try {
+        const revived = await this.prisma.$transaction(async (tx) => {
+          const { count } = await tx.payment.updateMany({
+            where: { id: payment.id, status: 'EXPIRED' },
+            data: { status: 'APPROVED', ...paid },
+          });
+          if (count !== 1) return false;
+          const booking = await tx.booking.updateMany({
+            where: { id: payment.bookingId, status: 'CANCELLED' },
+            data: { status: 'CONFIRMED' },
+          });
+          if (booking.count !== 1) throw new NotRevived();
+          return true;
+        });
+        if (revived) await this.announce(payment.bookingId);
+        return this.statusOf(payment.id);
+      } catch (e) {
+        if (!(e instanceof NotRevived) && !isOverlap(e)) throw e;
+      }
+    }
+
+    // Pagó, pero la hora ya la tomó otro o una persona canceló la reserva: el
+    // negocio devuelve el pago
+    const { count } = await this.prisma.payment.updateMany({
+      where: {
+        id: payment.id,
+        status: { in: ['PENDING', 'EXPIRED', 'CANCELLED'] },
+      },
+      data: { status: 'UNMATCHED', ...paid },
+    });
+    if (count === 1) {
+      Sentry.captureMessage('Pago de una reserva que no se pudo confirmar');
+    }
+    return this.statusOf(payment.id);
+  }
+
+  private async statusOf(paymentId: string) {
+    const p = await this.prisma.payment.findUniqueOrThrow({
+      where: { id: paymentId },
+      select: { status: true },
+    });
+    return p.status;
+  }
+
+  // Cierra un pago que no se hizo y libera la hora de su reserva
+  private async close(paymentId: string) {
+    this.clear(paymentId);
+    await this.prisma.$transaction(async (tx) => {
+      const payment = await tx.payment.findUniqueOrThrow({
+        where: { id: paymentId },
+        select: { bookingId: true },
+      });
+      const { count } = await tx.payment.updateMany({
+        where: { id: paymentId, status: 'PENDING' },
+        data: { status: 'EXPIRED' },
+      });
+      if (count === 1) {
+        await tx.booking.updateMany({
+          where: { id: payment.bookingId, status: 'PENDING' },
+          data: { status: 'CANCELLED' },
+        });
+      }
+    });
+  }
+
+  private schedule(paymentId: string, at: Date, attempt = 0) {
+    this.clear(paymentId);
+    const timer = setTimeout(
+      () => {
+        void this.expire(paymentId, attempt).catch((e: unknown) => {
+          Sentry.captureException(e);
+          this.logger.error('Error al vencer un pago');
+        });
+      },
+      Math.max(0, at.getTime() - Date.now()),
+    );
+    // No mantiene vivo el proceso (ni las pruebas)
+    timer.unref();
+    this.timers.set(paymentId, timer);
+  }
+
+  private clear(paymentId: string) {
+    const timer = this.timers.get(paymentId);
+    if (timer) clearTimeout(timer);
+    this.timers.delete(paymentId);
+  }
+}
+
+class NotRevived extends Error {}
+
+// Estados en que un pago todavía puede llegar
+const isOpen = (s: PaymentStatus) =>
+  s === 'PENDING' || s === 'EXPIRED' || s === 'CANCELLED';
+
+// La hora la tomó otra reserva (booking_no_overlap) o chocaron dos a la vez
+function isOverlap(e: unknown) {
+  if (
+    !(e instanceof Prisma.PrismaClientKnownRequestError) &&
+    !(e instanceof Prisma.PrismaClientUnknownRequestError)
+  ) {
+    return false;
+  }
+  const text = `${e.message} ${JSON.stringify((e as { meta?: unknown }).meta ?? {})}`;
+  return ['booking_no_overlap', '23P01', '40P01', 'deadlock'].some((s) =>
+    text.includes(s),
+  );
+}

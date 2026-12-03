@@ -2,12 +2,18 @@ import {
   ConflictException,
   Injectable,
   NotFoundException,
+  Optional,
 } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
+import { ChargesService } from './charges.service';
 
 @Injectable()
 export class ManageBookingService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    // Para cancelar una reserva por pagar y revisar su pago
+    @Optional() private readonly charges?: ChargesService,
+  ) {}
 
   private async findByToken(token: string) {
     const booking = await this.prisma.booking.findUnique({
@@ -24,15 +30,51 @@ export class ManageBookingService {
         business: {
           select: { name: true, timezone: true, phone: true, address: true },
         },
+        // El pago, si se cobra al reservar. La dirección para pagar solo
+        // mientras está por pagar
+        payment: {
+          select: {
+            id: true,
+            status: true,
+            amount: true,
+            total: true,
+            policyText: true,
+            checkoutUrl: true,
+            expiresAt: true,
+            paidAt: true,
+          },
+        },
       },
     });
     if (!booking) throw new NotFoundException('Reserva no encontrada');
-    const { items, ...rest } = booking;
-    return { ...rest, services: items.map((i) => i.service) };
+    const { items, payment, ...rest } = booking;
+    return {
+      ...rest,
+      services: items.map((i) => i.service),
+      payment: payment && {
+        status: payment.status,
+        amount: payment.amount,
+        total: payment.total,
+        policyText: payment.policyText,
+        checkoutUrl: payment.status === 'PENDING' ? payment.checkoutUrl : null,
+        expiresAt: payment.expiresAt,
+        paidAt: payment.paidAt,
+      },
+      paymentId: payment?.id ?? null,
+    };
   }
 
-  get(token: string) {
-    return this.findByToken(token);
+  async get(token: string) {
+    const { paymentId: _, ...view } = await this.findByToken(token);
+    return view;
+  }
+
+  // El cliente volvió de Mercado Pago (/pago) o pregunta por su pago: se
+  // revisa en Mercado Pago antes de responder la reserva
+  async syncPayment(token: string) {
+    const { paymentId } = await this.findByToken(token);
+    if (paymentId) await this.charges?.sync(paymentId);
+    return this.get(token);
   }
 
   async cancel(token: string) {
@@ -47,6 +89,8 @@ export class ManageBookingService {
     if (booking.startsAt.getTime() <= Date.now()) {
       throw new ConflictException('La reserva ya pasó');
     }
+    // Por pagar: primero la order, para que ya no se pueda pagar
+    await this.charges?.release(booking.id);
 
     return this.prisma.booking.update({
       where: { id: booking.id },
