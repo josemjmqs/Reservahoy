@@ -45,6 +45,17 @@ Lo de aquí sale de resúmenes de búsqueda de la documentación de Mercado Pago
 - El aviso de un cobro hecho con el token de OAuth llega a la aplicación de la plataforma, sin que el vendedor configure nada, un par de segundos después del pago: `POST` con `?data.id=<order>&data.external_reference=<referencia>&type=order`. El cuerpo trae `action` (`order.processed`), `application_id`, `user_id` (la cuenta que cobra), `live_mode: false` y en `data` el estado, los montos, la moneda, `external_reference` y los pagos con su id (`PAY...`) y medio (`account_money`). Sin datos del comprador. Cabeceras: `x-signature` (`ts` en segundos y `v1`), `x-request-id`, `x-socket-timeout: 25000`.
 - La firma se comprobó con un aviso real: HMAC-SHA256 en hexadecimal de `id:<data.id en minúsculas>;request-id:<x-request-id>;ts:<ts>;` con la clave secreta de la aplicación como texto, comparado con `v1`. El `data.id` es el de la dirección y llega en mayúsculas: tal como llega no coincide. El panel muestra una sola clave.
 - Renovar cambia los dos tokens, el de acceso y el de renovación.
+
+### Con el código del PR 1 (3 de diciembre de 2026, aplicación de prueba)
+
+Backend y panel en local, con la aplicación de prueba ("Reservahoy prueba", de la cuenta Marketplace) y el vendedor de prueba:
+
+- La conexión completa funciona con PKCE activado en la aplicación (`code_challenge` S256 y `code_verifier` al cambiar el código): el token queda cifrado y vence a los 180 días.
+- Si el vendedor ya autorizó la aplicación, Mercado Pago vuelve enseguida sin volver a preguntar.
+- La URL de vuelta no puede ser local: `http://localhost:3001/...` da "Revisa la URL que ingresaste". Para probar en local se registra una dirección https de reservahoy.cl que no existe (`https://reservahoy.cl/mp-prueba/dashboard/settings/mercadopago`), se levanta el backend con `FRONTEND_URL=https://reservahoy.cl/mp-prueba` y, al volver a esa página "no encontrada", se cambia el comienzo de la dirección por la del panel local (con `?code=…&state=…`, dentro de los 10 minutos del código).
+- Renovar funciona y cambia el token de renovación, pero el anterior sigue sirviendo (se probó minutos después): si dos renovaciones chocan, no se pierde la cuenta.
+- Un token de renovación que no existe responde `400` con `error: "invalid_grant"`.
+- El vendedor puede quitarle el acceso a la aplicación desde su cuenta (perfil → Seguridad → Aplicaciones conectadas). Mercado Pago no avisa: nos enteramos al renovar, que responde `invalid_grant`; la cuenta quedó por reconectar y sin tokens, como se esperaba. No se probó qué pasa con el token de acceso antes de renovar: si al crear la order Mercado Pago rechaza el token, el PR 2 debe dejar la cuenta por reconectar igual que al renovar.
 - El token trae muchos más permisos de los que se usan (devoluciones, contracargos, tarjetas de clientes, suscripciones, `urn:global:admin:oauth`), sin haberlos pedido. El panel ofrece solo tres permisos para la aplicación (lectura, acceso offline y escritura), sin elegir cuáles por función; no se probó quitar lectura. Filtrar un token es grave: cifrado y nunca en logs ni Sentry.
 - Un pago aprobado deja la order en `processed` / `accredited`, con `total_paid_amount` y el pago en `transactions.payments` (también `processed` / `accredited`).
 
@@ -55,14 +66,12 @@ Tarifas publicadas (resumen de búsqueda de mercadopago.cl, sin fecha en la pág
 - Reintentos del aviso: se hizo un cobro de prueba con webhook.site respondiendo `500` y falta mirar cuántos avisos llegaron y cada cuánto (después, volver a ponerlo en `200`).
 - Repetir la conexión con la aplicación real, que exige activar producción (lo decide el dueño).
 - Monto mínimo, excluir medios en efectivo y evitar pagos pendientes.
-- Si el dueño puede revocar el acceso desde su cuenta y cómo nos enteramos.
-- Si la URL de vuelta puede ser local.
 
 ## PR 1: conectar la cuenta (hecho)
 
 Con `MP_CLIENT_ID`, `MP_CLIENT_SECRET` y `PAYMENTS_ENC_KEY` en Render. Sin ellas, Ajustes no muestra el bloque (como los avisos push sin VAPID), así el código se despliega antes de activarlo. `MP_WEBHOOK_SECRET` y `MP_ENABLED` (en `false` corta los cobros nuevos, pero sigue procesando avisos de pagos ya iniciados) llegan con el PR 2, que es donde se usan.
 
-Por comprobar con Mercado Pago real: PKCE (hay que activarlo en la aplicación; en el paso 0 se probó sin él) y que el rechazo de un token llegue como `invalid_grant`. En iPhone, la app instalada abre Mercado Pago en una hoja de Safari, que puede no tener la sesión del panel: se conecta desde el navegador.
+PKCE y el rechazo (`invalid_grant`) quedaron comprobados con la aplicación de prueba (resultados del 3 de diciembre, arriba). En iPhone, la app instalada abre Mercado Pago en una hoja de Safari, que puede no tener la sesión del panel: se conecta desde el navegador.
 
 ### Datos
 - `PaymentAccount`: `businessId` único, `mpUserId` único, `accessToken` y `refreshToken` cifrados, `expiresAt`, `connectedAt`. Cifrado AES-256-GCM con `crypto` de Node (no hay cifrado en el proyecto todavía). Los respaldos llevan solo el texto cifrado; si se pierde la clave, los dueños reconectan.
@@ -120,7 +129,7 @@ Antes del botón: cuánto se paga ahora, cuánto queda por pagar en el local y l
 2. `/privacidad`: Mercado Pago, los datos de pago que guardamos y los de la cuenta conectada, con la fecha en las dos páginas.
 3. Sumar todo a la revisión legal pendiente.
 4. **Antes de activar**, correo a los negocios por el proveedor nuevo (compromiso de los términos).
-5. Claves en Render, el dueño crea la aplicación en Mercado Pago, y un pago real con su propio negocio.
+5. Claves en Render y un pago real con su propio negocio. La aplicación real (la de la cuenta del dueño, no "Reservahoy prueba") necesita PKCE en "Sí" y la URL de vuelta `https://reservahoy.cl/dashboard/settings/mercadopago`; si quedó la de prueba (`/mp-prueba/...`), borrarla.
 6. Reglas en `CLAUDE.md`, sacar "Pagos" de pendientes.
 
 Para los fundadores es una función nueva: la activan si quieren.
