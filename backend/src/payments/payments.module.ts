@@ -7,5 +7,7 @@ import { PaymentsService } from './payments.service';
   imports: [NotificationsModule],
   controllers: [PaymentsController],
   providers: [PaymentsService],
+  // Para cobrar al reservar (ChargesService)
+  exports: [PaymentsService],
 })
 export class PaymentsModule {}

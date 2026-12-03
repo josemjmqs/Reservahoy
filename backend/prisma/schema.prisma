@@ -61,6 +61,7 @@ model Business {
   blocks    TimeBlock[]
   supportRequests SupportRequest[]
   paymentAccount PaymentAccount?
+  payments       Payment[]
 }
 
 model User {
@@ -190,6 +191,7 @@ model Booking {
   id          String        @id @default(cuid())
   startsAt    DateTime
   endsAt      DateTime
+  // PENDING: por pagar (docs/plan-pagos.md). Ocupa la hora como una confirmada
   status      BookingStatus @default(CONFIRMED)
   notes       String?
   manageToken String        @unique @default(cuid())
@@ -201,6 +203,7 @@ model Booking {
   member      Member        @relation(fields: [memberId], references: [id])
   customer    Customer      @relation(fields: [customerId], references: [id])
   items       BookingItem[]
+  payment     Payment?
 
   @@index([businessId, startsAt])
   @@index([memberId, startsAt])
@@ -211,6 +214,8 @@ model BookingItem {
   bookingId String
   serviceId String
   position  Int
+  // Precio del servicio al reservar (el del servicio puede cambiar después)
+  price     Int?
   booking   Booking @relation(fields: [bookingId], references: [id], onDelete: Cascade)
   service   Service @relation(fields: [serviceId], references: [id])
 
@@ -332,4 +337,36 @@ model PaymentConnectAttempt {
   member    Member   @relation(fields: [memberId], references: [id], onDelete: Cascade)
 
   @@index([memberId])
+}
+
+// Pago de una reserva en Mercado Pago (docs/plan-pagos.md): uno por reserva
+enum PaymentStatus {
+  PENDING // esperando el pago; la reserva está por pagar
+  APPROVED
+  EXPIRED // no se pagó a tiempo: la hora se liberó
+  CANCELLED // la reserva se canceló (el cliente o el negocio) antes de pagar
+  UNMATCHED // se pagó, pero la reserva no se pudo confirmar: el negocio devuelve
+  REFUNDED
+  CHARGED_BACK
+}
+
+model Payment {
+  id                String        @id @default(cuid()) // external_reference de la order
+  status            PaymentStatus @default(PENDING)
+  amount            Int // lo que se paga al reservar, en pesos
+  total             Int // la suma de los servicios con precio
+  policyText        String // la política de devolución que vio el cliente
+  orderId           String?       @unique
+  checkoutUrl       String?
+  providerPaymentId String?       @unique
+  // Hasta cuándo se retiene la hora (la order vence antes)
+  expiresAt         DateTime
+  paidAt            DateTime?
+  createdAt         DateTime      @default(now())
+  bookingId         String        @unique
+  booking           Booking       @relation(fields: [bookingId], references: [id], onDelete: Cascade)
+  businessId        String
+  business          Business      @relation(fields: [businessId], references: [id], onDelete: Cascade)
+
+  @@index([status, expiresAt])
 }

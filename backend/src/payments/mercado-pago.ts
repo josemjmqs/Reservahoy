@@ -2,6 +2,7 @@ import { createHash, randomBytes } from 'crypto';
 
 const AUTHORIZE_URL = 'https://auth.mercadopago.cl/authorization';
 const TOKEN_URL = 'https://api.mercadopago.com/oauth/token';
+const ORDERS_URL = 'https://api.mercadopago.com/v1/orders';
 const TIMEOUT_MS = 10_000;
 
 export interface MercadoPagoApp {
@@ -25,6 +26,8 @@ export class MercadoPagoError extends Error {
   constructor(
     readonly status: number | null,
     readonly rejected: boolean,
+    // Código de error de Mercado Pago (order_already_canceled...), sin datos
+    readonly code: string | null = null,
   ) {
     super(`Mercado Pago no respondió bien (${status ?? 'sin respuesta'})`);
   }
@@ -129,5 +132,141 @@ export const refreshTokens = (
   requestTokens(
     app,
     { grant_type: 'refresh_token', refresh_token: refreshToken },
+    http,
+  );
+
+// Lo que necesitamos de una order. Nada del comprador
+export interface MercadoPagoOrder {
+  id: string;
+  // created, processed, action_required, canceled, expired...
+  status: string;
+  statusDetail: string | null;
+  // La cuenta que cobra
+  userId: string | null;
+  reference: string | null;
+  totalAmount: number | null;
+  currency: string | null;
+  checkoutUrl: string | null;
+  // El pago aprobado, si lo hay
+  paymentId: string | null;
+}
+
+export interface NewOrder {
+  // external_reference: el id de nuestro Payment
+  reference: string;
+  amount: number;
+  title: string;
+  expiresInMin: number;
+  returnUrl: string;
+}
+
+interface OrderResponse {
+  id?: string;
+  status?: string;
+  status_detail?: string;
+  user_id?: string | number;
+  external_reference?: string;
+  total_amount?: string | number;
+  currency?: string;
+  checkout_url?: string;
+  transactions?: { payments?: { id?: string; status?: string }[] };
+  errors?: { code?: string }[];
+}
+
+function toOrder(data: OrderResponse): MercadoPagoOrder {
+  const payments = data.transactions?.payments ?? [];
+  const paid = payments.find((p) => p.status === 'processed');
+  return {
+    id: String(data.id),
+    status: data.status ?? '',
+    statusDetail: data.status_detail ?? null,
+    userId: data.user_id != null ? String(data.user_id) : null,
+    reference: data.external_reference ?? null,
+    totalAmount: data.total_amount != null ? Number(data.total_amount) : null,
+    currency: data.currency ?? null,
+    checkoutUrl: data.checkout_url ?? null,
+    paymentId: paid?.id ?? null,
+  };
+}
+
+// Llamada a la API de orders con el token del negocio. 401: Mercado Pago ya
+// no acepta el token (se quitó el permiso), y reintentar no cambia nada
+async function orders(
+  token: string,
+  path: string,
+  init: { method: string; body?: unknown; idempotencyKey?: string },
+  http: typeof fetch,
+): Promise<MercadoPagoOrder> {
+  let res: Response;
+  let data: OrderResponse;
+  try {
+    res = await http(ORDERS_URL + path, {
+      method: init.method,
+      headers: {
+        Authorization: `Bearer ${token}`,
+        ...(init.body !== undefined && { 'Content-Type': 'application/json' }),
+        ...(init.idempotencyKey && {
+          'X-Idempotency-Key': init.idempotencyKey,
+        }),
+      },
+      body: init.body !== undefined ? JSON.stringify(init.body) : undefined,
+      signal: AbortSignal.timeout(TIMEOUT_MS),
+    });
+    data = (await res.json()) as OrderResponse;
+  } catch {
+    throw new MercadoPagoError(null, false);
+  }
+  if (!res.ok || !data.id) {
+    throw new MercadoPagoError(
+      res.status,
+      res.status === 401,
+      data.errors?.[0]?.code ?? null,
+    );
+  }
+  return toOrder(data);
+}
+
+// Order de Checkout Pro: el cliente paga en la página de Mercado Pago. Solo el
+// monto y un título con el negocio: nunca datos del cliente ni del servicio.
+// Sin pagos en efectivo, que quedan pendientes por días
+export const createOrder = (token: string, o: NewOrder, http: typeof fetch) =>
+  orders(
+    token,
+    '',
+    {
+      method: 'POST',
+      // Reintentar con la misma clave no crea otra order
+      idempotencyKey: `create-${o.reference}`,
+      body: {
+        type: 'online',
+        processing_mode: 'manual',
+        total_amount: String(o.amount),
+        external_reference: o.reference,
+        expiration_time: `PT${o.expiresInMin}M`,
+        items: [{ title: o.title, unit_price: String(o.amount), quantity: 1 }],
+        config: {
+          online: {
+            success_url: o.returnUrl,
+            failure_url: o.returnUrl,
+            pending_url: o.returnUrl,
+            auto_return: 'approved',
+          },
+          payment_method: { not_allowed_types: ['ticket', 'atm'] },
+        },
+      },
+    },
+    http,
+  );
+
+export const getOrder = (token: string, id: string, http: typeof fetch) =>
+  orders(token, `/${encodeURIComponent(id)}`, { method: 'GET' }, http);
+
+// Solo se puede cancelar una order sin pagar (created o action_required): con
+// una pagada responde 409 cannot_cancel_order
+export const cancelOrder = (token: string, id: string, http: typeof fetch) =>
+  orders(
+    token,
+    `/${encodeURIComponent(id)}/cancel`,
+    { method: 'POST', idempotencyKey: `cancel-${id}` },
     http,
   );

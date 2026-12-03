@@ -37,6 +37,9 @@ export class PaymentsService {
   private readonly logger = new Logger(PaymentsService.name);
   private readonly app: MercadoPagoApp | null;
   private readonly key: Buffer | null;
+  // MP_ENABLED=false corta los cobros nuevos (se reserva como sin cobro), pero
+  // los ya iniciados se siguen revisando
+  private readonly enabled: boolean;
   // Reemplazable en las pruebas, que no llaman a Mercado Pago
   http: typeof fetch = (...args) => fetch(...args);
 
@@ -51,6 +54,7 @@ export class PaymentsService {
     const frontendUrl =
       config.get<string>('FRONTEND_URL') ?? 'http://localhost:3001';
     this.key = parseEncryptionKey(key);
+    this.enabled = config.get<string>('MP_ENABLED') !== 'false';
     if (key && !this.key) {
       this.logger.error(
         'PAYMENTS_ENC_KEY no son 32 bytes en base64: los cobros quedan desactivados',
@@ -80,6 +84,41 @@ export class PaymentsService {
       );
     }
     return { app: this.app, key: this.key };
+  }
+
+  // Si se puede empezar un cobro nuevo
+  get chargesEnabled() {
+    return this.enabled && this.app !== null && this.key !== null;
+  }
+
+  // Token de acceso del negocio para cobrar o revisar un cobro, renovado si
+  // hace falta. null si no hay cuenta, si hay que reconectarla o si faltan las
+  // claves. Nunca sale de este proceso
+  async tokenFor(businessId: string) {
+    if (!this.app || !this.key) return null;
+    const found = await this.prisma.paymentAccount.findUnique({
+      where: { businessId },
+    });
+    const account = found && (await this.renewIfNeeded(found));
+    if (!account?.accessToken) return null;
+    return {
+      token: decryptToken(this.key, account.accessToken),
+      mpUserId: account.mpUserId,
+    };
+  }
+
+  // Mercado Pago rechazó el token al cobrar (se quitó el permiso): como si se
+  // hubiera rechazado al renovar
+  async rejectAccount(businessId: string) {
+    const { count } = await this.prisma.paymentAccount.updateMany({
+      where: { businessId, disconnectedAt: null },
+      data: {
+        accessToken: null,
+        refreshToken: null,
+        disconnectedAt: new Date(),
+      },
+    });
+    if (count === 1) void this.afterRejected(businessId);
   }
 
   // Estado de la conexión para Ajustes. Nunca responde los tokens
@@ -266,13 +305,18 @@ export class PaymentsService {
         rejected = false;
         return account;
       });
-    if (rejected) void this.warnOwners(account.businessId);
+    if (rejected) void this.afterRejected(account.businessId);
     return renewed;
   }
 
-  // Como los demás correos, nunca lanza
-  private async warnOwners(businessId: string) {
+  // Sin conexión no se puede cobrar: el negocio vuelve al pago en el local (así
+  // sigue recibiendo reservas) y se avisa a los dueños. Nunca lanza
+  private async afterRejected(businessId: string) {
     try {
+      await this.prisma.business.update({
+        where: { id: businessId },
+        data: { depositPercent: null },
+      });
       Sentry.captureMessage('Mercado Pago rechazó la conexión de un negocio');
       const owners = await this.prisma.member.findMany({
         where: {
