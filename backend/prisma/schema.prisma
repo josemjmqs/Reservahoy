@@ -345,6 +345,7 @@ enum PaymentStatus {
   APPROVED
   EXPIRED // no se pagó a tiempo: la hora se liberó
   CANCELLED // la reserva se canceló (el cliente o el negocio) antes de pagar
+  WAIVED // el negocio la confirmó sin el pago ("Confirmar sin pago"); si igual llega, queda APPROVED
   UNMATCHED // se pagó, pero la reserva no se pudo confirmar: el negocio devuelve
   REFUNDED
   CHARGED_BACK
