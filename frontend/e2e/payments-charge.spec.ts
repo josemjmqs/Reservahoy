@@ -10,8 +10,8 @@ import { openSlots, slotButtons, workdayFrom } from "./helpers";
 // Cobro al reservar de punta a punta, con el Mercado Pago simulado
 // (e2e/fake-mercadopago.mjs): un negocio nuevo conecta su cuenta, elige cobrar
 // un abono, un cliente reserva, paga en la página de Mercado Pago y la reserva
-// se confirma. Primero por la API y después en el navegador, con la misma
-// cuenta (por eso en serie). Corre con el backend levantado con MP_API_URL y
+// se confirma. Primero por la API y después en el navegador (el formulario,
+// /pago y la página de la reserva), con la misma cuenta (por eso en serie). Corre con el backend levantado con MP_API_URL y
 // MP_AUTH_URL apuntando al simulador, las claves de cobros y FRONTEND_URL en
 // este frontend (la vuelta a /pago; el CI las pone; ver README). En local, sin
 // eso, se salta; en CI falla, para que no se salte sin aviso
@@ -25,8 +25,9 @@ const date = workdayFrom(40);
 
 let owner: APIRequestContext;
 let anon: APIRequestContext;
-// El negocio quedó cobrando: la prueba del navegador lo usa
+// El negocio quedó cobrando (y su servicio): las pruebas del navegador lo usan
 let charging = false;
+let serviceId = "";
 
 test.describe.configure({ mode: "serial" });
 
@@ -90,6 +91,7 @@ test("un negocio que cobra: el cliente paga en Mercado Pago y la reserva se conf
       data: { name: "Corte", durationMin: 30, price: 20000 },
     })
   ).json();
+  serviceId = service.id;
   expect(
     (
       await owner.put("/working-hours", {
@@ -238,16 +240,98 @@ test("en la página pública: ve el abono, vuelve sin pagar, paga y ve su reserv
     page.getByRole("heading", { name: "¡Reserva confirmada!" }),
   ).toBeVisible();
   await expect(page.getByText("Pagaste")).toBeVisible();
-  await expect(page.getByRole("link", { name: "Abrir mi reserva" })).toHaveAttribute(
-    "href",
-    /^\/reserva\//,
+
+  // Su reserva muestra lo pagado, lo que queda para el local y la política
+  await page.getByRole("link", { name: "Abrir mi reserva" }).click();
+  await expect(page.getByRole("heading", { name: "Tu reserva" })).toBeVisible();
+  await expect(page.getByText("Confirmada", { exact: true })).toBeVisible();
+  const paidRows = page.locator("dl");
+  await expect(paidRows).toContainText("Pagaste con Mercado Pago$6.000");
+  await expect(paidRows).toContainText("En el local$14.000");
+  await expect(page.getByText("Se devuelve avisando 24 h antes.")).toBeVisible();
+  // Al cancelar avisa que la devolución depende de la política (no cancela)
+  const question = new Promise<string>((resolve) =>
+    page.once("dialog", (dialog) => {
+      resolve(dialog.message());
+      void dialog.dismiss();
+    }),
   );
+  await page.getByRole("button", { name: "Cancelar reserva" }).click();
+  expect(await question).toContain(
+    "La devolución de los $6.000 que pagaste depende de la política de Peluquería Cobro",
+  );
+  await expect(page.getByText("Confirmada", { exact: true })).toBeVisible();
 
   // Ya pagada, este navegador no la guarda más
-  await page.reload();
+  await page.goto("/pago");
   await expect(
     page.getByRole("heading", {
       name: "No encontramos tu reserva en este navegador",
     }),
   ).toBeVisible();
+});
+
+// Una reserva por pagar, hecha por la API para abrir su enlace directo
+async function bookUnpaid(customer: string) {
+  const { slots } = await (
+    await anon.get(`/public/${slug}/availability`, {
+      params: { serviceId, date },
+    })
+  ).json();
+  const booked = await anon.post(`/public/${slug}/bookings`, {
+    data: {
+      serviceIds: [serviceId],
+      startsAt: slots[0],
+      name: customer,
+      email: `${customer.toLowerCase().replace(/\W+/g, "-")}-${run}@test.local`,
+    },
+  });
+  expect(booked.status()).toBe(201);
+  return (await booked.json()) as {
+    manageToken: string;
+    payment: { checkoutUrl: string };
+  };
+}
+
+test("la página de la reserva por pagar: se paga desde ahí o se cancela", async ({
+  page,
+}) => {
+  test.skip(!charging, "el negocio no quedó cobrando (primera prueba)");
+  const booking = await bookUnpaid("Por Pagar");
+  await page.goto(`/reserva/${booking.manageToken}`);
+  await expect(page.getByText("Por pagar", { exact: true })).toBeVisible();
+  await expect(page.locator("dl")).toContainText("Por pagar ahora$6.000");
+  await expect(page.getByText("Tienes hasta las")).toBeVisible();
+  await expect(page.getByRole("link", { name: "Pagar $6.000" })).toHaveAttribute(
+    "href",
+    booking.payment.checkoutUrl,
+  );
+  await page.getByRole("button", { name: "Ya pagué, revisar" }).click();
+  await expect(page.getByText("Todavía no vemos el pago")).toBeVisible();
+
+  // Paga en otra pestaña y vuelve a revisar: queda confirmada y pagada
+  const paid = await fetch(`${booking.payment.checkoutUrl}/pay`, {
+    method: "POST",
+    redirect: "manual",
+  });
+  expect(paid.status).toBe(303);
+  await page.getByRole("button", { name: "Ya pagué, revisar" }).click();
+  await expect(page.getByText("Confirmada", { exact: true })).toBeVisible();
+  await expect(page.locator("dl")).toContainText("Pagaste con Mercado Pago$6.000");
+  await expect(page.getByRole("link", { name: "Pagar $6.000" })).toHaveCount(0);
+
+  // Otra por pagar se cancela antes de pagarla: ya no se puede pagar
+  const other = await bookUnpaid("Cancela Sin Pagar");
+  await page.goto(`/reserva/${other.manageToken}`);
+  page.once("dialog", (dialog) => void dialog.accept());
+  await page.getByRole("button", { name: "Cancelar reserva" }).click();
+  await expect(page.getByText("Cancelada", { exact: true })).toBeVisible();
+  await expect(
+    page.getByText("La reserva se canceló antes del pago. No se te cobró nada."),
+  ).toBeVisible();
+  await expect(page.getByRole("link", { name: /^Pagar/ })).toHaveCount(0);
+  const view = await (
+    await anon.get(`/public/bookings/${other.manageToken}`)
+  ).json();
+  expect(view.payment).toMatchObject({ status: "CANCELLED", checkoutUrl: null });
 });
