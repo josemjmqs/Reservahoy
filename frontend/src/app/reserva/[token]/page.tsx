@@ -3,9 +3,10 @@
 import { use, useEffect, useState } from 'react';
 import { api } from '@/lib/api';
 import { PhoneLink } from '@/components/PhoneLink';
-import { Button, Card } from '@/components/ui';
+import { Button, buttonClass, Card } from '@/components/ui';
 import { capitalize, formatTime, formatTotal } from '@/lib/format';
 import { mapsUrl } from '@/lib/maps';
+import { formatPrice, payBy } from '@/lib/payments';
 import type { BookingStatus, ManagedBooking } from '@/lib/types';
 
 const LABELS: Record<BookingStatus, string> = {
@@ -24,6 +25,16 @@ const BADGE: Record<BookingStatus, string> = {
   NO_SHOW: 'bg-red-50 text-red-700 ring-red-200',
 };
 
+// La reserva y, si está por pagar, su pago revisado en Mercado Pago (el
+// cliente pudo pagar después de la última vez que se supo)
+async function load(token: string): Promise<ManagedBooking> {
+  const booking = await api<ManagedBooking>(`/public/bookings/${token}`);
+  if (booking.payment?.status !== 'PENDING') return booking;
+  return api<ManagedBooking>(`/public/bookings/${token}/payment`, {
+    method: 'POST',
+  }).catch(() => booking);
+}
+
 export default function ManageBookingPage({
   params,
 }: {
@@ -34,22 +45,52 @@ export default function ManageBookingPage({
   const [notFound, setNotFound] = useState(false);
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
-  // hora de carga de la página: la regla de pureza no permite Date.now() en el render
-  const [now] = useState(() => Date.now());
+  // Cuándo se cargó o revisó: la regla de pureza no permite Date.now() en el render
+  const [now, setNow] = useState(() => Date.now());
+  const [checking, setChecking] = useState(false);
+  // Se revisó el pago a pedido del cliente y sigue sin pagar
+  const [stillPending, setStillPending] = useState(false);
 
   useEffect(() => {
-    api<ManagedBooking>(`/public/bookings/${token}`)
+    load(token)
       .then(setBooking)
       .catch(() => setNotFound(true));
   }, [token]);
 
+  async function recheck() {
+    setError('');
+    setChecking(true);
+    try {
+      const next = await api<ManagedBooking>(
+        `/public/bookings/${token}/payment`,
+        { method: 'POST' },
+      );
+      setBooking(next);
+      setNow(Date.now());
+      setStillPending(next.payment?.status === 'PENDING');
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Error inesperado');
+    } finally {
+      setChecking(false);
+    }
+  }
+
   async function cancel() {
-    if (!confirm('¿Seguro que quieres cancelar esta reserva?')) return;
+    // Pagada: lo que pasa con el abono lo decide la política del negocio
+    const paid = booking?.payment?.status === 'APPROVED';
+    const question = paid
+      ? `¿Seguro que quieres cancelar esta reserva? La devolución de los ${formatPrice(booking.payment!.amount)} que pagaste depende de la política de ${booking.business.name}.`
+      : '¿Seguro que quieres cancelar esta reserva?';
+    if (!confirm(question)) return;
     setError('');
     setLoading(true);
     try {
       await api(`/public/bookings/${token}/cancel`, { method: 'POST' });
-      setBooking((b) => (b ? { ...b, status: 'CANCELLED' } : b));
+      // De nuevo entera: cancelar una por pagar también cancela su pago
+      const next = await api<ManagedBooking>(`/public/bookings/${token}`).catch(
+        () => null,
+      );
+      setBooking((b) => next ?? (b ? { ...b, status: 'CANCELLED' } : b));
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Error inesperado');
     } finally {
@@ -81,6 +122,9 @@ export default function ManageBookingPage({
   const canCancel =
     (booking.status === 'CONFIRMED' || booking.status === 'PENDING') &&
     new Date(booking.startsAt).getTime() > now;
+  // Por pagar: la reserva espera el pago (sin pago, PENDING sigue "Pendiente")
+  const unpaid =
+    booking.status === 'PENDING' && booking.payment?.status === 'PENDING';
 
   return (
     <main className="mx-auto max-w-md px-6 py-10">
@@ -106,7 +150,7 @@ export default function ManageBookingPage({
           <span
             className={`shrink-0 rounded-full px-2.5 py-0.5 text-xs font-medium ring-1 ring-inset ${BADGE[booking.status]}`}
           >
-            {LABELS[booking.status]}
+            {unpaid ? 'Por pagar' : LABELS[booking.status]}
           </span>
         </div>
 
@@ -114,6 +158,16 @@ export default function ManageBookingPage({
           <p>{capitalize(day)}</p>
           <p className="text-3xl time">{time}</p>
         </div>
+
+        {booking.payment && (
+          <PaymentSection
+            booking={booking}
+            now={now}
+            checking={checking}
+            stillPending={stillPending}
+            onRecheck={recheck}
+          />
+        )}
 
         {booking.business.address && (
           <p className="mt-4 text-sm text-gray-600">
@@ -154,5 +208,124 @@ export default function ManageBookingPage({
         </Button>
       )}
     </main>
+  );
+}
+
+// El cobro de la reserva, bajo el día y la hora: cuánto se pagó (o falta
+// pagar) y cuánto queda para el local, con la política que aceptó el cliente;
+// o en qué quedó un pago que no llegó a confirmarla
+function PaymentSection({
+  booking,
+  now,
+  checking,
+  stillPending,
+  onRecheck,
+}: {
+  booking: ManagedBooking;
+  now: number;
+  checking: boolean;
+  stillPending: boolean;
+  onRecheck: () => void;
+}) {
+  const payment = booking.payment!;
+  const amount = formatPrice(payment.amount);
+  const atBusiness = payment.total - payment.amount;
+  const pending = payment.status === 'PENDING';
+  const deadline = payBy(payment.expiresAt);
+  const canPay = pending && Boolean(payment.checkoutUrl) && now < deadline;
+
+  const note: Partial<Record<typeof payment.status, string>> = {
+    EXPIRED:
+      'No se recibió el pago a tiempo y la hora quedó libre. No se te cobró nada.',
+    CANCELLED: 'La reserva se canceló antes del pago. No se te cobró nada.',
+    UNMATCHED: `Recibimos tu pago de ${amount} cuando la hora ya no estaba disponible. ${booking.business.name} te devolverá el dinero o te ofrecerá otra hora.`,
+    REFUNDED: `${booking.business.name} te devolvió el pago de ${amount}.`,
+    CHARGED_BACK: `El pago de ${amount} se revirtió en Mercado Pago.`,
+  };
+
+  if (!pending && payment.status !== 'APPROVED')
+    return (
+      <p className="mt-4 border-t border-gray-100 pt-4 text-sm text-gray-700">
+        {note[payment.status]}
+      </p>
+    );
+
+  return (
+    <div className="mt-4 border-t border-gray-100 pt-4 text-sm">
+      <dl className="flex flex-col gap-1">
+        <div className="flex items-baseline justify-between gap-3">
+          <dt className="text-gray-700">
+            {pending ? 'Por pagar ahora' : 'Pagaste con Mercado Pago'}
+          </dt>
+          <dd className="font-semibold tabular-nums text-gray-900">{amount}</dd>
+        </div>
+        {atBusiness > 0 && (
+          <div className="flex items-baseline justify-between gap-3">
+            <dt className="text-gray-700">En el local</dt>
+            <dd className="tabular-nums text-gray-700">
+              {formatPrice(atBusiness)}
+            </dd>
+          </div>
+        )}
+      </dl>
+
+      {pending && (
+        <>
+          <p className="mt-3 text-gray-700">
+            {canPay ? (
+              <>
+                Tienes hasta las{' '}
+                <span className="time">
+                  {formatTime(new Date(deadline).toISOString(), booking.business.timezone)}
+                </span>{' '}
+                para pagar con Mercado Pago. Si no, la hora queda libre para
+                otra persona.
+              </>
+            ) : (
+              'Se acabó el tiempo para pagar. Si alcanzaste a pagar, lo veremos en unos minutos.'
+            )}
+          </p>
+          <div className="mt-3 flex flex-wrap gap-2">
+            {canPay && (
+              <a
+                href={payment.checkoutUrl!}
+                className={buttonClass(
+                  'primary',
+                  'inline-flex h-10 items-center whitespace-nowrap',
+                )}
+              >
+                Pagar {amount}
+              </a>
+            )}
+            <button
+              type="button"
+              onClick={onRecheck}
+              disabled={checking}
+              className={buttonClass(
+                'secondary',
+                'inline-flex h-10 items-center whitespace-nowrap',
+              )}
+            >
+              {checking ? 'Revisando...' : 'Ya pagué, revisar'}
+            </button>
+          </div>
+          {stillPending && !checking && (
+            <p role="status" className="mt-2 text-gray-600">
+              Todavía no vemos el pago. Si acabas de pagar, espera unos
+              segundos y vuelve a revisar.
+            </p>
+          )}
+        </>
+      )}
+
+      {payment.policyText && (
+        <div className="mt-3">
+          <p className="font-medium text-gray-900">Política de devolución</p>
+          <p className="mt-0.5 whitespace-pre-line break-words text-gray-600">
+            {payment.policyText}
+          </p>
+        </div>
+      )}
+    </div>
   );
 }
