@@ -1,4 +1,4 @@
-import { createHash, randomBytes } from 'crypto';
+import { createHash, createHmac, randomBytes, timingSafeEqual } from 'crypto';
 
 const AUTHORIZE_URL = 'https://auth.mercadopago.cl/authorization';
 const TOKEN_URL = 'https://api.mercadopago.com/oauth/token';
@@ -270,3 +270,32 @@ export const cancelOrder = (token: string, id: string, http: typeof fetch) =>
     { method: 'POST', idempotencyKey: `cancel-${id}` },
     http,
   );
+
+export interface WebhookSignature {
+  // Cabecera x-signature: "ts=<segundos>,v1=<hmac en hexadecimal>"
+  signature: string | undefined;
+  // Cabecera x-request-id
+  requestId: string | undefined;
+  // data.id de la dirección del aviso (la order)
+  dataId: string | undefined;
+}
+
+// Firma de un aviso de Mercado Pago, comprobada con uno real (plan-pagos.md):
+// HMAC-SHA256 de "id:<data.id en minúsculas>;request-id:<x-request-id>;ts:<ts>;"
+// con la clave secreta de los avisos. El data.id llega en mayúsculas y tal cual
+// no coincide. Sin alguno de los datos no se acepta
+export function verifyWebhook(secret: string, s: WebhookSignature): boolean {
+  if (!s.signature || !s.requestId || !s.dataId) return false;
+  const parts = new Map(
+    s.signature.split(',').map((p) => {
+      const [k, ...v] = p.split('=');
+      return [k.trim(), v.join('=').trim()] as const;
+    }),
+  );
+  const ts = parts.get('ts');
+  const v1 = parts.get('v1');
+  if (!ts || !v1 || !/^[0-9a-f]{64}$/i.test(v1)) return false;
+  const manifest = `id:${s.dataId.toLowerCase()};request-id:${s.requestId};ts:${ts};`;
+  const expected = createHmac('sha256', secret).update(manifest).digest();
+  return timingSafeEqual(expected, Buffer.from(v1, 'hex'));
+}

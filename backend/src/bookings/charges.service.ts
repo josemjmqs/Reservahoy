@@ -4,16 +4,20 @@ import {
   OnModuleDestroy,
   OnModuleInit,
   ServiceUnavailableException,
+  UnauthorizedException,
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { Prisma, type Payment, type PaymentStatus } from '@prisma/client';
 import * as Sentry from '@sentry/nestjs';
+import { NotificationsService } from '../notifications/notifications.service';
 import {
   cancelOrder,
   createOrder,
   getOrder,
   MercadoPagoError,
+  verifyWebhook,
   type MercadoPagoOrder,
+  type WebhookSignature,
 } from '../payments/mercado-pago';
 import { PaymentsService } from '../payments/payments.service';
 import { PrismaService } from '../prisma/prisma.service';
@@ -46,6 +50,7 @@ export interface Quote {
 // El cobro de una reserva en Mercado Pago (docs/plan-pagos.md). La reserva
 // queda por pagar (PENDING, que ocupa la hora) hasta saber del pago, por
 // cualquiera de estos caminos, que terminan en el mismo `apply`:
+// - el aviso de Mercado Pago (`webhook`, POST /payments/webhook)
 // - el cliente vuelve de Mercado Pago (`sync`, desde /pago)
 // - vence la hora retenida (`expire`, con un temporizador por pago y una
 //   revisión al arrancar): antes de liberarla se cancela la order, y si justo
@@ -58,6 +63,8 @@ export class ChargesService implements OnModuleInit, OnModuleDestroy {
   private readonly logger = new Logger(ChargesService.name);
   private readonly timers = new Map<string, NodeJS.Timeout>();
   private readonly returnUrl: string;
+  // Clave secreta de los avisos de la aplicación de Mercado Pago
+  private readonly webhookSecret: string | null;
   // Los correos de una reserva confirmada (BookingsService.announce). Se
   // registra desde BookingsService para no depender uno del otro
   private announce: (bookingId: string) => Promise<void> = () =>
@@ -66,11 +73,13 @@ export class ChargesService implements OnModuleInit, OnModuleDestroy {
   constructor(
     private readonly prisma: PrismaService,
     private readonly payments: PaymentsService,
+    private readonly notifications: NotificationsService,
     config: ConfigService,
   ) {
     const frontendUrl =
       config.get<string>('FRONTEND_URL') ?? 'http://localhost:3001';
     this.returnUrl = `${frontendUrl}/pago`;
+    this.webhookSecret = config.get<string>('MP_WEBHOOK_SECRET') || null;
   }
 
   setAnnouncer(announce: (bookingId: string) => Promise<void>) {
@@ -182,9 +191,39 @@ export class ChargesService implements OnModuleInit, OnModuleDestroy {
     }
   }
 
+  // Aviso de Mercado Pago (POST /payments/webhook): solo dice qué order mirar.
+  // Lo que trae no se usa: se consulta la order con el token del negocio. Sin
+  // la clave secreta responde 503 (Mercado Pago reintenta durante horas) y con
+  // una firma que no coincide, 401. Un aviso de otro tipo o de una order que
+  // no es nuestra responde 200 sin hacer nada. Si Mercado Pago no responde al
+  // consultar, 503 para que vuelva a avisar. Un aviso repetido (o reenviado
+  // por un tercero) solo vuelve a consultar: por eso no se mira el ts
+  async webhook(type: string | undefined, s: WebhookSignature) {
+    if (!this.webhookSecret) {
+      this.logger.warn('MP_WEBHOOK_SECRET no configurada: aviso ignorado');
+      throw new ServiceUnavailableException();
+    }
+    if (!verifyWebhook(this.webhookSecret, s)) {
+      throw new UnauthorizedException();
+    }
+    if (type !== 'order') return;
+    const payment = await this.prisma.payment.findFirst({
+      where: { orderId: { equals: s.dataId, mode: 'insensitive' } },
+      select: { id: true },
+    });
+    if (!payment) return;
+    try {
+      await this.sync(payment.id, true);
+    } catch (e) {
+      if (!(e instanceof MercadoPagoError)) throw e;
+      throw new ServiceUnavailableException();
+    }
+  }
+
   // El cliente volvió de Mercado Pago, o pregunta cómo va su pago. Responde el
-  // estado del pago después de revisar
-  async sync(paymentId: string): Promise<PaymentStatus | null> {
+  // estado del pago después de revisar. Si Mercado Pago no responde, responde
+  // el de antes (o lanza, con `strict`: el aviso pide que se lo repitan)
+  async sync(paymentId: string, strict = false): Promise<PaymentStatus | null> {
     const payment = await this.prisma.payment.findUnique({
       where: { id: paymentId },
     });
@@ -201,8 +240,12 @@ export class ChargesService implements OnModuleInit, OnModuleDestroy {
       return await this.apply(payment, order, access.mpUserId);
     } catch (e) {
       if (e instanceof MercadoPagoError) {
-        if (e.rejected) await this.payments.rejectAccount(payment.businessId);
+        if (e.rejected) {
+          await this.payments.rejectAccount(payment.businessId);
+          return payment.status;
+        }
         this.logger.warn('No se pudo revisar un pago en Mercado Pago');
+        if (strict) throw e;
         return payment.status;
       }
       throw e;
@@ -371,7 +414,7 @@ export class ChargesService implements OnModuleInit, OnModuleDestroy {
     }
 
     // Pagó, pero la hora ya la tomó otro o una persona canceló la reserva: el
-    // negocio devuelve el pago
+    // negocio devuelve el pago. Solo quien lo marca avisa, una vez
     const { count } = await this.prisma.payment.updateMany({
       where: {
         id: payment.id,
@@ -381,8 +424,79 @@ export class ChargesService implements OnModuleInit, OnModuleDestroy {
     });
     if (count === 1) {
       Sentry.captureMessage('Pago de una reserva que no se pudo confirmar');
+      void this.notifyUnmatched(
+        payment.id,
+        payment.status === 'CANCELLED' ? 'cancelled' : 'taken',
+      );
     }
     return this.statusOf(payment.id);
+  }
+
+  // Pagó sin reserva: correo al cliente y a los dueños (con los datos del
+  // cliente, para que le devuelvan el pago o le den otra hora). Nunca lanza
+  private async notifyUnmatched(
+    paymentId: string,
+    reason: UnmatchedReason,
+  ): Promise<void> {
+    try {
+      const payment = await this.prisma.payment.findUniqueOrThrow({
+        where: { id: paymentId },
+        select: {
+          amount: true,
+          paidAt: true,
+          businessId: true,
+          business: { select: { name: true, timezone: true, phone: true } },
+          booking: {
+            select: {
+              startsAt: true,
+              member: { select: { displayName: true } },
+              customer: { select: { name: true, email: true, phone: true } },
+              items: {
+                orderBy: { position: 'asc' },
+                select: { service: { select: { name: true } } },
+              },
+            },
+          },
+        },
+      });
+      const { booking, business } = payment;
+      const common = {
+        businessName: business.name,
+        customerName: booking.customer.name,
+        serviceName: booking.items.map((i) => i.service.name).join(' + '),
+        startsAt: booking.startsAt,
+        timezone: business.timezone,
+        amount: payment.amount,
+        reason,
+      };
+      void this.notifications.unmatchedPaymentForCustomer({
+        ...common,
+        to: booking.customer.email,
+        businessPhone: business.phone,
+      });
+      const owners = await this.prisma.member.findMany({
+        where: {
+          businessId: payment.businessId,
+          role: 'OWNER',
+          active: true,
+          userId: { not: null },
+        },
+        select: { displayName: true, user: { select: { email: true } } },
+      });
+      for (const o of owners) {
+        void this.notifications.unmatchedPaymentForOwner({
+          ...common,
+          to: o.user!.email,
+          recipientName: o.displayName,
+          memberName: booking.member.displayName,
+          customerEmail: booking.customer.email,
+          customerPhone: booking.customer.phone,
+        });
+      }
+    } catch (e) {
+      Sentry.captureException(e);
+      this.logger.error('Error avisando un pago sin reserva');
+    }
   }
 
   private async statusOf(paymentId: string) {
@@ -438,6 +552,10 @@ export class ChargesService implements OnModuleInit, OnModuleDestroy {
 }
 
 class NotRevived extends Error {}
+
+// Por qué un pago quedó sin reserva: una persona la canceló antes, o venció
+// el tiempo para pagar y la hora la tomó otra reserva
+type UnmatchedReason = 'cancelled' | 'taken';
 
 // Estados en que un pago todavía puede llegar
 const isOpen = (s: PaymentStatus) =>

@@ -135,6 +135,37 @@ export interface PaymentAccountDisconnectedEmailData {
   businessName: string;
 }
 
+// Un pago con Mercado Pago que llegó sin reserva (UNMATCHED): la reserva se
+// canceló antes de recibirlo, o venció el tiempo para pagar y la hora la tomó
+// otra reserva
+interface UnmatchedPaymentEmailData {
+  to: string;
+  businessName: string;
+  customerName: string;
+  serviceName: string;
+  startsAt: Date;
+  timezone: string;
+  amount: number;
+  reason: 'cancelled' | 'taken';
+}
+
+export interface UnmatchedPaymentCustomerEmailData extends UnmatchedPaymentEmailData {
+  businessPhone: string | null;
+}
+
+export interface UnmatchedPaymentOwnerEmailData extends UnmatchedPaymentEmailData {
+  recipientName: string;
+  memberName: string;
+  customerEmail: string;
+  customerPhone: string | null;
+}
+
+const UNMATCHED_REASON: Record<UnmatchedPaymentEmailData['reason'], string> = {
+  cancelled: 'la reserva se canceló antes de que llegara el pago',
+  taken:
+    'el tiempo para pagar se agotó y la hora la tomó otra reserva antes de que llegara el pago',
+};
+
 export interface SupportRequestEmailData {
   id: string;
   kind: 'PROBLEM' | 'SUGGESTION' | 'QUESTION';
@@ -413,6 +444,69 @@ export class NotificationsService {
         el permiso desde la cuenta de Mercado Pago. Mientras tanto, tus clientes
         reservan sin pagar en línea, como antes de conectarla.</p>
         <p><a href="${settings}">Conectarla de nuevo en Ajustes</a></p>`,
+    });
+  }
+
+  // Pagó sin reserva: al cliente, que su pago llegó pero la hora ya no estaba
+  // y que el negocio sabe. Reservahoy no devuelve (no tiene el dinero): lo
+  // hace el negocio. Nunca lanza
+  async unmatchedPaymentForCustomer(
+    data: UnmatchedPaymentCustomerEmailData,
+  ): Promise<void> {
+    const when = DateTime.fromJSDate(data.startsAt, { zone: data.timezone })
+      .setLocale('es')
+      .toFormat("cccc d 'de' LLLL 'a las' HH:mm");
+    await this.send('pago sin reserva al cliente', {
+      from: this.from,
+      to: data.to,
+      subject: `Tu pago en ${data.businessName}: la reserva no quedó confirmada`,
+      html: `
+          <p>Hola ${escapeHtml(data.customerName)},</p>
+          <p>Recibimos tu pago de <strong>${clp(data.amount)}</strong> con Mercado Pago
+          por la reserva de <strong>${escapeHtml(data.serviceName)}</strong> en
+          <strong>${escapeHtml(data.businessName)}</strong> del <strong>${when}</strong>,
+          pero ${UNMATCHED_REASON[data.reason]}, así que la reserva no quedó confirmada.</p>
+          <p>Ya le avisamos a ${escapeHtml(data.businessName)} para que te devuelva el
+          pago o te ofrezca otra hora.</p>
+          ${questionsLine(data.businessPhone)}
+        `,
+    });
+  }
+
+  // Pagó sin reserva: a cada dueño, con los datos del cliente para devolverle
+  // el pago desde Mercado Pago o darle otra hora. Nunca lanza
+  async unmatchedPaymentForOwner(
+    data: UnmatchedPaymentOwnerEmailData,
+  ): Promise<void> {
+    const start = DateTime.fromJSDate(data.startsAt, {
+      zone: data.timezone,
+    }).setLocale('es');
+    const when = start.toFormat("cccc d 'de' LLLL 'a las' HH:mm");
+    const agenda = `${this.frontendUrl}/dashboard/agenda?date=${start.toISODate()}`;
+    const contact = [data.customerEmail, data.customerPhone]
+      .filter(Boolean)
+      .map((c) => escapeHtml(c!))
+      .join(' · ');
+
+    await this.send('pago sin reserva al negocio', {
+      from: this.from,
+      to: data.to,
+      subject: `Pago sin reserva: ${data.customerName} pagó ${clp(data.amount)}`,
+      html: `
+          <p>Hola ${escapeHtml(data.recipientName)},</p>
+          <p>${escapeHtml(data.customerName)} pagó <strong>${clp(data.amount)}</strong>
+          con Mercado Pago en <strong>${escapeHtml(data.businessName)}</strong>, pero
+          ${UNMATCHED_REASON[data.reason]}, así que la reserva no quedó confirmada:</p>
+          <ul>
+            <li><strong>${escapeHtml(data.serviceName)}</strong></li>
+            <li>${when}, con ${escapeHtml(data.memberName)}</li>
+            <li>${escapeHtml(data.customerName)} · ${contact}</li>
+          </ul>
+          <p>El dinero llegó a tu cuenta de Mercado Pago. Escríbele para ofrecerle
+          otra hora o devuélvele el pago desde Mercado Pago. A ${escapeHtml(data.customerName)}
+          también le avisamos por correo que la reserva no quedó confirmada.</p>
+          <p><a href="${agenda}">Ver la agenda de ese día</a></p>
+        `,
     });
   }
 
