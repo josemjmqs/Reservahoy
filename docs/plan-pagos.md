@@ -101,7 +101,7 @@ Se divide en tres, todos desplegados apagados (sin claves no hay cuenta conectad
 Sin el aviso (2a-1 solo), un pago igual se confirma: cuando el cliente vuelve o, a más tardar, al vencer, porque antes de liberar la hora se consulta la order.
 
 ### Datos
-- `Payment`: `bookingId` único, `businessId`, `status` (`PENDING`, `APPROVED`, `EXPIRED` si venció, `CANCELLED` si una persona canceló la reserva antes de pagar, `UNMATCHED`, `REFUNDED`, `CHARGED_BACK`), `amount` y `total` en pesos enteros, `policyText` (la que aceptó el cliente), `orderId` único, `providerPaymentId` único, `expiresAt`, `paidAt`.
+- `Payment`: `bookingId` único, `businessId`, `status` (`PENDING`, `APPROVED`, `EXPIRED` si venció, `CANCELLED` si una persona canceló la reserva antes de pagar, `WAIVED` si el negocio la confirmó sin el pago, `UNMATCHED`, `REFUNDED`, `CHARGED_BACK`), `amount` y `total` en pesos enteros, `policyText` (la que aceptó el cliente), `orderId` único, `providerPaymentId` único, `expiresAt`, `paidAt`.
 - `BookingItem.price Int?`: precio al reservar (hoy se lee el del servicio, que puede cambiar).
 
 ### Crear la reserva (`BookingsService.create`)
@@ -133,10 +133,10 @@ Antes del botón: cuánto se paga ahora, cuánto queda por pagar en el local y l
 
 Cada parte se mergea sola y en este orden: 3b y 3c usan lo que muestra la Agenda en 3a. 3d no depende de nada y puede ir en cualquier momento antes del PR 4.
 
-- **3a: la Agenda con el pago.**
+- **3a (hecho): la Agenda con el pago.**
   - Cada reserva con cobro dice "Por pagar" (con la hora en que se libera), "Abono pagado $X" o "Pagada" (pago completo). Depende de tener un `Payment` sin pagar, no del estado: `COMPLETABLE` y `canComplete` no cambian (una `PENDING` sin pago, como las de la demo, se completa igual que hoy).
   - Una por pagar deja solo "Confirmar sin pago" y "Cancelar", y el backend responde 409 al completar o marcar "No se presentó" una por pagar.
-  - "Confirmar sin pago" es para cuando el negocio acepta la reserva igual (por ejemplo, el cliente le pagó por otro lado). Primero cancela la order en Mercado Pago, como al vencer: si justo se pagó, queda pagada. Si no, el pago queda `CANCELLED`, la reserva `CONFIRMED` y salen los correos de una reserva nueva (`announce`), una sola vez.
+  - "Confirmar sin pago" es para cuando el negocio acepta la reserva igual (por ejemplo, el cliente le pagó por otro lado). Primero cancela la order en Mercado Pago, como al vencer: si justo se pagó, queda pagada. Si no, el pago queda `WAIVED` (`ChargesService.confirmUnpaid`), la reserva `CONFIRMED` y salen los correos de una reserva nueva (`announce`), una sola vez. Si Mercado Pago no responde al cancelar, se confirma igual. `WAIVED` y no `CANCELLED` porque la order pudo no cancelarse: un pago que llegue después la deja `APPROVED` (sin correos de pago sin hora) y, si la reserva ya se canceló, `UNMATCHED`. Reactivar una reserva cancelada sin pagar también la deja `WAIVED`, sin correos. Sin ruta nueva: es `PATCH /agenda/:id/status` con `CONFIRMED`. `/pago` y `/reserva/[token]` dicen que el negocio la confirmó sin el pago en línea.
   - El profesional ve el pago de sus reservas y confirma sin pago las suyas, como cancela las suyas. Una ruta nueva va a `api-isolation.spec.ts`.
 - **3b: cancelar una pagada y avisar a los dueños.**
   - En la Agenda, el diálogo de cancelar una pagada dice el monto y que la devolución se hace desde Mercado Pago. El correo al cliente dice lo mismo, con la política que aceptó.
