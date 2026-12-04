@@ -584,6 +584,72 @@ describe('vencimiento', () => {
   });
 });
 
+describe('lo que ven la página pública y la agenda', () => {
+  it('la página pública dice si se paga al reservar, con la misma regla que el cobro', async () => {
+    const withPayments = new AvailabilityService(db, storage, payments);
+    expect((await withPayments.getBusiness(slug)).deposit).toEqual({
+      percent: 30,
+      policy: 'Se devuelve avisando antes.',
+    });
+    // Sin datos internos
+    const page = await withPayments.getBusiness(slug);
+    expect(page).not.toHaveProperty('id');
+    expect(page).not.toHaveProperty('depositPercent');
+    expect(page).not.toHaveProperty('paymentPolicy');
+
+    // Cuenta por reconectar: se reserva sin pagar
+    await prisma.paymentAccount.update({
+      where: { businessId },
+      data: { accessToken: null, disconnectedAt: new Date() },
+    });
+    expect((await withPayments.getBusiness(slug)).deposit).toBeNull();
+    await connect();
+
+    // Cobros apagados
+    const off = new PaymentsService(
+      db,
+      notifications,
+      config({ ...ENV, MP_ENABLED: 'false' }),
+    );
+    expect(
+      (await new AvailabilityService(db, storage, off).getBusiness(slug))
+        .deposit,
+    ).toBeNull();
+
+    // Sin porcentaje
+    await prisma.business.update({
+      where: { id: businessId },
+      data: { depositPercent: null },
+    });
+    expect((await withPayments.getBusiness(slug)).deposit).toBeNull();
+  });
+
+  it('la agenda trae el pago de cada reserva', async () => {
+    const r = await book('13:00');
+    const find = async () =>
+      (await agenda.list(ownerUserId, date, date)).find((b) => b.id === r.id);
+    expect((await find())?.payment).toMatchObject({
+      status: 'PENDING',
+      amount: 6000,
+      total: 20000,
+      paidAt: null,
+    });
+    (await orderOf(r.id)).status = 'processed';
+    await manage.syncPayment(r.manageToken);
+    expect((await find())?.payment).toMatchObject({ status: 'APPROVED' });
+
+    await prisma.business.update({
+      where: { id: businessId },
+      data: { depositPercent: null },
+    });
+    const free = await book('15:00');
+    expect(
+      (await agenda.list(ownerUserId, date, date)).find((b) => b.id === free.id)
+        ?.payment,
+    ).toBeNull();
+  });
+});
+
 describe('cancelar una reserva por pagar', () => {
   it('el cliente: primero la order, y un pago que llegue después queda sin reserva', async () => {
     const r = await book('11:30');

@@ -147,6 +147,53 @@ export async function pushSubscriptionsByEmail(email: string) {
   return rows;
 }
 
+// Borra un negocio de prueba con todo lo suyo (reservas con sus pagos,
+// clientes, equipo, servicios, cuenta de Mercado Pago) y las cuentas de su
+// equipo. La API no borra negocios
+export async function deleteBusinessBySlug(slug: string) {
+  const client = await db().connect();
+  try {
+    await client.query("BEGIN");
+    const { rows } = await client.query<{ id: string }>(
+      `SELECT id FROM "Business" WHERE slug = $1`,
+      [slug],
+    );
+    const businessId = rows[0]?.id;
+    if (businessId) {
+      const { rows: users } = await client.query<{ userId: string }>(
+        `SELECT "userId" FROM "Member" WHERE "businessId" = $1 AND "userId" IS NOT NULL`,
+        [businessId],
+      );
+      for (const table of ["Booking", "Customer", "TimeBlock"]) {
+        await client.query(`DELETE FROM "${table}" WHERE "businessId" = $1`, [
+          businessId,
+        ]);
+      }
+      // El horario no se borra en cascada con el miembro
+      await client.query(
+        `DELETE FROM "WorkingHours" WHERE "memberId" IN (
+           SELECT id FROM "Member" WHERE "businessId" = $1)`,
+        [businessId],
+      );
+      for (const table of ["Member", "Service"]) {
+        await client.query(`DELETE FROM "${table}" WHERE "businessId" = $1`, [
+          businessId,
+        ]);
+      }
+      await client.query(`DELETE FROM "Business" WHERE id = $1`, [businessId]);
+      await client.query(`DELETE FROM "User" WHERE id = ANY($1)`, [
+        users.map((u) => u.userId),
+      ]);
+    }
+    await client.query("COMMIT");
+  } catch (err) {
+    await client.query("ROLLBACK");
+    throw err;
+  } finally {
+    client.release();
+  }
+}
+
 export async function closeDb() {
   await pool?.end();
   pool = undefined;
