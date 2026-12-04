@@ -28,6 +28,11 @@ export const MAX_AGENDA_RANGE_DAYS = 31;
 // regla que canComplete en el frontend (lib/types.ts): shared-rules.spec.ts
 export const COMPLETABLE: BookingStatus[] = ['PENDING', 'CONFIRMED', 'NO_SHOW'];
 
+// Una reserva por pagar (con su pago sin hacer) no se completa ni se marca
+// "No se presentó": se confirma sin pago o se cancela (docs/plan-pagos.md)
+const UNPAID =
+  'Esta reserva está por pagar: confírmala sin pago o cancélala';
+
 const BOOKING_SELECT = {
   id: true,
   startsAt: true,
@@ -156,10 +161,10 @@ export class AgendaService {
         businessId: m.businessId,
         ...(!isOwner(m) && { memberId: m.memberId }),
       },
-      select: { id: true },
+      select: { id: true, payment: { select: { status: true } } },
     });
     if (!booking) throw new NotFoundException('Reserva no encontrada');
-    return booking;
+    return { id: booking.id, unpaid: booking.payment?.status === 'PENDING' };
   }
 
   async updateStatus(
@@ -168,7 +173,17 @@ export class AgendaService {
     status: string,
     reason?: string,
   ) {
-    await this.findScoped(userId, id);
+    const { unpaid } = await this.findScoped(userId, id);
+    if (unpaid && (status === 'COMPLETED' || status === 'NO_SHOW')) {
+      throw new ConflictException(UNPAID);
+    }
+
+    // Con un pago sin hacer (por pagar, o cancelada sin pagar y reactivada):
+    // "Confirmar sin pago", que primero cancela la order
+    if (status === 'CONFIRMED') {
+      const confirmed = await this.charges?.confirmUnpaid(id);
+      if (confirmed) return { id, status: confirmed };
+    }
 
     if (status === 'CANCELLED') {
       // Por pagar: primero la order, para que ya no se pueda pagar
@@ -210,7 +225,8 @@ export class AgendaService {
   // cliente. `notified` dice si se le escribió (no, si ya estaba completada o
   // cancelada)
   async complete(userId: string, id: string, files: { buffer: Buffer }[] = []) {
-    await this.findScoped(userId, id);
+    const { unpaid } = await this.findScoped(userId, id);
+    if (unpaid) throw new ConflictException(UNPAID);
     if (files.length > MAX_COMPLETED_PHOTOS) {
       throw new BadRequestException(
         `Puedes enviar hasta ${MAX_COMPLETED_PHOTOS} fotos`,

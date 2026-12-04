@@ -6,6 +6,7 @@ import { api } from "@/lib/api";
 import { capitalize, formatTime } from "@/lib/format";
 import { isOwner, useMe } from "@/lib/me";
 import { completeBooking } from "@/lib/image";
+import { formatPrice } from "@/lib/payments";
 import { syncDrafts } from "@/lib/photo-drafts";
 import { CancelBookingDialog } from "@/components/CancelBookingDialog";
 import { CompleteBookingDialog } from "@/components/CompleteBookingDialog";
@@ -36,6 +37,59 @@ const BADGE: Record<BookingStatus, string> = {
   CANCELLED: "bg-gray-100 text-gray-600 ring-gray-200",
   NO_SHOW: "bg-red-50 text-red-700 ring-red-200",
 };
+
+// Por pagar: se cobró al reservar y el cliente todavía no paga (sin cobro,
+// PENDING sigue "Pendiente")
+const isUnpaid = (b: AgendaBooking) =>
+  b.status === "PENDING" && b.payment?.status === "PENDING";
+
+// El pago de una reserva, bajo el cliente: cuánto se pagó o falta pagar, o en
+// qué quedó un pago que no la confirmó (docs/plan-pagos.md)
+function paymentLine(b: AgendaBooking, now: Date) {
+  const p = b.payment;
+  if (!p) return null;
+  const amount = formatPrice(p.amount);
+  switch (p.status) {
+    case "PENDING":
+      if (b.status !== "PENDING") return null;
+      return {
+        tone: "text-amber-700",
+        text:
+          new Date(p.expiresAt) > now
+            ? `Por pagar ${amount} · si no paga, la hora se libera a las ${formatTime(p.expiresAt, TZ)}`
+            : `Por pagar ${amount} · se acabó el plazo para pagar`,
+      };
+    case "APPROVED":
+      return {
+        tone: "text-green-700",
+        text:
+          p.amount < p.total
+            ? `Abono pagado ${amount} · ${formatPrice(p.total - p.amount)} en el local`
+            : `Pagada ${amount}`,
+      };
+    case "WAIVED":
+      return { tone: "text-gray-600", text: "Confirmada sin el pago en línea" };
+    case "EXPIRED":
+      return {
+        tone: "text-gray-600",
+        text: "No pagó a tiempo y la hora se liberó",
+      };
+    case "CANCELLED":
+      return { tone: "text-gray-600", text: "Se canceló antes del pago" };
+    case "UNMATCHED":
+      return {
+        tone: "text-red-700",
+        text: `Pagó ${amount} cuando la hora ya no estaba: devuélveselo desde Mercado Pago o dale otra hora`,
+      };
+    case "REFUNDED":
+      return { tone: "text-gray-600", text: `Pago de ${amount} devuelto` };
+    case "CHARGED_BACK":
+      return {
+        tone: "text-red-700",
+        text: `Pago de ${amount} revertido en Mercado Pago`,
+      };
+  }
+}
 
 // Botones de una reserva: llenan la fila en el celular
 const ACTION =
@@ -215,6 +269,19 @@ function AgendaContent() {
     }
   }
 
+  // Por pagar: el negocio la confirma sin esperar el pago (por ejemplo, el
+  // cliente pagará en el local). El backend cancela antes el cobro en Mercado
+  // Pago; si justo alcanzó a pagar, queda pagada
+  async function confirmUnpaid(b: AgendaBooking) {
+    if (
+      !window.confirm(
+        `¿Confirmar la reserva de ${b.customer.name} sin el pago en línea? Ya no podrá pagarla con Mercado Pago y le enviaremos la confirmación por correo.`,
+      )
+    )
+      return;
+    await setStatus(b.id, "CONFIRMED");
+  }
+
   // Desde el diálogo: si falla, lanza y el diálogo muestra el error
   async function complete(b: AgendaBooking, photos: Blob[]) {
     setError("");
@@ -247,85 +314,114 @@ function AgendaContent() {
     });
 
   // Tarjeta de una reserva (la misma para el día y para la próxima)
-  const renderBooking = (b: AgendaBooking) => (
-    <li key={b.id} className="p-4">
-      <div className="flex items-start justify-between gap-3">
-        <div className="min-w-0">
-          {/* La hora primero y grande (utilidad `time`): es lo que se busca
+  const renderBooking = (b: AgendaBooking) => {
+    const unpaid = isUnpaid(b);
+    const payment = paymentLine(b, now);
+    return (
+      <li key={b.id} className="p-4">
+        <div className="flex items-start justify-between gap-3">
+          <div className="min-w-0">
+            {/* La hora primero y grande (utilidad `time`): es lo que se busca
               al mirar la agenda; el término, más suave */}
-          <p className="time text-xl leading-tight">
-            {time(b.startsAt)}
-            <span className="text-gray-500"> – {time(b.endsAt)}</span>
-          </p>
-          <p className="mt-1 font-medium">
-            {b.services.map((s) => s.name).join(" + ")}
-          </p>
-          {/* wrap-anywhere: un correo largo no tiene espacios donde cortarse */}
-          <p className="mt-0.5 text-sm text-gray-600 wrap-anywhere">
-            {b.customer.name} · {b.customer.email}
-            {b.customer.phone && ` · ${b.customer.phone}`}
-          </p>
-          {members.length > 1 && (
-            <p className="mt-0.5 text-xs text-gray-500">
-              Con {b.member.displayName}
+            <p className="time text-xl leading-tight">
+              {time(b.startsAt)}
+              <span className="text-gray-500"> – {time(b.endsAt)}</span>
             </p>
-          )}
-          {/* Fotos elegidas en el diálogo de Completada que aún no se envían
+            <p className="mt-1 font-medium">
+              {b.services.map((s) => s.name).join(" + ")}
+            </p>
+            {/* wrap-anywhere: un correo largo no tiene espacios donde cortarse */}
+            <p className="mt-0.5 text-sm text-gray-600 wrap-anywhere">
+              {b.customer.name} · {b.customer.email}
+              {b.customer.phone && ` · ${b.customer.phone}`}
+            </p>
+            {payment && (
+              <p className={`mt-0.5 text-sm font-medium ${payment.tone}`}>
+                {payment.text}
+              </p>
+            )}
+            {members.length > 1 && (
+              <p className="mt-0.5 text-xs text-gray-500">
+                Con {b.member.displayName}
+              </p>
+            )}
+            {/* Fotos elegidas en el diálogo de Completada que aún no se envían
               (quedan en este dispositivo) */}
-          {drafts[b.id] > 0 && (
-            <p className="mt-1 text-xs font-medium text-amber-700">
-              {drafts[b.id] === 1
-                ? "1 foto guardada, sin enviar"
-                : `${drafts[b.id]} fotos guardadas, sin enviar`}
-            </p>
-          )}
+            {drafts[b.id] > 0 && (
+              <p className="mt-1 text-xs font-medium text-amber-700">
+                {drafts[b.id] === 1
+                  ? "1 foto guardada, sin enviar"
+                  : `${drafts[b.id]} fotos guardadas, sin enviar`}
+              </p>
+            )}
+          </div>
+          <span
+            className={`shrink-0 rounded-full px-2.5 py-0.5 text-xs font-medium ring-1 ring-inset ${BADGE[b.status]}`}
+          >
+            {unpaid ? "Por pagar" : LABELS[b.status]}
+          </span>
         </div>
-        <span
-          className={`shrink-0 rounded-full px-2.5 py-0.5 text-xs font-medium ring-1 ring-inset ${BADGE[b.status]}`}
-        >
-          {LABELS[b.status]}
-        </span>
-      </div>
 
-      {/* En el celular, los tres en una fila (en dos si la pantalla es muy
+        {/* En el celular, los tres en una fila (en dos si la pantalla es muy
           angosta) y de 40 px de alto (cómodos
           para el dedo); desde `sm`, más chicos. "No se presentó" deja solo
           Completada, por si se marcó por error y el cliente sí vino */}
-      {canComplete(b.status) && (
-        <div className="mt-3 flex flex-wrap gap-1 sm:gap-2">
-          <Button
-            variant="secondary"
-            className={ACTION}
-            onClick={() =>
-              // Se confirma en un diálogo que dice que se le escribirá al
-              // cliente que su servicio está listo (y deja sumar fotos)
-              setToComplete(b)
-            }
-          >
-            Completada
-          </Button>
-          {b.status !== "NO_SHOW" && (
-            <>
-              <Button
-                variant="secondary"
-                className={ACTION}
-                onClick={() => setStatus(b.id, "NO_SHOW")}
-              >
-                No se presentó
-              </Button>
-              <Button
-                variant="danger"
-                className={ACTION}
-                onClick={() => setToCancel(b)}
-              >
-                Cancelar
-              </Button>
-            </>
-          )}
-        </div>
-      )}
-    </li>
-  );
+        {/* Por pagar no se completa ni se marca "No se presentó" (el backend
+          responde 409): se confirma sin pago o se cancela */}
+        {unpaid && (
+          <div className="mt-3 flex flex-wrap gap-1 sm:gap-2">
+            <Button
+              variant="secondary"
+              className={ACTION}
+              onClick={() => confirmUnpaid(b)}
+            >
+              Confirmar sin pago
+            </Button>
+            <Button
+              variant="danger"
+              className={ACTION}
+              onClick={() => setToCancel(b)}
+            >
+              Cancelar
+            </Button>
+          </div>
+        )}
+        {!unpaid && canComplete(b.status) && (
+          <div className="mt-3 flex flex-wrap gap-1 sm:gap-2">
+            <Button
+              variant="secondary"
+              className={ACTION}
+              onClick={() =>
+                // Se confirma en un diálogo que dice que se le escribirá al
+                // cliente que su servicio está listo (y deja sumar fotos)
+                setToComplete(b)
+              }
+            >
+              Completada
+            </Button>
+            {b.status !== "NO_SHOW" && (
+              <>
+                <Button
+                  variant="secondary"
+                  className={ACTION}
+                  onClick={() => setStatus(b.id, "NO_SHOW")}
+                >
+                  No se presentó
+                </Button>
+                <Button
+                  variant="danger"
+                  className={ACTION}
+                  onClick={() => setToCancel(b)}
+                >
+                  Cancelar
+                </Button>
+              </>
+            )}
+          </div>
+        )}
+      </li>
+    );
+  };
 
   return (
     <div>

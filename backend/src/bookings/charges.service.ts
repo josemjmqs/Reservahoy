@@ -1,4 +1,5 @@
 import {
+  ConflictException,
   Injectable,
   Logger,
   OnModuleDestroy,
@@ -281,6 +282,78 @@ export class ChargesService implements OnModuleInit, OnModuleDestroy {
     });
   }
 
+  // El negocio confirma una reserva sin el pago ("Confirmar sin pago" en la
+  // Agenda, o reactivar una que se canceló sin pagar): el pago queda WAIVED.
+  // Si está por pagar, primero se cancela la order, como al vencer; si justo
+  // se pagó, queda pagada y confirmada como siempre. Si no se pudo cancelar,
+  // se confirma igual: un pago que llegue después la deja pagada (apply).
+  // Responde null si la reserva no tiene un pago sin hacer (quien llama sigue
+  // como siempre) y si no, cómo quedó la reserva. Solo una por pagar que pasa
+  // a confirmada manda los correos de reserva nueva, una vez
+  async confirmUnpaid(
+    bookingId: string,
+    retried = false,
+  ): Promise<'CONFIRMED' | null> {
+    const payment = await this.prisma.payment.findUnique({
+      where: { bookingId },
+    });
+    if (!payment || !isOpen(payment.status) || payment.status === 'WAIVED') {
+      return null;
+    }
+    if (payment.status === 'PENDING') {
+      this.clear(payment.id);
+      const access = payment.orderId
+        ? await this.payments.tokenFor(payment.businessId)
+        : null;
+      if (access && payment.orderId) {
+        const paid = await this.cancelOrPaid(
+          payment.orderId,
+          access.token,
+        ).catch((e: unknown) => {
+          this.logger.warn('No se pudo cancelar una order en Mercado Pago');
+          if (e instanceof MercadoPagoError && e.rejected) {
+            void this.payments.rejectAccount(payment.businessId);
+          }
+          return null;
+        });
+        if (paid) {
+          await this.apply(payment, paid, access.mpUserId);
+          return 'CONFIRMED';
+        }
+      }
+    }
+    let announce = false;
+    try {
+      await this.prisma.$transaction(async (tx) => {
+        const { count } = await tx.payment.updateMany({
+          where: { id: payment.id, status: payment.status },
+          data: { status: 'WAIVED' },
+        });
+        // Otro camino lo cambió mientras tanto (se pagó, venció): se vuelve
+        // a mirar desde el principio
+        if (count !== 1) throw new Changed();
+        const booking = await tx.booking.updateMany({
+          where: { id: bookingId, status: { in: ['PENDING', 'CANCELLED'] } },
+          data: { status: 'CONFIRMED' },
+        });
+        announce = booking.count === 1 && payment.status === 'PENDING';
+      });
+    } catch (e) {
+      if (e instanceof Changed && !retried) {
+        return this.confirmUnpaid(bookingId, true);
+      }
+      if (e instanceof Changed) {
+        throw new ConflictException('La reserva cambió; vuelve a intentarlo');
+      }
+      if (isOverlap(e)) {
+        throw new ConflictException('Esa hora ya fue tomada por otra reserva');
+      }
+      throw e;
+    }
+    if (announce) await this.announce(bookingId);
+    return 'CONFIRMED';
+  }
+
   // Venció la hora retenida: si se pagó, se confirma; si no, se cancela la
   // order y recién entonces se libera la hora
   async expire(paymentId: string, attempt = 0): Promise<void> {
@@ -383,6 +456,21 @@ export class ChargesService implements OnModuleInit, OnModuleDestroy {
       return this.statusOf(payment.id);
     }
 
+    // Se pagó una reserva que el negocio ya había confirmado sin el pago:
+    // queda pagada, sin correos (ya se avisó al confirmarla). Si después la
+    // cancelaron, es un pago sin reserva, como abajo
+    if (payment.status === 'WAIVED') {
+      const { count } = await this.prisma.payment.updateMany({
+        where: {
+          id: payment.id,
+          status: 'WAIVED',
+          booking: { status: { in: ['CONFIRMED', 'COMPLETED', 'NO_SHOW'] } },
+        },
+        data: { status: 'APPROVED', ...paid },
+      });
+      if (count === 1) return this.statusOf(payment.id);
+    }
+
     // Se pagó después de liberar la hora por tiempo: se intenta recuperarla
     if (payment.status === 'EXPIRED') {
       try {
@@ -411,7 +499,7 @@ export class ChargesService implements OnModuleInit, OnModuleDestroy {
     const { count } = await this.prisma.payment.updateMany({
       where: {
         id: payment.id,
-        status: { in: ['PENDING', 'EXPIRED', 'CANCELLED'] },
+        status: { in: ['PENDING', 'EXPIRED', 'CANCELLED', 'WAIVED'] },
       },
       data: { status: 'UNMATCHED', ...paid },
     });
@@ -419,7 +507,9 @@ export class ChargesService implements OnModuleInit, OnModuleDestroy {
       Sentry.captureMessage('Pago de una reserva que no se pudo confirmar');
       void this.notifyUnmatched(
         payment.id,
-        payment.status === 'CANCELLED' ? 'cancelled' : 'taken',
+        payment.status === 'CANCELLED' || payment.status === 'WAIVED'
+          ? 'cancelled'
+          : 'taken',
       );
     }
     return this.statusOf(payment.id);
@@ -545,6 +635,7 @@ export class ChargesService implements OnModuleInit, OnModuleDestroy {
 }
 
 class NotRevived extends Error {}
+class Changed extends Error {}
 
 // Por qué un pago quedó sin reserva: una persona la canceló antes, o venció
 // el tiempo para pagar y la hora la tomó otra reserva
@@ -552,7 +643,7 @@ type UnmatchedReason = 'cancelled' | 'taken';
 
 // Estados en que un pago todavía puede llegar
 const isOpen = (s: PaymentStatus) =>
-  s === 'PENDING' || s === 'EXPIRED' || s === 'CANCELLED';
+  s === 'PENDING' || s === 'EXPIRED' || s === 'CANCELLED' || s === 'WAIVED';
 
 // La hora la tomó otra reserva (booking_no_overlap) o chocaron dos a la vez
 function isOverlap(e: unknown) {
