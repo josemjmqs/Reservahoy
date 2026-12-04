@@ -1,9 +1,19 @@
 import { BookingStatus } from '@prisma/client';
 import { dayError } from '../../frontend/src/lib/hours';
 import { mapsUrl as frontendMapsUrl } from '../../frontend/src/lib/maps';
+import {
+  depositFor as frontendDepositFor,
+  HOLD_MIN,
+  PAY_WINDOW_MIN,
+} from '../../frontend/src/lib/payments';
 import { canComplete } from '../../frontend/src/lib/types';
 import { whatsappUrl as frontendWhatsappUrl } from '../../frontend/src/lib/whatsapp';
 import { COMPLETABLE } from './agenda/agenda.service';
+import {
+  depositFor,
+  HOLD_MS,
+  ORDER_TTL_MIN,
+} from './bookings/charges.service';
 import { dayHoursError } from './working-hours/dto/set-working-hours.dto';
 import { mapsUrl, whatsappUrl } from './notifications/notifications.service';
 
@@ -21,6 +31,30 @@ describe('reglas repetidas en el frontend', () => {
         COMPLETABLE.includes(status),
       ]);
     }
+  });
+
+  it('depositFor calcula el mismo abono que se cobra', () => {
+    const cases: [(number | null)[], number][] = [
+      [[20000], 30],
+      [[20000, null], 30],
+      [[12345], 10],
+      [[12345, 6789], 33],
+      [[15000, 5000], 100],
+      [[1], 50],
+      [[3], 50],
+      [[null], 50],
+      [[], 10],
+    ];
+    for (const [prices, percent] of cases) {
+      expect(frontendDepositFor(prices, percent)).toEqual(
+        depositFor(prices, percent),
+      );
+    }
+  });
+
+  it('el plazo para pagar y la hora retenida son los mismos', () => {
+    expect(PAY_WINDOW_MIN).toBe(ORDER_TTL_MIN);
+    expect(HOLD_MIN * 60_000).toBe(HOLD_MS);
   });
 
   it('mapsUrl arma el mismo enlace a Google Maps', () => {
