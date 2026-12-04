@@ -147,14 +147,16 @@ const until = async (done: () => boolean) => {
 describe('PaymentsService: permisos y configuración', () => {
   it('un profesional recibe 403 en todo, también sin configurar', async () => {
     const off = new PaymentsService(db, notifications, config({}));
+    // Una a una: creadas todas antes de esperarlas, una que falla antes de
+    // su turno queda como rechazo sin manejar y la prueba falla a veces
     for (const s of [payments, off]) {
       for (const call of [
-        s.account(userIds.beto),
-        s.start(userIds.beto),
-        s.connect(userIds.beto, 'TG-1', 'a'.repeat(64)),
-        s.disconnect(userIds.beto),
+        () => s.account(userIds.beto),
+        () => s.start(userIds.beto),
+        () => s.connect(userIds.beto, 'TG-1', 'a'.repeat(64)),
+        () => s.disconnect(userIds.beto),
       ]) {
-        await expect(call).rejects.toBeInstanceOf(ForbiddenException);
+        await expect(call()).rejects.toBeInstanceOf(ForbiddenException);
       }
     }
   });
