@@ -238,6 +238,10 @@ function PaymentSection({
     EXPIRED:
       'No se recibió el pago a tiempo y la hora quedó libre. No se te cobró nada.',
     CANCELLED: 'La reserva se canceló antes del pago. No se te cobró nada.',
+    WAIVED:
+      booking.status === 'CANCELLED'
+        ? 'La reserva se canceló. No se te cobró nada.'
+        : `${booking.business.name} confirmó tu reserva sin el pago en línea: no se te cobró nada.`,
     UNMATCHED: `Recibimos tu pago de ${amount} cuando la hora ya no estaba disponible. ${booking.business.name} te devolverá el dinero o te ofrecerá otra hora.`,
     REFUNDED: `${booking.business.name} te devolvió el pago de ${amount}.`,
     CHARGED_BACK: `El pago de ${amount} se revirtió en Mercado Pago.`,

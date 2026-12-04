@@ -149,7 +149,13 @@ export default function PaymentReturnPage() {
   const paid =
     payment?.status === "APPROVED" ||
     (!payment && booking.status === "CONFIRMED");
-  const state: ReceiptState = pending ? "held" : paid ? "confirmed" : "released";
+  // El negocio la confirmó sin el pago en línea ("Confirmar sin pago")
+  const waived = payment?.status === "WAIVED" && booking.status !== "CANCELLED";
+  const state: ReceiptState = pending
+    ? "held"
+    : paid || waived
+      ? "confirmed"
+      : "released";
   const atBusiness = payment ? payment.total - payment.amount : 0;
   const bookAgain = (
     <Link href={`/${saved.slug}`} className={`${brandButton} mt-3`}>
@@ -167,7 +173,7 @@ export default function PaymentReturnPage() {
 
   const title = pending
     ? "Falta pagar para confirmar"
-    : paid
+    : paid || waived
       ? "¡Reserva confirmada!"
       : payment?.status === "UNMATCHED"
         ? "Pagaste, pero la hora ya no estaba"
@@ -184,7 +190,9 @@ export default function PaymentReturnPage() {
   if (payment && (paid || pending)) {
     rows.push({
       label: paid ? "Pagaste" : "Por pagar ahora",
-      value: <span className="tabular-nums">{formatPrice(payment.amount)}</span>,
+      value: (
+        <span className="tabular-nums">{formatPrice(payment.amount)}</span>
+      ),
     });
     if (atBusiness > 0)
       rows.push({
@@ -192,7 +200,7 @@ export default function PaymentReturnPage() {
         value: <span className="tabular-nums">{formatPrice(atBusiness)}</span>,
       });
   }
-  if (booking.business.address && (paid || pending))
+  if (booking.business.address && (paid || pending || waived))
     rows.push({
       label: "Dónde",
       value: (
@@ -208,7 +216,22 @@ export default function PaymentReturnPage() {
     });
 
   let footer: React.ReactNode;
-  if (paid) {
+  if (waived) {
+    footer = (
+      <>
+        <p className="text-sm text-gray-700">
+          {booking.business.name} confirmó tu reserva sin el pago en línea: no
+          se te cobró nada.
+        </p>
+        <Link
+          href={`/reserva/${saved.token}`}
+          className={`${brandButton} mt-3`}
+        >
+          Abrir mi reserva
+        </Link>
+      </>
+    );
+  } else if (paid) {
     footer = (
       <>
         <p className="text-sm text-gray-700">

@@ -102,6 +102,8 @@ export type BookingPaymentStatus =
   | "APPROVED"
   | "EXPIRED"
   | "CANCELLED"
+  // El negocio la confirmó sin el pago ("Confirmar sin pago" en la Agenda)
+  | "WAIVED"
   | "UNMATCHED"
   | "REFUNDED"
   | "CHARGED_BACK";
