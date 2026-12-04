@@ -44,6 +44,10 @@ export interface PublicBusiness {
   // para marcarlos en la grilla (AvailabilityService.dailyHours). Opcional
   // mientras el backend anterior siga respondiendo durante un despliegue
   closedDays?: string[];
+  // Si se paga al reservar: el porcentaje sobre los servicios con precio y la
+  // política que acepta el cliente; null si no. Opcional mientras responda un
+  // backend anterior (docs/plan-pagos.md, 2b)
+  deposit?: { percent: number; policy: string } | null;
   services: Omit<Service, "active">[];
   members: {
     id: string;
@@ -84,6 +88,29 @@ export interface AgendaBooking {
   services: { name: string; durationMin: number }[];
   member: { id: string; displayName: string };
   customer: { name: string; email: string; phone: string | null };
+  // Si se cobró al reservar; null si no. Opcional mientras responda un
+  // backend anterior (docs/plan-pagos.md, PR 3)
+  payment?: BookingPayment | null;
+}
+
+// Estado del cobro de una reserva (Payment.status en el backend)
+export type BookingPaymentStatus =
+  | "PENDING"
+  | "APPROVED"
+  | "EXPIRED"
+  | "CANCELLED"
+  | "UNMATCHED"
+  | "REFUNDED"
+  | "CHARGED_BACK";
+
+export interface BookingPayment {
+  status: BookingPaymentStatus;
+  // Lo cobrado y la suma de los servicios con precio, en pesos
+  amount: number;
+  total: number;
+  // Hasta cuándo se retiene la hora mientras está por pagar
+  expiresAt: string;
+  paidAt: string | null;
 }
 
 export interface ManagedBooking {

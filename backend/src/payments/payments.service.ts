@@ -91,6 +91,21 @@ export class PaymentsService {
     return this.enabled && this.app !== null && this.key !== null;
   }
 
+  // Si una reserva nueva en el negocio se cobra: tiene porcentaje, los cobros
+  // están prendidos y la cuenta conectada (no por reconectar). La misma regla
+  // para cobrar (ChargesService.quote) y para mostrarlo en la página pública
+  async charges(business: {
+    id: string;
+    depositPercent: number | null;
+  }): Promise<boolean> {
+    if (business.depositPercent === null || !this.chargesEnabled) return false;
+    const account = await this.prisma.paymentAccount.findUnique({
+      where: { businessId: business.id },
+      select: { accessToken: true },
+    });
+    return Boolean(account?.accessToken);
+  }
+
   // Token de acceso del negocio para cobrar o revisar un cobro, renovado si
   // hace falta. null si no hay cuenta, si hay que reconectarla o si faltan las
   // claves. Nunca sale de este proceso

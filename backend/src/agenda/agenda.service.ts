@@ -40,6 +40,17 @@ const BOOKING_SELECT = {
   },
   customer: { select: { name: true, email: true, phone: true } },
   member: { select: { id: true, displayName: true } },
+  // Si se cobró al reservar (docs/plan-pagos.md): por pagar hasta expiresAt,
+  // pagada, o pagada sin reserva (UNMATCHED). null si no hubo cobro
+  payment: {
+    select: {
+      status: true,
+      amount: true,
+      total: true,
+      expiresAt: true,
+      paidAt: true,
+    },
+  },
 } satisfies Prisma.BookingSelect;
 
 type SelectedBooking = Prisma.BookingGetPayload<{
