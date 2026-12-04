@@ -1,6 +1,6 @@
 # Pago al reservar con Mercado Pago
 
-Estado: PR 1 (conectar la cuenta) , PR 2a-1 (cobrar al reservar, el núcleo en el backend) , PR 2a-2 (el aviso de Mercado Pago) y PR 2b-1 (los datos para la página pública y la Agenda, y el Mercado Pago simulado de las e2e) hechos; el resto, sin implementar. Parte de la decisión de `CLAUDE.md` (Pendientes, "Pagos"): cobro directo, el negocio conecta su propia cuenta y Reservahoy nunca tiene el dinero. El proveedor elegido es Mercado Pago, con OAuth y Checkout Pro.
+Estado: PR 1 (conectar la cuenta) , PR 2a-1 (cobrar al reservar, el núcleo en el backend) , PR 2a-2 (el aviso de Mercado Pago) , PR 2b-1 (los datos para la página pública y la Agenda, y el Mercado Pago simulado de las e2e) y PR 2b-2 (el formulario y `/pago`) hechos; el resto, sin implementar. Parte de la decisión de `CLAUDE.md` (Pendientes, "Pagos"): cobro directo, el negocio conecta su propia cuenta y Reservahoy nunca tiene el dinero. El proveedor elegido es Mercado Pago, con OAuth y Checkout Pro.
 
 ## Qué entra y qué no
 
@@ -95,7 +95,7 @@ Se divide en tres, todos desplegados apagados (sin claves no hay cuenta conectad
 - **2a-2 (hecho)**: el aviso de Mercado Pago (`POST /payments/webhook`, `MP_WEBHOOK_SECRET`), los correos del `UNMATCHED` y un `@Throttle` propio en la ruta de reservar (20 por minuto por IP; con `THROTTLE_LIMIT`, el de las pruebas e2e, sube igual que el general).
 - **2b**: lo que ve el cliente, en tres partes (la etiqueta "Por pagar" de la Agenda pasa al PR 3, que la trabaja completa):
   - **2b-1 (hecho)**: sin cambios en pantalla. `GET /public/:slug` trae `deposit` (`percent` y `policy`, o `null`) con la misma regla que el cobro (`PaymentsService.charges`, que usa también `ChargesService.quote`), y la Agenda trae el `payment` de cada reserva (estado, montos, `expiresAt`, `paidAt`). Para las e2e, `MP_API_URL` y `MP_AUTH_URL` apuntan a un Mercado Pago simulado (`frontend/e2e/fake-mercadopago.mjs`, que el CI levanta); el backend las acepta solo si son http locales (`localOverride`), así una variable mal puesta en producción no manda los tokens a otro lado. `payments-charge.spec.ts` recorre por la API conectar, cobrar, pagar y confirmar.
-  - **2b-2**: el formulario (cuánto se paga ahora y en el local, la política, "Pagar $X y reservar", en los dos estilos) y `/pago` (pantalla nueva, con el skill `frontend-design`; `pago` en `RESERVED_SLUGS`). El monto se calcula en el panel con la misma regla que `depositFor` (a `shared-rules.spec.ts`). La e2e hace la reserva completa en el navegador con el simulador, en un negocio propio (no el demo).
+  - **2b-2 (hecho)**: el formulario (cuánto se paga ahora y en el local, la política, "Pagar $X y reservar", en los dos estilos) y `/pago` (pantalla nueva, con el skill `frontend-design`; `pago` en `RESERVED_SLUGS`). El monto se calcula en el panel con la misma regla que `depositFor` (a `shared-rules.spec.ts`). La e2e hace la reserva completa en el navegador con el simulador, en un negocio propio (no el demo).
   - **2b-3**: `/reserva/[token]`: "Por pagar" con el botón para pagar, o lo pagado.
 
 Sin el aviso (2a-1 solo), un pago igual se confirma: cuando el cliente vuelve o, a más tardar, al vencer, porque antes de liberar la hora se consulta la order.
@@ -107,7 +107,7 @@ Sin el aviso (2a-1 solo), un pago igual se confirma: cuando el cliente vuelve o,
 ### Crear la reserva (`BookingsService.create`)
 - Se cobra `depositPercent` sobre la suma de los servicios con precio. Si la suma es 0, la reserva se confirma como hoy.
 - La reserva y el `Payment` se crean en la misma transacción; la order se crea **después** (nunca una llamada externa dentro de la transacción). Si Mercado Pago falla, la reserva pasa a `CANCELLED` y se responde 503.
-- A Mercado Pago van el monto, "Reserva en {negocio}" y `external_reference` = id del `Payment`. Nunca nombre, correo, notas ni el nombre del servicio. Tampoco el `manageToken`, que permite cancelar: la vuelta es a `/pago`, que lo busca en `sessionStorage`; si se abrió en otro navegador, dice que revise su correo. `pago` va en `RESERVED_SLUGS`.
+- A Mercado Pago van el monto, "Reserva en {negocio}" y `external_reference` = id del `Payment`. Nunca nombre, correo, notas ni el nombre del servicio. Tampoco el `manageToken`, que permite cancelar: la vuelta es a `/pago`, que lo busca en `localStorage` (no `sessionStorage`: en el celular la app de Mercado Pago puede devolver al cliente en otra pestaña; dura una hora y se borra al saber cómo terminó el pago, por si el equipo es compartido); si se abrió en otro navegador, dice que revise su correo. `pago` va en `RESERVED_SLUGS`.
 - La order vence a los 15 minutos y la hora se retiene 20, para alcanzar a recibir el aviso.
 - Abuso: el límite de 3 reservas por hora por correo se mantiene (las que no se pagaron no cuentan, así el cliente puede reintentar), se suma un máximo de una `PENDING` por correo y negocio (reservar de nuevo suelta la anterior y cancela su order) y un `@Throttle` propio en la ruta (2a-2, 20 por minuto por IP). Por comprobar en producción: el navegador llega al backend a través de Vercel (el rewrite de `/api`) y con `trust proxy` en 1 el backend podría estar viendo la IP de Vercel y no la del cliente. Vale para todos los límites por IP (también el del login), por eso este quedó en 20 y no más bajo.
 - Sin pagos en efectivo (`config.payment_method.not_allowed_types`: `ticket` y `atm`), que quedan pendientes por días. Por comprobar con Mercado Pago real que Chile los acepta así.
@@ -152,7 +152,7 @@ Para los fundadores es una función nueva: la activan si quieren.
 
 - Unitarias: cálculo del abono, firma del aviso, cifrado, que nada personal llegue a la order.
 - Integración (Mercado Pago simulado): aviso repetido, dos a la vez, perdido, con monto o cuenta que no coincide; pago tardío con la hora libre y ocupada; vencimiento; cancelar mientras se paga; `BookingsService.create` sin cobro igual que hoy.
-- e2e: reserva con pago simulado, `/pago` sin `sessionStorage`, Ajustes, la demo no puede conectar, `api-isolation.spec.ts`, `mobile-viewports.spec.ts` y la página pública en los dos estilos.
+- e2e: reserva con pago simulado, `/pago` sin la reserva guardada, Ajustes, la demo no puede conectar, `api-isolation.spec.ts`, `mobile-viewports.spec.ts` y la página pública en los dos estilos.
 - `scrub.spec.ts`: nada de pagos ni tokens llega a Sentry.
 
 ## Decisiones (confirmadas por el dueño el 3 de diciembre de 2026)
