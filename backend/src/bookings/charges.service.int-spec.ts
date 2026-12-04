@@ -11,7 +11,9 @@ import { AgendaService } from '../agenda/agenda.service';
 import { AvailabilityService } from '../availability/availability.service';
 import type {
   BookingEmailData,
+  CancelledByBusinessEmailData,
   NotificationsService,
+  PaidCancelledOwnerEmailData,
   UnmatchedPaymentCustomerEmailData,
   UnmatchedPaymentOwnerEmailData,
 } from '../notifications/notifications.service';
@@ -43,6 +45,8 @@ const unmatched = {
   customer: [] as UnmatchedPaymentCustomerEmailData[],
   owner: [] as UnmatchedPaymentOwnerEmailData[],
 };
+const cancelledByBusiness: CancelledByBusinessEmailData[] = [];
+const paidCancelled: PaidCancelledOwnerEmailData[] = [];
 const notifications = {
   bookingConfirmed: (d: BookingEmailData) => {
     confirmed.push(d);
@@ -57,7 +61,14 @@ const notifications = {
     return Promise.resolve();
   },
   newBookingForStaff: () => Promise.resolve(),
-  bookingCancelledByBusiness: () => Promise.resolve(),
+  bookingCancelledByBusiness: (d: CancelledByBusinessEmailData) => {
+    cancelledByBusiness.push(d);
+    return Promise.resolve();
+  },
+  paidBookingCancelledForOwner: (d: PaidCancelledOwnerEmailData) => {
+    paidCancelled.push(d);
+    return Promise.resolve();
+  },
   paymentAccountDisconnected: () => Promise.resolve(),
 } as unknown as NotificationsService;
 
@@ -156,6 +167,7 @@ const at = (time: string) =>
 
 let businessId: string;
 let ownerUserId: string;
+let staffUserId: string | null = null;
 let corte: string; // $20.000
 let lavado: string; // sin precio
 let n = 0;
@@ -244,6 +256,8 @@ beforeEach(async () => {
   confirmed.length = 0;
   unmatched.customer.length = 0;
   unmatched.owner.length = 0;
+  cancelledByBusiness.length = 0;
+  paidCancelled.length = 0;
   mp.created.length = 0;
   mp.down = false;
   mp.unauthorized = false;
@@ -268,7 +282,9 @@ afterAll(async () => {
   await prisma.workingHours.deleteMany({ where: { member: { businessId } } });
   await prisma.member.deleteMany({ where: { businessId } });
   await prisma.service.deleteMany({ where: { businessId } });
-  await prisma.user.delete({ where: { id: ownerUserId } });
+  await prisma.user.deleteMany({
+    where: { id: { in: [ownerUserId, ...(staffUserId ? [staffUserId] : [])] } },
+  });
   await prisma.business.delete({ where: { id: businessId } });
   await prisma.$disconnect();
 });
@@ -793,6 +809,127 @@ describe('confirmar sin pago desde la agenda', () => {
     ).rejects.toBeInstanceOf(ConflictException);
     expect((await paymentOf(r.id)).status).toBe('CANCELLED');
     expect((await bookingOf(r.id)).status).toBe('CANCELLED');
+  });
+});
+
+describe('cancelar una reserva pagada', () => {
+  // Un profesional sin servicios ni horario (así las otras pruebas no le
+  // asignan reservas): se le pasa una reserva a mano
+  let staffMemberId: string;
+  beforeAll(async () => {
+    staffUserId = (
+      await prisma.user.create({
+        data: {
+          email: `charge-staff-${run}@test.local`,
+          name: 'Diego',
+          password: 'x',
+        },
+      })
+    ).id;
+    staffMemberId = (
+      await prisma.member.create({
+        data: {
+          role: 'STAFF',
+          displayName: 'Diego',
+          businessId,
+          userId: staffUserId,
+        },
+      })
+    ).id;
+  });
+
+  const bookPaid = async (time: string) => {
+    const r = await book(time);
+    (await orderOf(r.id)).status = 'processed';
+    expect((await manage.syncPayment(r.manageToken)).payment?.status).toBe(
+      'APPROVED',
+    );
+    return r;
+  };
+  const settle = () => new Promise((resolve) => setTimeout(resolve, 100));
+
+  it('el cliente con su enlace: avisa a los dueños una vez, con lo pagado y la política', async () => {
+    const r = await bookPaid('09:00');
+    expect(await manage.cancel(r.manageToken)).toEqual({ status: 'CANCELLED' });
+    await until(() => paidCancelled.length > 0);
+    expect(paidCancelled).toEqual([
+      expect.objectContaining({
+        to: `charge-owner-${run}@test.local`,
+        recipientName: 'Ana',
+        customerName: 'Clienta Pérez',
+        memberName: 'Ana',
+        amount: 6000,
+        policy: 'Se devuelve avisando antes.',
+        cancelledBy: null,
+      }),
+    ]);
+    expect((await paymentOf(r.id)).status).toBe('APPROVED');
+
+    // Cancelar de nuevo: 409 y ningún correo más
+    await expect(manage.cancel(r.manageToken)).rejects.toBeInstanceOf(
+      ConflictException,
+    );
+    await settle();
+    expect(paidCancelled).toHaveLength(1);
+    expect(cancelledByBusiness).toHaveLength(0);
+  });
+
+  it('un dueño desde la agenda: al cliente le dice lo pagado y la política; a los dueños, nada', async () => {
+    const r = await bookPaid('09:30');
+    await agenda.updateStatus(ownerUserId, r.id, 'CANCELLED', 'Imprevisto');
+    await until(() => cancelledByBusiness.length > 0);
+    expect(cancelledByBusiness).toEqual([
+      expect.objectContaining({
+        reason: 'Imprevisto',
+        paid: { amount: 6000, policy: 'Se devuelve avisando antes.' },
+      }),
+    ]);
+    await settle();
+    expect(paidCancelled).toHaveLength(0);
+  });
+
+  it('un profesional, una suya: avisa al cliente y a los dueños, diciendo quién la canceló', async () => {
+    const r = await bookPaid('10:00');
+    await prisma.booking.update({
+      where: { id: r.id },
+      data: { memberId: staffMemberId },
+    });
+    await agenda.updateStatus(staffUserId!, r.id, 'CANCELLED');
+    await until(
+      () => paidCancelled.length > 0 && cancelledByBusiness.length > 0,
+    );
+    expect(paidCancelled).toEqual([
+      expect.objectContaining({
+        recipientName: 'Ana',
+        memberName: 'Diego',
+        cancelledBy: 'Diego',
+        amount: 6000,
+      }),
+    ]);
+    expect(cancelledByBusiness[0].paid).toEqual({
+      amount: 6000,
+      policy: 'Se devuelve avisando antes.',
+    });
+  });
+
+  it('sin pagar (por pagar o confirmada sin pago) no avisa a los dueños ni habla de pago', async () => {
+    const unpaid = await book('10:30');
+    await manage.cancel(unpaid.manageToken);
+    expect((await paymentOf(unpaid.id)).status).toBe('CANCELLED');
+
+    const waived = await book('11:00');
+    mp.down = true;
+    await agenda.updateStatus(ownerUserId, waived.id, 'CONFIRMED');
+    mp.down = false;
+    await manage.cancel(waived.manageToken);
+    expect((await paymentOf(waived.id)).status).toBe('WAIVED');
+
+    const byOwner = await book('11:30');
+    await agenda.updateStatus(ownerUserId, byOwner.id, 'CANCELLED');
+    await until(() => cancelledByBusiness.length > 0);
+    expect(cancelledByBusiness[0].paid).toBeUndefined();
+    await settle();
+    expect(paidCancelled).toHaveLength(0);
   });
 });
 
