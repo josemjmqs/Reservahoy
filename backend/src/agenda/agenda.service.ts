@@ -30,8 +30,7 @@ export const COMPLETABLE: BookingStatus[] = ['PENDING', 'CONFIRMED', 'NO_SHOW'];
 
 // Una reserva por pagar (con su pago sin hacer) no se completa ni se marca
 // "No se presentó": se confirma sin pago o se cancela (docs/plan-pagos.md)
-const UNPAID =
-  'Esta reserva está por pagar: confírmala sin pago o cancélala';
+const UNPAID = 'Esta reserva está por pagar: confírmala sin pago o cancélala';
 
 const BOOKING_SELECT = {
   id: true,
@@ -164,7 +163,11 @@ export class AgendaService {
       select: { id: true, payment: { select: { status: true } } },
     });
     if (!booking) throw new NotFoundException('Reserva no encontrada');
-    return { id: booking.id, unpaid: booking.payment?.status === 'PENDING' };
+    return {
+      id: booking.id,
+      unpaid: booking.payment?.status === 'PENDING',
+      membership: m,
+    };
   }
 
   async updateStatus(
@@ -173,7 +176,7 @@ export class AgendaService {
     status: string,
     reason?: string,
   ) {
-    const { unpaid } = await this.findScoped(userId, id);
+    const { unpaid, membership } = await this.findScoped(userId, id);
     if (unpaid && (status === 'COMPLETED' || status === 'NO_SHOW')) {
       throw new ConflictException(UNPAID);
     }
@@ -196,6 +199,11 @@ export class AgendaService {
       });
       if (count === 1) {
         void this.notifyCancelled(id, reason?.trim() || null);
+        // Pagada y cancelada por un profesional: los dueños deciden si
+        // devuelven (un dueño ya lo sabe: la canceló él)
+        if (!isOwner(membership)) {
+          void this.charges?.notifyPaidCancellation(id, membership.memberId);
+        }
         return { id, status: 'CANCELLED' as const };
       }
     }
@@ -312,6 +320,9 @@ export class AgendaService {
           business: {
             select: { name: true, slug: true, phone: true, timezone: true },
           },
+          payment: {
+            select: { status: true, amount: true, policyText: true },
+          },
           items: {
             orderBy: { position: 'asc' },
             select: { service: { select: { name: true } } },
@@ -328,6 +339,9 @@ export class AgendaService {
         startsAt: b.startsAt,
         timezone: b.business.timezone,
         reason,
+        ...(b.payment?.status === 'APPROVED' && {
+          paid: { amount: b.payment.amount, policy: b.payment.policyText },
+        }),
       });
     } catch (e) {
       Sentry.captureException(e);

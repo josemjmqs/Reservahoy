@@ -88,6 +88,27 @@ export interface CancelledByBusinessEmailData {
   startsAt: Date;
   timezone: string;
   reason: string | null;
+  // Si la había pagado con Mercado Pago: lo pagado y la política que aceptó
+  paid?: { amount: number; policy: string };
+}
+
+// El cliente canceló con su enlace, o un profesional desde la Agenda, una
+// reserva pagada: a cada dueño, para que devuelva si corresponde
+export interface PaidCancelledOwnerEmailData {
+  to: string;
+  recipientName: string;
+  businessName: string;
+  customerName: string;
+  customerEmail: string;
+  customerPhone: string | null;
+  serviceName: string;
+  memberName: string;
+  startsAt: Date;
+  timezone: string;
+  amount: number;
+  policy: string;
+  // Quién la canceló: null si fue el cliente con su enlace
+  cancelledBy: string | null;
 }
 
 // Foto que va dentro del correo (imagen en línea, referenciada con cid:)
@@ -319,6 +340,7 @@ export class NotificationsService {
           <p><strong>${escapeHtml(data.businessName)}</strong> canceló tu reserva de
           <strong>${escapeHtml(data.serviceName)}</strong> del <strong>${when}</strong>.</p>
           ${data.reason ? `<p>Motivo: ${escapeHtml(data.reason)}</p>` : ''}
+          ${data.paid ? paidRefundLines(data.businessName, data.paid) : ''}
           <p><a href="${rebook}">Reservar otra hora</a></p>
           ${questionsLine(data.businessPhone)}
         `,
@@ -510,6 +532,46 @@ export class NotificationsService {
     });
   }
 
+  // Una reserva pagada se canceló sin que lo hiciera un dueño (el cliente con
+  // su enlace o un profesional): a cada dueño, con lo pagado y la política,
+  // porque la devolución la hace él desde Mercado Pago. Nunca lanza
+  async paidBookingCancelledForOwner(
+    data: PaidCancelledOwnerEmailData,
+  ): Promise<void> {
+    const start = DateTime.fromJSDate(data.startsAt, {
+      zone: data.timezone,
+    }).setLocale('es');
+    const when = start.toFormat("cccc d 'de' LLLL 'a las' HH:mm");
+    const agenda = `${this.frontendUrl}/dashboard/agenda?date=${start.toISODate()}`;
+    const contact = [data.customerEmail, data.customerPhone]
+      .filter(Boolean)
+      .map((c) => escapeHtml(c!))
+      .join(' · ');
+    const who = data.cancelledBy
+      ? `${escapeHtml(data.cancelledBy)} canceló desde la Agenda una reserva que ${escapeHtml(data.customerName)} había pagado`
+      : `${escapeHtml(data.customerName)} canceló con su enlace una reserva que había pagado`;
+
+    await this.send('cancelación de una pagada al negocio', {
+      from: this.from,
+      to: data.to,
+      subject: `Reserva pagada cancelada: ${data.customerName} había pagado ${clp(data.amount)}`,
+      html: `
+          <p>Hola ${escapeHtml(data.recipientName)},</p>
+          <p>${who} con Mercado Pago en <strong>${escapeHtml(data.businessName)}</strong>:</p>
+          <ul>
+            <li><strong>${escapeHtml(data.serviceName)}</strong></li>
+            <li>${when}, con ${escapeHtml(data.memberName)}</li>
+            <li>${escapeHtml(data.customerName)} · ${contact}</li>
+            <li>Pagó <strong>${clp(data.amount)}</strong></li>
+          </ul>
+          <p>Reservahoy no devuelve pagos: el dinero llegó a tu cuenta de Mercado Pago.
+          Si corresponde devolverlo, hazlo desde ahí. La política que aceptó al reservar:</p>
+          <p style="white-space: pre-line">${escapeHtml(data.policy)}</p>
+          <p><a href="${agenda}">Ver la agenda de ese día</a></p>
+        `,
+    });
+  }
+
   // Mensaje de "Ayuda y sugerencias" del panel al equipo de Reservahoy. Responder
   // el correo le escribe directo al usuario (replyTo). Nunca lanza
   async supportRequest(data: SupportRequestEmailData): Promise<void> {
@@ -565,6 +627,18 @@ export class NotificationsService {
         <p>Si no lo pediste, ignora este mensaje.</p>`,
     });
   }
+}
+
+// Al cliente de una reserva pagada que el negocio canceló: lo pagado y que la
+// devolución, si corresponde, la hace el negocio según la política aceptada
+function paidRefundLines(
+  businessName: string,
+  paid: { amount: number; policy: string },
+) {
+  return `<p>Habías pagado <strong>${clp(paid.amount)}</strong> con Mercado Pago. Si
+          corresponde devolverlo, ${escapeHtml(businessName)} lo hace desde su cuenta de
+          Mercado Pago, según la política que aceptaste al reservar:</p>
+          <p style="white-space: pre-line">${escapeHtml(paid.policy)}</p>`;
 }
 
 function escapeHtml(s: string): string {
