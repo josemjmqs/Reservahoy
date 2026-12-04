@@ -60,6 +60,13 @@ function paymentLine(b: AgendaBooking, now: Date) {
             : `Por pagar ${amount} · se acabó el plazo para pagar`,
       };
     case "APPROVED":
+      // Se canceló después de pagar: la devolución, si corresponde, la hace
+      // un dueño desde Mercado Pago (Reservahoy no tiene el dinero)
+      if (b.status === "CANCELLED")
+        return {
+          tone: "text-amber-700",
+          text: `Pagó ${amount} · la devolución, si corresponde, se hace desde Mercado Pago`,
+        };
       return {
         tone: "text-green-700",
         text:

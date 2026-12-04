@@ -231,6 +231,10 @@ function PaymentSection({
   const amount = formatPrice(payment.amount);
   const atBusiness = payment.total - payment.amount;
   const pending = payment.status === 'PENDING';
+  // Pagada y cancelada: lo del local ya no corre, y la devolución depende de
+  // la política del negocio
+  const cancelledPaid =
+    payment.status === 'APPROVED' && booking.status === 'CANCELLED';
   const deadline = payBy(payment.expiresAt);
   const canPay = pending && Boolean(payment.checkoutUrl) && now < deadline;
 
@@ -263,7 +267,7 @@ function PaymentSection({
           </dt>
           <dd className="font-semibold tabular-nums text-gray-900">{amount}</dd>
         </div>
-        {atBusiness > 0 && (
+        {atBusiness > 0 && !cancelledPaid && (
           <div className="flex items-baseline justify-between gap-3">
             <dt className="text-gray-700">En el local</dt>
             <dd className="tabular-nums text-gray-700">
@@ -320,6 +324,14 @@ function PaymentSection({
             </p>
           )}
         </>
+      )}
+
+      {cancelledPaid && (
+        <p className="mt-3 text-gray-700">
+          La reserva se canceló. Si corresponde devolverte el pago según la
+          política, {booking.business.name} lo hace desde su cuenta de Mercado
+          Pago.
+        </p>
       )}
 
       {payment.policyText && (

@@ -1,6 +1,8 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { isOwner, useMe } from "@/lib/me";
+import { formatPrice } from "@/lib/payments";
 import type { AgendaBooking } from "@/lib/types";
 import { Button, Textarea } from "./ui";
 
@@ -21,6 +23,10 @@ export function CancelBookingDialog({
   const ref = useRef<HTMLDialogElement>(null);
   const [reason, setReason] = useState("");
   const [busy, setBusy] = useState(false);
+  const owner = isOwner(useMe());
+  // Pagada con Mercado Pago: cancelar no la devuelve (docs/plan-pagos.md)
+  const paid =
+    booking?.payment?.status === "APPROVED" ? booking.payment.amount : null;
 
   useEffect(() => {
     const dialog = ref.current;
@@ -72,6 +78,16 @@ export function CancelBookingDialog({
             avisándole que la cancelaste, y la hora quedará libre para otros
             clientes. No se puede deshacer.
           </p>
+          {paid !== null && (
+            <p className="mt-3 rounded-control bg-amber-50 px-3 py-2 text-sm text-amber-900">
+              {booking.customer.name} pagó{" "}
+              <strong className="tabular-nums">{formatPrice(paid)}</strong> con
+              Mercado Pago y cancelar no se lo devuelve.{" "}
+              {owner
+                ? "Si corresponde según tu política, devuélveselo desde tu cuenta de Mercado Pago. El correo le dirá lo que pagó y tu política."
+                : "Les avisaremos a los dueños para que vean si corresponde devolverlo."}
+            </p>
+          )}
           <label className="mt-4 block text-sm font-medium text-gray-700">
             Motivo (opcional)
             <Textarea
