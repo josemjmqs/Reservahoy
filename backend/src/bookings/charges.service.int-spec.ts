@@ -1,4 +1,5 @@
 import {
+  ConflictException,
   ServiceUnavailableException,
   UnauthorizedException,
 } from '@nestjs/common';
@@ -680,6 +681,117 @@ describe('cancelar una reserva por pagar', () => {
     (await orderOf(r.id)).status = 'processed';
     await manage.cancel(r.manageToken);
     expect((await paymentOf(r.id)).status).toBe('APPROVED');
+    expect((await bookingOf(r.id)).status).toBe('CANCELLED');
+  });
+});
+
+describe('confirmar sin pago desde la agenda', () => {
+  it('por pagar: cancela la order, queda confirmada sin pago y avisa una vez', async () => {
+    const r = await book('09:00');
+    expect(await agenda.updateStatus(ownerUserId, r.id, 'CONFIRMED')).toEqual({
+      id: r.id,
+      status: 'CONFIRMED',
+    });
+    expect((await orderOf(r.id)).status).toBe('canceled');
+    expect((await paymentOf(r.id)).status).toBe('WAIVED');
+    expect((await bookingOf(r.id)).status).toBe('CONFIRMED');
+    await until(() => confirmed.length > 0);
+    expect(confirmed).toHaveLength(1);
+
+    // Confirmar de nuevo no vuelve a avisar
+    await agenda.updateStatus(ownerUserId, r.id, 'CONFIRMED');
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    expect(confirmed).toHaveLength(1);
+    expect((await paymentOf(r.id)).status).toBe('WAIVED');
+  });
+
+  it('si se paga justo al cancelar la order, queda pagada', async () => {
+    const r = await book('09:30');
+    mp.onCancel = (o) => {
+      o.status = 'processed';
+    };
+    await agenda.updateStatus(ownerUserId, r.id, 'CONFIRMED');
+    expect((await paymentOf(r.id)).status).toBe('APPROVED');
+    expect((await bookingOf(r.id)).status).toBe('CONFIRMED');
+    await until(() => confirmed.length > 0);
+    expect(confirmed).toHaveLength(1);
+  });
+
+  it('si Mercado Pago no responde se confirma igual, y un pago que llegue después la deja pagada', async () => {
+    const r = await book('10:00');
+    mp.down = true;
+    await agenda.updateStatus(ownerUserId, r.id, 'CONFIRMED');
+    expect((await paymentOf(r.id)).status).toBe('WAIVED');
+    expect((await bookingOf(r.id)).status).toBe('CONFIRMED');
+    await until(() => confirmed.length > 0);
+
+    mp.down = false;
+    (await orderOf(r.id)).status = 'processed';
+    const view = await manage.syncPayment(r.manageToken);
+    expect(view.status).toBe('CONFIRMED');
+    expect(view.payment).toMatchObject({ status: 'APPROVED', amount: 6000 });
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    expect(confirmed).toHaveLength(1);
+    expect(unmatched.owner).toHaveLength(0);
+  });
+
+  it('confirmada sin pago y cancelada después: un pago tardío queda sin reserva', async () => {
+    const r = await book('10:30');
+    mp.down = true;
+    await agenda.updateStatus(ownerUserId, r.id, 'CONFIRMED');
+    await agenda.updateStatus(ownerUserId, r.id, 'CANCELLED');
+    expect((await paymentOf(r.id)).status).toBe('WAIVED');
+
+    mp.down = false;
+    (await orderOf(r.id)).status = 'processed';
+    expect((await manage.syncPayment(r.manageToken)).payment?.status).toBe(
+      'UNMATCHED',
+    );
+    await until(() => unmatched.owner.length > 0);
+    expect(unmatched.owner[0]).toMatchObject({ reason: 'cancelled' });
+  });
+
+  it('por pagar no se completa ni se marca "No se presentó" (409); confirmada sin pago, sí', async () => {
+    const r = await book('11:00');
+    for (const status of ['COMPLETED', 'NO_SHOW'])
+      await expect(
+        agenda.updateStatus(ownerUserId, r.id, status),
+      ).rejects.toBeInstanceOf(ConflictException);
+    await expect(agenda.complete(ownerUserId, r.id)).rejects.toBeInstanceOf(
+      ConflictException,
+    );
+    expect((await bookingOf(r.id)).status).toBe('PENDING');
+
+    await agenda.updateStatus(ownerUserId, r.id, 'CONFIRMED');
+    expect(await agenda.updateStatus(ownerUserId, r.id, 'NO_SHOW')).toEqual({
+      id: r.id,
+      status: 'NO_SHOW',
+    });
+  });
+
+  it('reactivar una cancelada sin pagar la confirma sin pago y sin correos', async () => {
+    const r = await book('11:30');
+    await agenda.updateStatus(ownerUserId, r.id, 'CANCELLED');
+    expect((await paymentOf(r.id)).status).toBe('CANCELLED');
+    await agenda.updateStatus(ownerUserId, r.id, 'CONFIRMED');
+    expect((await paymentOf(r.id)).status).toBe('WAIVED');
+    expect((await bookingOf(r.id)).status).toBe('CONFIRMED');
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    expect(confirmed).toHaveLength(0);
+  });
+
+  it('reactivar una cancelada sin pagar cuya hora ya se tomó responde 409 y no la cambia', async () => {
+    const r = await book('12:00');
+    await agenda.updateStatus(ownerUserId, r.id, 'CANCELLED');
+    await prisma.business.update({
+      where: { id: businessId },
+      data: { depositPercent: null },
+    });
+    await book('12:00');
+    await expect(
+      agenda.updateStatus(ownerUserId, r.id, 'CONFIRMED'),
+    ).rejects.toBeInstanceOf(ConflictException);
+    expect((await paymentOf(r.id)).status).toBe('CANCELLED');
     expect((await bookingOf(r.id)).status).toBe('CANCELLED');
   });
 });
