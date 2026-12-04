@@ -12,7 +12,8 @@ import {
 } from "@/components/ServicePicker";
 import { ServiceThumb } from "@/components/ServiceThumb";
 import { DayStrip, todayISO } from "@/components/DayStrip";
-import { CheckIcon, MapPinIcon } from "@/components/icons";
+import { MapPinIcon } from "@/components/icons";
+import { BookingReceipt } from "@/components/BookingReceipt";
 import { PhoneLink } from "@/components/PhoneLink";
 import { mapsUrl } from "@/lib/maps";
 import {
@@ -23,6 +24,8 @@ import {
   publicDuration,
 } from "@/lib/format";
 import { brandStyle } from "@/lib/brand";
+import { depositFor, formatPrice, PAY_WINDOW_MIN } from "@/lib/payments";
+import { savePaymentReturn } from "@/lib/payment-return";
 
 const MAX_SERVICES = 5; // igual que MAX_SERVICES_PER_BOOKING en el backend
 
@@ -290,6 +293,17 @@ export default function PublicPage({
     return () => document.removeEventListener("keydown", onKey);
   }, [detailsOpen]);
 
+  // Al volver con "atrás" desde Mercado Pago el navegador puede restaurar la
+  // página tal como quedó, con el botón en "Abriendo Mercado Pago...": se
+  // puede reservar de nuevo (el backend suelta la reserva sin pagar anterior)
+  useEffect(() => {
+    const onShow = (e: PageTransitionEvent) => {
+      if (e.persisted) setLoading(false);
+    };
+    window.addEventListener("pageshow", onShow);
+    return () => window.removeEventListener("pageshow", onShow);
+  }, []);
+
   useEffect(() => {
     api<PublicBusiness>(`/public/${slug}`)
       .then(setBusiness)
@@ -343,6 +357,8 @@ export default function PublicPage({
     e.preventDefault();
     setError("");
     setLoading(true);
+    // Si se cobra, el botón sigue en "Abriendo Mercado Pago..." hasta salir
+    let leaving = false;
     try {
       const result = await api<BookingResult>(`/public/${slug}/bookings`, {
         method: "POST",
@@ -355,13 +371,25 @@ export default function PublicPage({
           ...(form.phone && { phone: form.phone }),
         }),
       });
+      // Por pagar: a la página de pago de Mercado Pago, que vuelve a /pago
+      if (result.payment?.checkoutUrl && business) {
+        savePaymentReturn({
+          token: result.manageToken,
+          slug,
+          brandColor: business.brandColor,
+          showcase: isShowcase(business),
+        });
+        leaving = true;
+        window.location.assign(result.payment.checkoutUrl);
+        return;
+      }
       setDone(result);
     } catch (err) {
       const message = err instanceof Error ? err.message : "Error inesperado";
       await reloadSlots();
       setError(message);
     } finally {
-      setLoading(false);
+      if (!leaving) setLoading(false);
     }
   }
 
@@ -446,6 +474,18 @@ export default function PublicPage({
     .filter(Boolean)
     .join(" · ");
   const member = eligible.find((m) => m.id === memberId);
+  // Lo que se paga al reservar, con la misma regla con que se cobra
+  // (depositFor); null si se paga todo en el local
+  const deposit =
+    business.deposit &&
+    depositFor(
+      selected.map((s) => s.price),
+      business.deposit.percent,
+    );
+  const charge = deposit && deposit.amount > 0 ? deposit : null;
+  const atBusiness = charge ? charge.total - charge.amount : 0;
+  const unpriced = selected.some((s) => s.price === null);
+  const policy = business.deposit?.policy.trim();
 
   function toggleService(id: string) {
     setServiceIds((ids) =>
@@ -465,85 +505,62 @@ export default function PublicPage({
     return (
       <PublicFrame business={business}>
         <main className="mx-auto w-full max-w-md px-6 py-10">
-          {/* Un comprobante: arriba, sobre el color del negocio, el día y la
-            hora en grande (lo que el cliente necesita recordar); abajo el
-            detalle y, tras el corte punteado, el enlace para gestionarla */}
-          <div className="overflow-hidden rounded-card border border-line bg-white">
-            <div className="bg-brand px-6 pt-5 pb-6 text-brand-fg">
-              <h1 className="flex items-center gap-2 font-semibold">
-                <CheckIcon className="h-5 w-5 shrink-0" />
-                ¡Reserva confirmada!
-              </h1>
-              <p className="mt-5 text-brand-fg/85">
-                {capitalize(longDate(done.startsAt, tz))}
-              </p>
-              <p className="mt-1 time text-6xl leading-none">
-                {fmt(done.startsAt)}
-              </p>
-              <p className="mt-3 text-brand-fg/85">En {business.name}</p>
+          <BookingReceipt
+            state="confirmed"
+            title="¡Reserva confirmada!"
+            date={capitalize(longDate(done.startsAt, tz))}
+            time={fmt(done.startsAt)}
+            businessName={business.name}
+            rows={[
+              {
+                label: selected.length > 1 ? "Servicios" : "Servicio",
+                value: selected.map((s) => s.name).join(" + "),
+              },
+              ...(member ? [{ label: "Con", value: member.displayName }] : []),
+              ...(business.address
+                ? [
+                    {
+                      label: "Dónde",
+                      value: (
+                        <a
+                          href={mapsUrl(business.address)}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="underline decoration-gray-300 underline-offset-4 hover:decoration-current"
+                        >
+                          {business.address}
+                        </a>
+                      ),
+                    },
+                  ]
+                : []),
+            ]}
+          >
+            <p className="text-sm font-medium text-gray-800">
+              Guarda este enlace para ver o cancelar tu reserva
+            </p>
+            <p className="mt-1 break-all text-xs text-gray-500">{link}</p>
+            <div className="mt-3 flex gap-2">
+              <Link
+                href={`/reserva/${done.manageToken}`}
+                className="inline-flex min-h-10 items-center rounded-control bg-brand px-3 text-sm font-medium text-brand-fg hover:bg-brand-hover"
+              >
+                Abrir mi reserva
+              </Link>
+              <button
+                type="button"
+                onClick={() =>
+                  navigator.clipboard
+                    .writeText(link)
+                    .then(() => setCopied(true))
+                    .catch(() => {})
+                }
+                className="inline-flex min-h-10 items-center rounded-control border border-gray-300 bg-white px-3 text-sm font-medium text-gray-700 hover:bg-gray-50"
+              >
+                {copied ? "Copiado" : "Copiar enlace"}
+              </button>
             </div>
-
-            <dl className="divide-y divide-line px-6 text-sm">
-              <div className="flex justify-between gap-4 py-3">
-                <dt className="text-gray-600">
-                  {selected.length > 1 ? "Servicios" : "Servicio"}
-                </dt>
-                <dd className="text-right font-medium">
-                  {selected.map((s) => s.name).join(" + ")}
-                </dd>
-              </div>
-              {member && (
-                <div className="flex justify-between gap-4 py-3">
-                  <dt className="text-gray-600">Con</dt>
-                  <dd className="text-right font-medium">
-                    {member.displayName}
-                  </dd>
-                </div>
-              )}
-              {business.address && (
-                <div className="flex justify-between gap-4 py-3">
-                  <dt className="text-gray-600">Dónde</dt>
-                  <dd className="text-right">
-                    <a
-                      href={mapsUrl(business.address)}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="font-medium underline decoration-gray-300 underline-offset-4 hover:decoration-current"
-                    >
-                      {business.address}
-                    </a>
-                  </dd>
-                </div>
-              )}
-            </dl>
-
-            <div className="border-t border-dashed border-gray-300 bg-paper px-6 py-5">
-              <p className="text-sm font-medium text-gray-800">
-                Guarda este enlace para ver o cancelar tu reserva
-              </p>
-              <p className="mt-1 break-all text-xs text-gray-500">{link}</p>
-              <div className="mt-3 flex gap-2">
-                <Link
-                  href={`/reserva/${done.manageToken}`}
-                  className="inline-flex min-h-10 items-center rounded-control bg-brand px-3 text-sm font-medium text-brand-fg hover:bg-brand-hover"
-                >
-                  Abrir mi reserva
-                </Link>
-                <button
-                  type="button"
-                  onClick={() =>
-                    navigator.clipboard
-                      .writeText(link)
-                      .then(() => setCopied(true))
-                      .catch(() => {})
-                  }
-                  className="inline-flex min-h-10 items-center rounded-control border border-gray-300 bg-white px-3 text-sm font-medium text-gray-700 hover:bg-gray-50"
-                >
-                  {copied ? "Copiado" : "Copiar enlace"}
-                </button>
-              </div>
-            </div>
-          </div>
+          </BookingReceipt>
         </main>
       </PublicFrame>
     );
@@ -863,6 +880,30 @@ export default function PublicPage({
                 {member && ` · con ${member.displayName}`}
               </p>
               <p className="mt-0.5 text-gray-600">{summary}</p>
+              {charge && (
+                // Cuánto se paga y dónde, tras un corte como el del comprobante
+                <dl className="mt-3 flex flex-col gap-1 border-t border-dashed border-brand/30 pt-3">
+                  <div className="flex items-baseline justify-between gap-3">
+                    <dt className="text-gray-700">Ahora, con Mercado Pago</dt>
+                    <dd className="font-semibold tabular-nums text-gray-900">
+                      {formatPrice(charge.amount)}
+                    </dd>
+                  </div>
+                  {atBusiness > 0 && (
+                    <div className="flex items-baseline justify-between gap-3">
+                      <dt className="text-gray-700">En el local</dt>
+                      <dd className="tabular-nums text-gray-700">
+                        {formatPrice(atBusiness)}
+                      </dd>
+                    </div>
+                  )}
+                  {unpriced && (
+                    <p className="text-gray-600">
+                      Los servicios sin precio se pagan en el local.
+                    </p>
+                  )}
+                </dl>
+              )}
             </div>
             <div className="flex flex-col gap-3">
               <Field label="Nombre">
@@ -890,13 +931,35 @@ export default function PublicPage({
                   onChange={(e) => setForm({ ...form, phone: e.target.value })}
                 />
               </Field>
+              {charge && policy && (
+                <div className="mt-1 text-sm">
+                  <p className="font-medium text-gray-900">
+                    Política de devolución
+                  </p>
+                  <p className="mt-0.5 whitespace-pre-line break-words text-gray-600">
+                    {policy}
+                  </p>
+                </div>
+              )}
               {error && <p className="text-sm text-red-600">{error}</p>}
               <Button
                 disabled={loading}
                 className="mt-1 h-11 w-full bg-brand text-brand-fg hover:bg-brand-hover"
               >
-                {loading ? "Reservando..." : "Confirmar reserva"}
+                {charge
+                  ? loading
+                    ? "Abriendo Mercado Pago..."
+                    : `Pagar ${formatPrice(charge.amount)} y reservar`
+                  : loading
+                    ? "Reservando..."
+                    : "Confirmar reserva"}
               </Button>
+              {charge && (
+                <p className="text-sm text-gray-600">
+                  Tienes {PAY_WINDOW_MIN} minutos para pagar en Mercado Pago.
+                  Mientras, la hora queda guardada para ti.
+                </p>
+              )}
               <p className="text-xs text-gray-500">
                 Al reservar aceptas que {business.name} use tus datos para
                 gestionar tu reserva. Más información en la{" "}
