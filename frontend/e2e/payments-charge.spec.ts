@@ -217,7 +217,9 @@ test("en la página pública: ve el abono, vuelve sin pagar, paga y ve su reserv
   const summary = page.locator("form dl");
   await expect(summary).toContainText("Ahora, con Mercado Pago$6.000");
   await expect(summary).toContainText("En el local$14.000");
-  await expect(page.getByText("Se devuelve avisando 24 h antes.")).toBeVisible();
+  await expect(
+    page.getByText("Se devuelve avisando 24 h antes."),
+  ).toBeVisible();
   await page.getByLabel("Nombre").fill("Clienta Navegador");
   await page.getByLabel("Correo").fill(`navegador-${run}@test.local`);
   await page.getByRole("button", { name: "Pagar $6.000 y reservar" }).click();
@@ -248,7 +250,9 @@ test("en la página pública: ve el abono, vuelve sin pagar, paga y ve su reserv
   const paidRows = page.locator("dl");
   await expect(paidRows).toContainText("Pagaste con Mercado Pago$6.000");
   await expect(paidRows).toContainText("En el local$14.000");
-  await expect(page.getByText("Se devuelve avisando 24 h antes.")).toBeVisible();
+  await expect(
+    page.getByText("Se devuelve avisando 24 h antes."),
+  ).toBeVisible();
   // Al cancelar avisa que la devolución depende de la política (no cancela)
   const question = new Promise<string>((resolve) =>
     page.once("dialog", (dialog) => {
@@ -288,6 +292,7 @@ async function bookUnpaid(customer: string) {
   });
   expect(booked.status()).toBe(201);
   return (await booked.json()) as {
+    id: string;
     manageToken: string;
     payment: { checkoutUrl: string };
   };
@@ -302,10 +307,9 @@ test("la página de la reserva por pagar: se paga desde ahí o se cancela", asyn
   await expect(page.getByText("Por pagar", { exact: true })).toBeVisible();
   await expect(page.locator("dl")).toContainText("Por pagar ahora$6.000");
   await expect(page.getByText("Tienes hasta las")).toBeVisible();
-  await expect(page.getByRole("link", { name: "Pagar $6.000" })).toHaveAttribute(
-    "href",
-    booking.payment.checkoutUrl,
-  );
+  await expect(
+    page.getByRole("link", { name: "Pagar $6.000" }),
+  ).toHaveAttribute("href", booking.payment.checkoutUrl);
   await page.getByRole("button", { name: "Ya pagué, revisar" }).click();
   await expect(page.getByText("Todavía no vemos el pago")).toBeVisible();
 
@@ -317,7 +321,9 @@ test("la página de la reserva por pagar: se paga desde ahí o se cancela", asyn
   expect(paid.status).toBe(303);
   await page.getByRole("button", { name: "Ya pagué, revisar" }).click();
   await expect(page.getByText("Confirmada", { exact: true })).toBeVisible();
-  await expect(page.locator("dl")).toContainText("Pagaste con Mercado Pago$6.000");
+  await expect(page.locator("dl")).toContainText(
+    "Pagaste con Mercado Pago$6.000",
+  );
   await expect(page.getByRole("link", { name: "Pagar $6.000" })).toHaveCount(0);
 
   // Otra por pagar se cancela antes de pagarla: ya no se puede pagar
@@ -327,11 +333,82 @@ test("la página de la reserva por pagar: se paga desde ahí o se cancela", asyn
   await page.getByRole("button", { name: "Cancelar reserva" }).click();
   await expect(page.getByText("Cancelada", { exact: true })).toBeVisible();
   await expect(
-    page.getByText("La reserva se canceló antes del pago. No se te cobró nada."),
+    page.getByText(
+      "La reserva se canceló antes del pago. No se te cobró nada.",
+    ),
   ).toBeVisible();
   await expect(page.getByRole("link", { name: /^Pagar/ })).toHaveCount(0);
   const view = await (
     await anon.get(`/public/bookings/${other.manageToken}`)
   ).json();
-  expect(view.payment).toMatchObject({ status: "CANCELLED", checkoutUrl: null });
+  expect(view.payment).toMatchObject({
+    status: "CANCELLED",
+    checkoutUrl: null,
+  });
+});
+
+test("la Agenda muestra el pago y confirma sin pago una reserva por pagar", async ({
+  page,
+}) => {
+  test.skip(!charging, "el negocio no quedó cobrando (primera prueba)");
+  const booking = await bookUnpaid("Agenda Sin Pago");
+
+  // Por pagar no se completa ni se marca "No se presentó"
+  for (const status of ["COMPLETED", "NO_SHOW"])
+    expect(
+      (
+        await owner.patch(`/agenda/${booking.id}/status`, { data: { status } })
+      ).status(),
+    ).toBe(409);
+  expect((await owner.post(`/agenda/${booking.id}/complete`)).status()).toBe(
+    409,
+  );
+
+  // La dueña entra al panel con la sesión de la API
+  await page.context().addCookies((await owner.storageState()).cookies);
+  await page.goto(`/dashboard/agenda?date=${date}`);
+  const card = page
+    .getByRole("listitem")
+    .filter({ hasText: "Agenda Sin Pago" });
+  await expect(card.getByText("Por pagar", { exact: true })).toBeVisible();
+  await expect(card).toContainText(
+    "Por pagar $6.000 · si no paga, la hora se libera a las",
+  );
+  await expect(card.getByRole("button", { name: "Completada" })).toHaveCount(0);
+  await expect(
+    card.getByRole("button", { name: "No se presentó" }),
+  ).toHaveCount(0);
+  await expect(card.getByRole("button", { name: "Cancelar" })).toBeVisible();
+
+  // La de la primera prueba, pagada con abono
+  await expect(
+    page.getByRole("listitem").filter({ hasText: "Clienta Cobro" }),
+  ).toContainText("Abono pagado $6.000 · $14.000 en el local");
+
+  // Confirmar sin pago: pregunta, cancela el cobro y queda confirmada
+  page.once("dialog", (dialog) => {
+    expect(dialog.message()).toContain("sin el pago en línea");
+    void dialog.accept();
+  });
+  await card.getByRole("button", { name: "Confirmar sin pago" }).click();
+  await expect(card.getByText("Confirmada", { exact: true })).toBeVisible();
+  await expect(card).toContainText("Confirmada sin el pago en línea");
+  await expect(card.getByRole("button", { name: "Completada" })).toBeVisible();
+
+  // Ya no se puede pagar en Mercado Pago, y el cliente ve que se confirmó
+  const pay = await fetch(`${booking.payment.checkoutUrl}/pay`, {
+    method: "POST",
+    redirect: "manual",
+  });
+  expect(pay.status).toBe(409);
+  const view = await (
+    await anon.get(`/public/bookings/${booking.manageToken}`)
+  ).json();
+  expect(view.status).toBe("CONFIRMED");
+  expect(view.payment).toMatchObject({ status: "WAIVED", checkoutUrl: null });
+  await page.goto(`/reserva/${booking.manageToken}`);
+  await expect(page.getByText("Confirmada", { exact: true })).toBeVisible();
+  await expect(
+    page.getByText("confirmó tu reserva sin el pago en línea"),
+  ).toBeVisible();
 });
