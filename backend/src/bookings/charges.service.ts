@@ -118,15 +118,8 @@ export class ChargesService implements OnModuleInit, OnModuleDestroy {
     },
     prices: (number | null)[],
   ): Promise<Quote | null> {
-    if (business.depositPercent === null || !this.payments.chargesEnabled) {
-      return null;
-    }
-    const account = await this.prisma.paymentAccount.findUnique({
-      where: { businessId: business.id },
-      select: { accessToken: true },
-    });
-    if (!account?.accessToken) return null;
-    const { total, amount } = depositFor(prices, business.depositPercent);
+    if (!(await this.payments.charges(business))) return null;
+    const { total, amount } = depositFor(prices, business.depositPercent!);
     if (amount <= 0) return null;
     return { amount, total, policyText: business.paymentPolicy ?? '' };
   }

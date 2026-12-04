@@ -2,8 +2,10 @@ import {
   BadRequestException,
   Injectable,
   NotFoundException,
+  Optional,
 } from '@nestjs/common';
 import { DateTime } from 'luxon';
+import { PaymentsService } from '../payments/payments.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { StorageService } from '../storage/storage.service';
 import { MAX_SERVICES_PER_BOOKING } from './booking-limits';
@@ -19,6 +21,9 @@ export class AvailabilityService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly storage: StorageService,
+    // Para decir en la página pública si se paga al reservar. Sin él (en
+    // pruebas) no se cobra
+    @Optional() private readonly payments?: PaymentsService,
   ) {}
 
   async getSlots(
@@ -134,9 +139,12 @@ export class AvailabilityService {
     const business = await this.prisma.business.findUnique({
       where: { slug },
       select: {
+        id: true,
         name: true,
         slug: true,
         demo: true,
+        depositPercent: true,
+        paymentPolicy: true,
         timezone: true,
         phone: true,
         address: true,
@@ -172,21 +180,36 @@ export class AvailabilityService {
       },
     });
     if (!business) throw new NotFoundException('Negocio no encontrado');
-    const [acceptsBookings, days] = await Promise.all([
+    const [acceptsBookings, days, charges] = await Promise.all([
       this.acceptsBookings({ slug }),
       this.dailyHours(
         { slug, timezone: business.timezone },
         business.members.map((m) => m.id),
         PUBLIC_DAYS,
       ),
+      this.payments?.charges(business) ?? false,
     ]);
     const services = business.services.map(({ imageKey, ...s }) => ({
       ...s,
       imageUrl: this.storage.urlFor(imageKey),
     }));
-    const { logoKey, logoFullKey, ...rest } = business;
+    const {
+      id: _,
+      logoKey,
+      logoFullKey,
+      depositPercent,
+      paymentPolicy,
+      ...rest
+    } = business;
     return {
       ...rest,
+      // Si se paga al reservar: el porcentaje sobre los servicios con precio
+      // (depositFor) y la política del negocio, que el cliente acepta. null si
+      // no se cobra (sin porcentaje, sin cuenta conectada o cobros apagados)
+      deposit:
+        charges && depositPercent !== null
+          ? { percent: depositPercent, policy: paymentPolicy ?? '' }
+          : null,
       logoUrl: this.storage.urlFor(logoKey),
       // Original con su proporción, para la Vitrina (null en logos anteriores)
       logoFullUrl: this.storage.urlFor(logoFullKey),

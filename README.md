@@ -243,6 +243,8 @@ npm run e2e
 
 Levanta el backend con `THROTTLE_LIMIT=1000`: en las pruebas todas las peticiones del navegador llegan con la misma IP y el límite normal (60 por minuto, y 20 en la ruta de reservar) se alcanza. El CI las corre en el job `e2e` en cada PR.
 
+El cobro al reservar (`payments-charge.spec.ts`) usa un Mercado Pago simulado. Sin él, en local esa prueba se salta. Para correrla, levanta el simulador (`node e2e/fake-mercadopago.mjs`, en el puerto 3999) y el backend con `MP_API_URL=http://localhost:3999`, `MP_AUTH_URL=http://localhost:3999/authorization`, `MP_CLIENT_ID` y `MP_CLIENT_SECRET` con cualquier valor y `PAYMENTS_ENC_KEY` (32 bytes en base64). El backend acepta esas direcciones solo si son locales.
+
 ### Problemas comunes
 
 | Síntoma                                 | Causa y solución                                                                                                                                                           |

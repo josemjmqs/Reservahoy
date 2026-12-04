@@ -5,6 +5,7 @@ import {
   createOrder,
   getOrder,
   exchangeCode,
+  localOverride,
   MercadoPagoError,
   newVerifier,
   refreshTokens,
@@ -132,6 +133,31 @@ describe('Mercado Pago', () => {
     ).catch((x: unknown) => x)) as MercadoPagoError;
     expect(e).toBeInstanceOf(MercadoPagoError);
     expect(JSON.stringify(e) + e.message).not.toContain('APP_USR');
+  });
+});
+
+describe('Mercado Pago simulado (solo en las pruebas e2e)', () => {
+  it('acepta solo una dirección http local', () => {
+    expect(localOverride('http://localhost:3999')).toBe(
+      'http://localhost:3999',
+    );
+    expect(localOverride('http://127.0.0.1:3999/')).toBe(
+      'http://127.0.0.1:3999',
+    );
+    expect(localOverride('http://localhost:3999/authorization')).toBe(
+      'http://localhost:3999/authorization',
+    );
+    for (const value of [
+      undefined,
+      '',
+      'no es una dirección',
+      'https://localhost:3999',
+      'http://mercadopago.example.com',
+      'http://localhost.example.com',
+      'http://10.0.0.5:3999',
+    ]) {
+      expect(localOverride(value)).toBeNull();
+    }
   });
 });
 
