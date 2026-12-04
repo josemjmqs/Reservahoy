@@ -1,13 +1,18 @@
-import { ServiceUnavailableException } from '@nestjs/common';
+import {
+  ServiceUnavailableException,
+  UnauthorizedException,
+} from '@nestjs/common';
 import type { ConfigService } from '@nestjs/config';
 import { PrismaClient } from '@prisma/client';
-import { randomBytes } from 'crypto';
+import { createHmac, randomBytes } from 'crypto';
 import { DateTime } from 'luxon';
 import { AgendaService } from '../agenda/agenda.service';
 import { AvailabilityService } from '../availability/availability.service';
 import type {
   BookingEmailData,
   NotificationsService,
+  UnmatchedPaymentCustomerEmailData,
+  UnmatchedPaymentOwnerEmailData,
 } from '../notifications/notifications.service';
 import { PaymentsService } from '../payments/payments.service';
 import { encryptToken } from '../payments/token-cipher';
@@ -27,14 +32,27 @@ const ENV: Record<string, string> = {
   MP_CLIENT_SECRET: 'secreto',
   PAYMENTS_ENC_KEY: key.toString('base64'),
   FRONTEND_URL: 'https://reservahoy.cl',
+  MP_WEBHOOK_SECRET: 'secreto-avisos',
 };
 const config = (vars: Record<string, string>) =>
   ({ get: (k: string) => vars[k] }) as unknown as ConfigService;
 
 const confirmed: BookingEmailData[] = [];
+const unmatched = {
+  customer: [] as UnmatchedPaymentCustomerEmailData[],
+  owner: [] as UnmatchedPaymentOwnerEmailData[],
+};
 const notifications = {
   bookingConfirmed: (d: BookingEmailData) => {
     confirmed.push(d);
+    return Promise.resolve();
+  },
+  unmatchedPaymentForCustomer: (d: UnmatchedPaymentCustomerEmailData) => {
+    unmatched.customer.push(d);
+    return Promise.resolve();
+  },
+  unmatchedPaymentForOwner: (d: UnmatchedPaymentOwnerEmailData) => {
+    unmatched.owner.push(d);
     return Promise.resolve();
   },
   newBookingForStaff: () => Promise.resolve(),
@@ -116,7 +134,7 @@ const availability = new AvailabilityService(db, storage);
 const payments = new PaymentsService(db, notifications, config(ENV));
 payments.http = (async (url: string, init?: RequestInit) =>
   fakeHttp(url, init)) as unknown as typeof fetch;
-const charges = new ChargesService(db, payments, config(ENV));
+const charges = new ChargesService(db, payments, notifications, config(ENV));
 const bookings = new BookingsService(
   db,
   availability,
@@ -160,6 +178,12 @@ const orderOf = async (bookingId: string) =>
   mp.orders.get((await paymentOf(bookingId)).orderId!)!;
 const free = async (time: string) =>
   (await availability.getSlots(slug, [corte], date)).slots.includes(at(time));
+// Los avisos por correo salen sin esperar
+async function until(check: () => boolean) {
+  for (let i = 0; i < 100 && !check(); i++) {
+    await new Promise((r) => setTimeout(r, 20));
+  }
+}
 const connect = () =>
   prisma.paymentAccount.upsert({
     where: { businessId },
@@ -217,6 +241,8 @@ beforeAll(async () => {
 
 beforeEach(async () => {
   confirmed.length = 0;
+  unmatched.customer.length = 0;
+  unmatched.owner.length = 0;
   mp.created.length = 0;
   mp.down = false;
   mp.unauthorized = false;
@@ -335,7 +361,7 @@ describe('reservar con cobro', () => {
       availability,
       notifications,
       noPush,
-      new ChargesService(db, off, config(ENV)),
+      new ChargesService(db, off, notifications, config(ENV)),
     );
     const r = await offBookings.create(slug, {
       serviceIds: [corte],
@@ -512,6 +538,34 @@ describe('vencimiento', () => {
     const view = await manage.syncPayment(r.manageToken);
     expect(view.status).toBe('CANCELLED');
     expect(view.payment?.status).toBe('UNMATCHED');
+
+    // Correo al cliente y a la dueña, una sola vez
+    await until(() => unmatched.owner.length > 0);
+    expect(unmatched.customer).toEqual([
+      expect.objectContaining({
+        to: expect.stringMatching(/^charge-\d+-.*@test\.local$/),
+        customerName: 'Clienta Pérez',
+        amount: 6000,
+        serviceName: 'Corte + Lavado',
+        reason: 'taken',
+      }),
+    ]);
+    expect(unmatched.owner).toEqual([
+      expect.objectContaining({
+        to: `charge-owner-${run}@test.local`,
+        recipientName: 'Ana',
+        memberName: 'Ana',
+        customerName: 'Clienta Pérez',
+        amount: 6000,
+        reason: 'taken',
+      }),
+    ]);
+    await manage.syncPayment(r.manageToken);
+    await new Promise((res) => setTimeout(res, 50));
+    expect(unmatched.customer).toHaveLength(1);
+    expect(unmatched.owner).toHaveLength(1);
+    // La única confirmación es la de la otra clienta, sin pago
+    expect(confirmed.filter((c) => c.paid)).toHaveLength(0);
   });
 
   it('al arrancar retoma los pagos pendientes y vence los atrasados', async () => {
@@ -542,6 +596,9 @@ describe('cancelar una reserva por pagar', () => {
     const view = await manage.syncPayment(r.manageToken);
     expect(view.status).toBe('CANCELLED');
     expect(view.payment?.status).toBe('UNMATCHED');
+    await until(() => unmatched.owner.length > 0);
+    expect(unmatched.customer[0]).toMatchObject({ reason: 'cancelled' });
+    expect(unmatched.owner[0]).toMatchObject({ reason: 'cancelled' });
   });
 
   it('el negocio desde la agenda', async () => {
@@ -558,5 +615,90 @@ describe('cancelar una reserva por pagar', () => {
     await manage.cancel(r.manageToken);
     expect((await paymentOf(r.id)).status).toBe('APPROVED');
     expect((await bookingOf(r.id)).status).toBe('CANCELLED');
+  });
+});
+
+describe('aviso de Mercado Pago (webhook)', () => {
+  // Firma como la de Mercado Pago: el data.id llega en mayúsculas y se firma
+  // en minúsculas
+  const signed = (dataId: string, secret = ENV.MP_WEBHOOK_SECRET) => {
+    const ts = String(Math.floor(Date.now() / 1000));
+    const requestId = `req-${n++}`;
+    const v1 = createHmac('sha256', secret)
+      .update(`id:${dataId.toLowerCase()};request-id:${requestId};ts:${ts};`)
+      .digest('hex');
+    return { signature: `ts=${ts},v1=${v1}`, requestId, dataId };
+  };
+
+  it('confirma la reserva consultando la order, una sola vez', async () => {
+    const r = await book('14:00');
+    const order = await orderOf(r.id);
+    order.status = 'processed';
+    await charges.webhook('order', signed(order.id.toUpperCase()));
+    expect((await bookingOf(r.id)).status).toBe('CONFIRMED');
+    expect((await paymentOf(r.id)).status).toBe('APPROVED');
+    expect(confirmed).toHaveLength(1);
+    // Mercado Pago repite el aviso: no vuelve a avisar
+    await charges.webhook('order', signed(order.id));
+    expect(confirmed).toHaveLength(1);
+  });
+
+  it('lo que dice el aviso no cuenta: una order sin pagar sigue por pagar', async () => {
+    const r = await book('14:30');
+    await charges.webhook('order', signed((await orderOf(r.id)).id));
+    expect((await bookingOf(r.id)).status).toBe('PENDING');
+  });
+
+  it('rechaza una firma que no coincide (401) y no consulta nada', async () => {
+    const r = await book('15:00');
+    const order = await orderOf(r.id);
+    order.status = 'processed';
+    await expect(
+      charges.webhook('order', signed(order.id, 'otra-clave')),
+    ).rejects.toBeInstanceOf(UnauthorizedException);
+    await expect(
+      charges.webhook('order', { ...signed(order.id), dataId: 'ORD-OTRA' }),
+    ).rejects.toBeInstanceOf(UnauthorizedException);
+    expect((await bookingOf(r.id)).status).toBe('PENDING');
+  });
+
+  it('sin la clave secreta responde 503, así Mercado Pago reintenta', async () => {
+    const { MP_WEBHOOK_SECRET: _, ...noSecret } = ENV;
+    const unset = new ChargesService(
+      db,
+      payments,
+      notifications,
+      config(noSecret),
+    );
+    await expect(
+      unset.webhook('order', signed('ORD-X')),
+    ).rejects.toBeInstanceOf(ServiceUnavailableException);
+  });
+
+  it('otro tipo de aviso o una order que no es nuestra: 200 sin hacer nada', async () => {
+    const r = await book('15:30');
+    const order = await orderOf(r.id);
+    order.status = 'processed';
+    await expect(
+      charges.webhook('payment', signed(order.id)),
+    ).resolves.toBeUndefined();
+    expect((await bookingOf(r.id)).status).toBe('PENDING');
+    await expect(
+      charges.webhook('order', signed('ORD-DE-OTRA-APP')),
+    ).resolves.toBeUndefined();
+  });
+
+  it('si Mercado Pago no responde al consultar, 503 para que avise de nuevo', async () => {
+    const r = await book('16:00');
+    const order = await orderOf(r.id);
+    order.status = 'processed';
+    mp.down = true;
+    await expect(
+      charges.webhook('order', signed(order.id)),
+    ).rejects.toBeInstanceOf(ServiceUnavailableException);
+    expect((await bookingOf(r.id)).status).toBe('PENDING');
+    mp.down = false;
+    await charges.webhook('order', signed(order.id));
+    expect((await bookingOf(r.id)).status).toBe('CONFIRMED');
   });
 });
