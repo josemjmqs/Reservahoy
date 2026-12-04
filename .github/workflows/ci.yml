@@ -100,6 +100,12 @@ jobs:
       FRONTEND_URL: http://localhost:3001
       API_URL: http://localhost:3000
       THROTTLE_LIMIT: 1000
+      # Cobros contra el Mercado Pago simulado (frontend/e2e/fake-mercadopago.mjs,
+      # payments-charge.spec.ts). El backend solo acepta direcciones locales ahí
+      MP_API_URL: http://localhost:3999
+      MP_AUTH_URL: http://localhost:3999/authorization
+      MP_CLIENT_ID: e2e
+      MP_CLIENT_SECRET: e2e
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
@@ -109,6 +115,10 @@ jobs:
           cache-dependency-path: |
             backend/package-lock.json
             frontend/package-lock.json
+
+      - name: Mercado Pago simulado
+        working-directory: frontend
+        run: nohup node e2e/fake-mercadopago.mjs > ../fake-mercadopago.log 2>&1 &
 
       - name: Backend con datos de prueba
         working-directory: backend
@@ -121,6 +131,8 @@ jobs:
           # Claves VAPID de un solo uso para los avisos push (push.spec.ts y
           # api-isolation.spec.ts): se generan en cada corrida y solo sirven ahí
           eval "$(node -e "const k=require('web-push').generateVAPIDKeys();console.log('export VAPID_PUBLIC_KEY='+k.publicKey+' VAPID_PRIVATE_KEY='+k.privateKey)")"
+          # Clave de cifrado de los tokens de Mercado Pago, también de un solo uso
+          export PAYMENTS_ENC_KEY="$(node -e "console.log(require('crypto').randomBytes(32).toString('base64'))")"
           nohup node dist/main > ../backend.log 2>&1 &
 
       - name: Frontend
@@ -132,9 +144,9 @@ jobs:
 
       - name: Esperar a que respondan
         run: |
-          for url in http://localhost:3000/health http://localhost:3001/login; do
+          for url in http://localhost:3000/health http://localhost:3001/login http://localhost:3999/health; do
             for i in $(seq 1 30); do curl -sf "$url" > /dev/null && break; sleep 2; done
-            curl -sf "$url" > /dev/null || { cat backend.log frontend.log; exit 1; }
+            curl -sf "$url" > /dev/null || { cat backend.log frontend.log fake-mercadopago.log; exit 1; }
           done
 
       - name: Playwright
@@ -161,4 +173,5 @@ jobs:
             frontend/playwright-report
             backend.log
             frontend.log
+            fake-mercadopago.log
           retention-days: 7

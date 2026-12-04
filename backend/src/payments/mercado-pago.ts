@@ -1,8 +1,25 @@
 import { createHash, createHmac, randomBytes, timingSafeEqual } from 'crypto';
 
-const AUTHORIZE_URL = 'https://auth.mercadopago.cl/authorization';
-const TOKEN_URL = 'https://api.mercadopago.com/oauth/token';
-const ORDERS_URL = 'https://api.mercadopago.com/v1/orders';
+// Solo para las pruebas e2e: MP_API_URL y MP_AUTH_URL apuntan a un Mercado
+// Pago simulado (frontend/e2e/fake-mercadopago.mjs). Se acepta solo una
+// dirección http local: en producción, una variable mal puesta mandaría los
+// tokens de los negocios a otro servidor, así que se ignora. Se lee al llamar
+// (al cargar este archivo todavía no se leyó el .env)
+export function localOverride(value: string | undefined): string | null {
+  if (!value) return null;
+  try {
+    const url = new URL(value);
+    const local = ['localhost', '127.0.0.1', '[::1]'].includes(url.hostname);
+    return url.protocol === 'http:' && local ? value.replace(/\/+$/, '') : null;
+  } catch {
+    return null;
+  }
+}
+const apiUrl = () =>
+  localOverride(process.env.MP_API_URL) ?? 'https://api.mercadopago.com';
+const authorizeUrl = () =>
+  localOverride(process.env.MP_AUTH_URL) ??
+  'https://auth.mercadopago.cl/authorization';
 const TIMEOUT_MS = 10_000;
 
 export interface MercadoPagoApp {
@@ -55,7 +72,7 @@ export function authorizationUrl(
     code_challenge: challenge(verifier),
     code_challenge_method: 'S256',
   });
-  return `${AUTHORIZE_URL}?${query.toString()}`;
+  return `${authorizeUrl()}?${query.toString()}`;
 }
 
 interface TokenResponse {
@@ -74,7 +91,7 @@ async function requestTokens(
   let res: Response;
   let data: TokenResponse;
   try {
-    res = await http(TOKEN_URL, {
+    res = await http(`${apiUrl()}/oauth/token`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
@@ -200,7 +217,7 @@ async function orders(
   let res: Response;
   let data: OrderResponse;
   try {
-    res = await http(ORDERS_URL + path, {
+    res = await http(`${apiUrl()}/v1/orders${path}`, {
       method: init.method,
       headers: {
         Authorization: `Bearer ${token}`,
