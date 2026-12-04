@@ -1,6 +1,6 @@
 # Pago al reservar con Mercado Pago
 
-Estado: PR 1 (conectar la cuenta) , PR 2a-1 (cobrar al reservar, el núcleo en el backend) y PR 2a-2 (el aviso de Mercado Pago) hechos; el resto, sin implementar. Parte de la decisión de `CLAUDE.md` (Pendientes, "Pagos"): cobro directo, el negocio conecta su propia cuenta y Reservahoy nunca tiene el dinero. El proveedor elegido es Mercado Pago, con OAuth y Checkout Pro.
+Estado: PR 1 (conectar la cuenta) , PR 2a-1 (cobrar al reservar, el núcleo en el backend) , PR 2a-2 (el aviso de Mercado Pago) y PR 2b-1 (los datos para la página pública y la Agenda, y el Mercado Pago simulado de las e2e) hechos; el resto, sin implementar. Parte de la decisión de `CLAUDE.md` (Pendientes, "Pagos"): cobro directo, el negocio conecta su propia cuenta y Reservahoy nunca tiene el dinero. El proveedor elegido es Mercado Pago, con OAuth y Checkout Pro.
 
 ## Qué entra y qué no
 
@@ -93,7 +93,10 @@ PKCE y el rechazo (`invalid_grant`) quedaron comprobados con la aplicación de p
 Se divide en tres, todos desplegados apagados (sin claves no hay cuenta conectada y nadie cobra):
 - **2a-1 (hecho)**: el núcleo en el backend. `ChargesService` (`backend/src/bookings/charges.service.ts`): reservar con cobro, la vuelta del cliente (`POST /public/bookings/:token/payment`), el vencimiento y cancelar una reserva por pagar. Un pago que llega sin reserva queda `UNMATCHED` y avisa a Sentry, todavía sin correos.
 - **2a-2 (hecho)**: el aviso de Mercado Pago (`POST /payments/webhook`, `MP_WEBHOOK_SECRET`), los correos del `UNMATCHED` y un `@Throttle` propio en la ruta de reservar (20 por minuto por IP; con `THROTTLE_LIMIT`, el de las pruebas e2e, sube igual que el general).
-- **2b**: lo que ve el cliente (formulario, `/pago`, `/reserva/[token]`) y "Por pagar" en la Agenda.
+- **2b**: lo que ve el cliente, en tres partes (la etiqueta "Por pagar" de la Agenda pasa al PR 3, que la trabaja completa):
+  - **2b-1 (hecho)**: sin cambios en pantalla. `GET /public/:slug` trae `deposit` (`percent` y `policy`, o `null`) con la misma regla que el cobro (`PaymentsService.charges`, que usa también `ChargesService.quote`), y la Agenda trae el `payment` de cada reserva (estado, montos, `expiresAt`, `paidAt`). Para las e2e, `MP_API_URL` y `MP_AUTH_URL` apuntan a un Mercado Pago simulado (`frontend/e2e/fake-mercadopago.mjs`, que el CI levanta); el backend las acepta solo si son http locales (`localOverride`), así una variable mal puesta en producción no manda los tokens a otro lado. `payments-charge.spec.ts` recorre por la API conectar, cobrar, pagar y confirmar.
+  - **2b-2**: el formulario (cuánto se paga ahora y en el local, la política, "Pagar $X y reservar", en los dos estilos) y `/pago` (pantalla nueva, con el skill `frontend-design`; `pago` en `RESERVED_SLUGS`). El monto se calcula en el panel con la misma regla que `depositFor` (a `shared-rules.spec.ts`). La e2e hace la reserva completa en el navegador con el simulador, en un negocio propio (no el demo).
+  - **2b-3**: `/reserva/[token]`: "Por pagar" con el botón para pagar, o lo pagado.
 
 Sin el aviso (2a-1 solo), un pago igual se confirma: cuando el cliente vuelve o, a más tardar, al vencer, porque antes de liberar la hora se consulta la order.
 
