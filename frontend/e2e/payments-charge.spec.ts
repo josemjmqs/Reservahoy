@@ -5,14 +5,16 @@ import {
   type APIRequestContext,
 } from "@playwright/test";
 import { closeDb, createAccountToken, deleteBusinessBySlug } from "./db";
-import { workdayFrom } from "./helpers";
+import { openSlots, slotButtons, workdayFrom } from "./helpers";
 
-// Cobro al reservar de punta a punta por la API, con el Mercado Pago simulado
+// Cobro al reservar de punta a punta, con el Mercado Pago simulado
 // (e2e/fake-mercadopago.mjs): un negocio nuevo conecta su cuenta, elige cobrar
 // un abono, un cliente reserva, paga en la página de Mercado Pago y la reserva
-// se confirma. Corre con el backend levantado con MP_API_URL y MP_AUTH_URL
-// apuntando al simulador y las claves de cobros (el CI las pone; ver README).
-// En local, sin eso, se salta; en CI falla, para que no se salte sin aviso
+// se confirma. Primero por la API y después en el navegador, con la misma
+// cuenta (por eso en serie). Corre con el backend levantado con MP_API_URL y
+// MP_AUTH_URL apuntando al simulador, las claves de cobros y FRONTEND_URL en
+// este frontend (la vuelta a /pago; el CI las pone; ver README). En local, sin
+// eso, se salta; en CI falla, para que no se salte sin aviso
 
 const API = process.env.E2E_API_URL ?? "http://localhost:3000";
 const FAKE_MP = process.env.E2E_FAKE_MP_URL ?? "http://localhost:3999";
@@ -23,6 +25,10 @@ const date = workdayFrom(40);
 
 let owner: APIRequestContext;
 let anon: APIRequestContext;
+// El negocio quedó cobrando: la prueba del navegador lo usa
+let charging = false;
+
+test.describe.configure({ mode: "serial" });
 
 test.beforeAll(async () => {
   // IP propias: registrarse tiene un límite de 5 por minuto
@@ -195,4 +201,53 @@ test("un negocio que cobra: el cliente paga en Mercado Pago y la reserva se conf
     checkoutUrl: null,
   });
   expect((await agenda()).payment).toMatchObject({ status: "APPROVED" });
+  charging = true;
+});
+
+test("en la página pública: ve el abono, vuelve sin pagar, paga y ve su reserva en /pago", async ({
+  page,
+}) => {
+  test.skip(!charging, "el negocio no quedó cobrando (prueba anterior)");
+  await openSlots(page, { slug, category: [], service: "Corte", date });
+  await slotButtons(page).first().click();
+
+  // Antes de pagar: cuánto ahora, cuánto en el local y la política
+  const summary = page.locator("form dl");
+  await expect(summary).toContainText("Ahora, con Mercado Pago$6.000");
+  await expect(summary).toContainText("En el local$14.000");
+  await expect(page.getByText("Se devuelve avisando 24 h antes.")).toBeVisible();
+  await page.getByLabel("Nombre").fill("Clienta Navegador");
+  await page.getByLabel("Correo").fill(`navegador-${run}@test.local`);
+  await page.getByRole("button", { name: "Pagar $6.000 y reservar" }).click();
+
+  // En Mercado Pago vuelve sin pagar: la hora sigue guardada, por pagar
+  await page.waitForURL(`${FAKE_MP}/checkout/**`);
+  await page.getByRole("link", { name: "Volver sin pagar" }).click();
+  await expect(
+    page.getByRole("heading", { name: "Falta pagar para confirmar" }),
+  ).toBeVisible();
+  await expect(page).toHaveURL(/\/pago$/);
+  await expect(page.getByText("Tienes hasta las")).toBeVisible();
+  await page.getByRole("button", { name: "Ya pagué, revisar" }).click();
+  await expect(page.getByText("Todavía no vemos el pago")).toBeVisible();
+
+  // Vuelve a pagar desde /pago y paga
+  await page.getByRole("link", { name: "Pagar $6.000" }).click();
+  await page.getByRole("button", { name: "Pagar", exact: true }).click();
+  await expect(
+    page.getByRole("heading", { name: "¡Reserva confirmada!" }),
+  ).toBeVisible();
+  await expect(page.getByText("Pagaste")).toBeVisible();
+  await expect(page.getByRole("link", { name: "Abrir mi reserva" })).toHaveAttribute(
+    "href",
+    /^\/reserva\//,
+  );
+
+  // Ya pagada, este navegador no la guarda más
+  await page.reload();
+  await expect(
+    page.getByRole("heading", {
+      name: "No encontramos tu reserva en este navegador",
+    }),
+  ).toBeVisible();
 });

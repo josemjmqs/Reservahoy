@@ -38,6 +38,8 @@ const PUBLIC_PAGES = [
   "/reset-password?token=e2e",
   "/privacidad",
   "/terminos",
+  // Sin una reserva por pagar en este navegador: "revisa tu correo"
+  "/pago",
   `/${DEMO.slug}`,
 ];
 const OWNER_PAGES = [
