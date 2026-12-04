@@ -20,6 +20,7 @@ const RESERVED_SLUGS = [
   'privacidad',
   'terminos',
   'invitacion',
+  'pago',
   // el negocio de demostración (prisma/demo.mts) se crea directo en la base
   'demo',
 ];
