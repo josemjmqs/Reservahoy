@@ -82,6 +82,7 @@ const PUBLIC_ROUTES = [
   "GET /public/bookings/:token",
   "POST /public/bookings/:token/payment",
   "POST /public/bookings/:token/cancel",
+  "POST /payments/webhook",
   "GET /invitations/:token",
   "POST /invitations/:token/accept",
 ];

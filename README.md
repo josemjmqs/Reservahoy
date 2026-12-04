@@ -241,7 +241,7 @@ npx playwright install chromium webkit   # solo la primera vez
 npm run e2e
 ```
 
-Levanta el backend con `THROTTLE_LIMIT=1000`: en las pruebas todas las peticiones del navegador llegan con la misma IP y el límite normal (60 por minuto) se alcanza. El CI las corre en el job `e2e` en cada PR.
+Levanta el backend con `THROTTLE_LIMIT=1000`: en las pruebas todas las peticiones del navegador llegan con la misma IP y el límite normal (60 por minuto, y 20 en la ruta de reservar) se alcanza. El CI las corre en el job `e2e` en cada PR.
 
 ### Problemas comunes
 

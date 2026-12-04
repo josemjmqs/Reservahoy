@@ -8,6 +8,7 @@ import {
   MercadoPagoError,
   newVerifier,
   refreshTokens,
+  verifyWebhook,
 } from './mercado-pago';
 import { decryptToken, encryptToken, parseEncryptionKey } from './token-cipher';
 
@@ -218,5 +219,65 @@ describe('orders de Mercado Pago', () => {
     await expect(getOrder('t', 'ORD01', denied.http)).rejects.toMatchObject({
       rejected: true,
     });
+  });
+});
+
+describe('firma de los avisos de Mercado Pago', () => {
+  // HMAC-SHA256 de "id:ord01jq4s4kyz;request-id:2066b3d0-9e4f-4c3b-8a37;ts:1764800000;"
+  // con "clave-de-prueba", calculado aparte
+  const v1 = '64ef4e8d81ad844c13429f73930c272929d47d08372ecf3d224d0ef50cc29591';
+  const signed = {
+    signature: `ts=1764800000,v1=${v1}`,
+    requestId: '2066b3d0-9e4f-4c3b-8a37',
+    // Llega en mayúsculas y se firma en minúsculas
+    dataId: 'ORD01JQ4S4KYZ',
+  };
+
+  it('acepta la firma, con el data.id en minúsculas', () => {
+    expect(verifyWebhook('clave-de-prueba', signed)).toBe(true);
+    // Con espacios después de la coma, como en algunos ejemplos
+    expect(
+      verifyWebhook('clave-de-prueba', {
+        ...signed,
+        signature: `ts=1764800000, v1=${v1}`,
+      }),
+    ).toBe(true);
+  });
+
+  it('rechaza otra clave, otra order, otro request-id u otro ts', () => {
+    expect(verifyWebhook('otra-clave', signed)).toBe(false);
+    expect(
+      verifyWebhook('clave-de-prueba', { ...signed, dataId: 'ORD02' }),
+    ).toBe(false);
+    expect(
+      verifyWebhook('clave-de-prueba', { ...signed, requestId: 'x' }),
+    ).toBe(false);
+    expect(
+      verifyWebhook('clave-de-prueba', {
+        ...signed,
+        signature: `ts=1764800001,v1=${v1}`,
+      }),
+    ).toBe(false);
+  });
+
+  it('rechaza un aviso sin firma o con la firma mal formada, sin lanzar', () => {
+    for (const signature of [
+      undefined,
+      '',
+      `v1=${v1}`,
+      'ts=1764800000',
+      'ts=1764800000,v1=abc',
+      `ts=1764800000,v1=${v1.slice(0, 62)}zz`,
+    ]) {
+      expect(verifyWebhook('clave-de-prueba', { ...signed, signature })).toBe(
+        false,
+      );
+    }
+    expect(
+      verifyWebhook('clave-de-prueba', { ...signed, requestId: undefined }),
+    ).toBe(false);
+    expect(
+      verifyWebhook('clave-de-prueba', { ...signed, dataId: undefined }),
+    ).toBe(false);
   });
 });

@@ -1,6 +1,6 @@
 # Pago al reservar con Mercado Pago
 
-Estado: PR 1 (conectar la cuenta) y PR 2a-1 (cobrar al reservar, el núcleo en el backend) hechos; el resto, sin implementar. Parte de la decisión de `CLAUDE.md` (Pendientes, "Pagos"): cobro directo, el negocio conecta su propia cuenta y Reservahoy nunca tiene el dinero. El proveedor elegido es Mercado Pago, con OAuth y Checkout Pro.
+Estado: PR 1 (conectar la cuenta) , PR 2a-1 (cobrar al reservar, el núcleo en el backend) y PR 2a-2 (el aviso de Mercado Pago) hechos; el resto, sin implementar. Parte de la decisión de `CLAUDE.md` (Pendientes, "Pagos"): cobro directo, el negocio conecta su propia cuenta y Reservahoy nunca tiene el dinero. El proveedor elegido es Mercado Pago, con OAuth y Checkout Pro.
 
 ## Qué entra y qué no
 
@@ -92,7 +92,7 @@ PKCE y el rechazo (`invalid_grant`) quedaron comprobados con la aplicación de p
 
 Se divide en tres, todos desplegados apagados (sin claves no hay cuenta conectada y nadie cobra):
 - **2a-1 (hecho)**: el núcleo en el backend. `ChargesService` (`backend/src/bookings/charges.service.ts`): reservar con cobro, la vuelta del cliente (`POST /public/bookings/:token/payment`), el vencimiento y cancelar una reserva por pagar. Un pago que llega sin reserva queda `UNMATCHED` y avisa a Sentry, todavía sin correos.
-- **2a-2**: el aviso de Mercado Pago (`POST /payments/webhook`, `MP_WEBHOOK_SECRET`), los correos del `UNMATCHED` y un `@Throttle` propio en la ruta de reservar (configurable: las e2e reservan muchas veces seguidas).
+- **2a-2 (hecho)**: el aviso de Mercado Pago (`POST /payments/webhook`, `MP_WEBHOOK_SECRET`), los correos del `UNMATCHED` y un `@Throttle` propio en la ruta de reservar (20 por minuto por IP; con `THROTTLE_LIMIT`, el de las pruebas e2e, sube igual que el general).
 - **2b**: lo que ve el cliente (formulario, `/pago`, `/reserva/[token]`) y "Por pagar" en la Agenda.
 
 Sin el aviso (2a-1 solo), un pago igual se confirma: cuando el cliente vuelve o, a más tardar, al vencer, porque antes de liberar la hora se consulta la order.
@@ -106,21 +106,22 @@ Sin el aviso (2a-1 solo), un pago igual se confirma: cuando el cliente vuelve o,
 - La reserva y el `Payment` se crean en la misma transacción; la order se crea **después** (nunca una llamada externa dentro de la transacción). Si Mercado Pago falla, la reserva pasa a `CANCELLED` y se responde 503.
 - A Mercado Pago van el monto, "Reserva en {negocio}" y `external_reference` = id del `Payment`. Nunca nombre, correo, notas ni el nombre del servicio. Tampoco el `manageToken`, que permite cancelar: la vuelta es a `/pago`, que lo busca en `sessionStorage`; si se abrió en otro navegador, dice que revise su correo. `pago` va en `RESERVED_SLUGS`.
 - La order vence a los 15 minutos y la hora se retiene 20, para alcanzar a recibir el aviso.
-- Abuso: el límite de 3 reservas por hora por correo se mantiene (las que no se pagaron no cuentan, así el cliente puede reintentar), se suma un máximo de una `PENDING` por correo y negocio (reservar de nuevo suelta la anterior y cancela su order) y un `@Throttle` propio en la ruta (2a-2).
+- Abuso: el límite de 3 reservas por hora por correo se mantiene (las que no se pagaron no cuentan, así el cliente puede reintentar), se suma un máximo de una `PENDING` por correo y negocio (reservar de nuevo suelta la anterior y cancela su order) y un `@Throttle` propio en la ruta (2a-2, 20 por minuto por IP). Por comprobar en producción: el navegador llega al backend a través de Vercel (el rewrite de `/api`) y con `trust proxy` en 1 el backend podría estar viendo la IP de Vercel y no la del cliente. Vale para todos los límites por IP (también el del login), por eso este quedó en 20 y no más bajo.
 - Sin pagos en efectivo (`config.payment_method.not_allowed_types`: `ticket` y `atm`), que quedan pendientes por días. Por comprobar con Mercado Pago real que Chile los acepta así.
 - Si Mercado Pago rechaza el token al cobrar (401), es como si lo rechazara al renovar: la cuenta queda por reconectar, el negocio vuelve al pago en el local (`depositPercent` en `null`, así sigue recibiendo reservas) y se avisa a los dueños. Lo mismo al renovar.
 - `MP_ENABLED=false` corta los cobros nuevos: se reserva como sin cobro.
 
 ### Enterarse del pago
 Tres caminos llaman al mismo `syncPayment`, que consulta el pago en Mercado Pago y nunca confía en lo que llega:
-- **Aviso** `POST /payments/webhook` (en `PUBLIC_ROUTES`): verifica `x-signature` (con el `data.id` en minúsculas), usa `@SkipThrottle` (los avisos llegan desde pocas IP y el límite global es 60 por minuto) y no usa DTO (el `ValidationPipe` rechaza campos desconocidos). Responde 200 si no hay nada que hacer.
+- **Aviso** `POST /payments/webhook` (en `PUBLIC_ROUTES`): verifica `x-signature` (con el `data.id` en minúsculas), usa `@SkipThrottle` (los avisos llegan desde pocas IP y el límite global es 60 por minuto) y no usa DTO (el `ValidationPipe` rechaza campos desconocidos). Responde 200 si no hay nada que hacer (otro tipo de aviso, una order que no es nuestra), 401 si la firma no coincide, y 503 sin `MP_WEBHOOK_SECRET` o si Mercado Pago no responde al consultar la order, para que lo repita. No se mira el `ts` de la firma: un aviso repetido solo vuelve a consultar. Va en `bookings/payment-webhook.controller.ts` y no en `PaymentsModule`, que no puede importar `BookingsModule` (ciclo).
+- En la aplicación de Mercado Pago (PR 4): Webhooks hacia `https://<api>/payments/webhook` con el evento de orders y la clave secreta en `MP_WEBHOOK_SECRET` (Render). Falta comprobar con un aviso real que `?data.id` y `type=order` llegan como en la prueba.
 - **Vuelta del cliente** (`/pago`).
 - **Vencimiento**: un temporizador por pago en el proceso y una revisión al arrancar. No un sondeo periódico: mantendría despierta a Neon. Al vencer, primero cancela la order en Mercado Pago y recién después libera la hora; si no se pudo cancelar porque se pagó en ese momento, la reserva se confirma. Lo mismo al cancelar una reserva por pagar (el cliente o el negocio). Si Mercado Pago no responde, reintenta 3 veces en 5 minutos y después libera la hora.
 
 `syncPayment` exige que la cuenta, el monto, la moneda y la referencia coincidan. La confirmación es un `updateMany` condicional y solo quien pasa la reserva a `CONFIRMED` envía los correos, como al cancelar. Durante un despliegue puede haber dos procesos, y así no se repite.
 
 ### Pagó pero no hay reserva
-Cancelar la order antes de liberar la hora debería dejarlo en casos raros. Si el pago llega con la reserva vencida o cancelada, se intenta confirmarla de nuevo. Si choca con `booking_no_overlap`, o la canceló una persona, queda `UNMATCHED`: correo a los dueños y al cliente, y un aviso fijo en la Agenda hasta resolverlo. Igual con un segundo pago aprobado de la misma reserva. El negocio devuelve desde su cuenta.
+Cancelar la order antes de liberar la hora debería dejarlo en casos raros. Si el pago llega con la reserva vencida o cancelada, se intenta confirmarla de nuevo. Si choca con `booking_no_overlap`, o la canceló una persona, queda `UNMATCHED`: correo a los dueños (con los datos del cliente) y al cliente, una sola vez (2a-2), y un aviso fijo en la Agenda hasta resolverlo (PR 3). Igual con un segundo pago aprobado de la misma reserva. El negocio devuelve desde su cuenta.
 
 ### Página pública (los dos estilos)
 Antes del botón: cuánto se paga ahora, cuánto queda por pagar en el local y la política del negocio. El botón dice "Pagar $X y reservar". `/reserva/[token]` muestra "Por pagar" con el botón para pagar, o lo pagado. `/pago` es una pantalla nueva que ven los clientes: usa el skill `frontend-design`.

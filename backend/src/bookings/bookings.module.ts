@@ -8,6 +8,7 @@ import { NotificationsModule } from '../notifications/notifications.module';
 import { PushModule } from '../push/push.module';
 import { PaymentsModule } from '../payments/payments.module';
 import { ChargesService } from './charges.service';
+import { PaymentWebhookController } from './payment-webhook.controller';
 
 @Module({
   imports: [
@@ -16,7 +17,13 @@ import { ChargesService } from './charges.service';
     PushModule,
     PaymentsModule,
   ],
-  controllers: [BookingsController, ManageBookingController],
+  // El aviso de Mercado Pago va aquí y no en PaymentsModule: lo atiende
+  // ChargesService, y PaymentsModule no puede importar BookingsModule (ciclo)
+  controllers: [
+    BookingsController,
+    ManageBookingController,
+    PaymentWebhookController,
+  ],
   providers: [BookingsService, ManageBookingService, ChargesService],
   exports: [ChargesService],
 })
