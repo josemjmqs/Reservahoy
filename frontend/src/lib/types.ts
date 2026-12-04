@@ -62,6 +62,9 @@ export interface BookingResult {
   endsAt: string;
   status: BookingStatus;
   manageToken: string;
+  // Si se cobra al reservar: la reserva queda por pagar y el cliente sigue en
+  // la página de pago de Mercado Pago
+  payment?: { amount: number; total: number; checkoutUrl: string } | null;
 }
 
 export type BookingStatus =
@@ -125,6 +128,19 @@ export interface ManagedBooking {
     phone: string | null;
     address: string | null;
   };
+  // El cobro al reservar, si hubo; la dirección para pagar solo mientras está
+  // por pagar
+  payment?: ManagedPayment | null;
+}
+
+export interface ManagedPayment {
+  status: BookingPaymentStatus;
+  amount: number;
+  total: number;
+  policyText: string;
+  checkoutUrl: string | null;
+  expiresAt: string;
+  paidAt: string | null;
 }
 
 export interface TeamMember {

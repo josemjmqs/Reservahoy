@@ -83,7 +83,7 @@ export const newBookingsRadios = (page: Page) =>
     .getByRole("group", { name: "Correo cuando entra una reserva" })
     .getByRole("radio");
 
-const slotButtons = (page: Page) =>
+export const slotButtons = (page: Page) =>
   page.getByRole("button", { name: /^\d{1,2}:\d{2}/ });
 
 // Abre la página pública, elige un servicio y un día, y devuelve las horas ofrecidas
@@ -94,15 +94,19 @@ export async function openSlots(
     service,
     date,
     member,
+    slug = DEMO.slug,
   }: {
-    // la categoría, o la categoría y sus subcategorías: ["Cortes", "Hombre"]
+    // la categoría, o la categoría y sus subcategorías: ["Cortes", "Hombre"];
+    // [] para un servicio sin categoría
     category: string | string[];
     service: string;
     date: string;
     member?: string;
+    // otro negocio que el demo
+    slug?: string;
   },
 ): Promise<string[]> {
-  await page.goto(`/${DEMO.slug}`);
+  await page.goto(`/${slug}`);
   // las categorías parten cerradas; si ya está abierta, un clic más la cerraría
   for (const name of [category].flat()) {
     const categoryButton = page.getByRole("button", {
@@ -117,8 +121,10 @@ export async function openSlots(
     name: `Seleccionar ${service}`,
     exact: true,
   });
-  if (!(await add.count()))
-    await page.getByRole("button", { name: new RegExp(`^${service}`) }).click();
+  const row = page.getByRole("button", { name: new RegExp(`^${service}`) });
+  // Sin categorías que abrir, la página puede estar cargando todavía
+  await expect(add.or(row).first()).toBeVisible();
+  if (!(await add.count())) await row.click();
   await add.click();
   if (member)
     await page.getByRole("button", { name: member, exact: true }).click();
