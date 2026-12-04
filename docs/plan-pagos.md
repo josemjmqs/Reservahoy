@@ -1,6 +1,6 @@
 # Pago al reservar con Mercado Pago
 
-Estado: PR 1 (conectar la cuenta) , PR 2a-1 (cobrar al reservar, el núcleo en el backend) , PR 2a-2 (el aviso de Mercado Pago) , PR 2b-1 (los datos para la página pública y la Agenda, y el Mercado Pago simulado de las e2e) y PR 2b-2 (el formulario y `/pago`) hechos; el resto, sin implementar. Parte de la decisión de `CLAUDE.md` (Pendientes, "Pagos"): cobro directo, el negocio conecta su propia cuenta y Reservahoy nunca tiene el dinero. El proveedor elegido es Mercado Pago, con OAuth y Checkout Pro.
+Estado: PR 1 (conectar la cuenta) , PR 2a-1 (cobrar al reservar, el núcleo en el backend) , PR 2a-2 (el aviso de Mercado Pago) , PR 2b-1 (los datos para la página pública y la Agenda, y el Mercado Pago simulado de las e2e) , PR 2b-2 (el formulario y `/pago`) y PR 2b-3 (la página de la reserva) hechos; el resto, sin implementar. Parte de la decisión de `CLAUDE.md` (Pendientes, "Pagos"): cobro directo, el negocio conecta su propia cuenta y Reservahoy nunca tiene el dinero. El proveedor elegido es Mercado Pago, con OAuth y Checkout Pro.
 
 ## Qué entra y qué no
 
@@ -96,7 +96,7 @@ Se divide en tres, todos desplegados apagados (sin claves no hay cuenta conectad
 - **2b**: lo que ve el cliente, en tres partes (la etiqueta "Por pagar" de la Agenda pasa al PR 3, que la trabaja completa):
   - **2b-1 (hecho)**: sin cambios en pantalla. `GET /public/:slug` trae `deposit` (`percent` y `policy`, o `null`) con la misma regla que el cobro (`PaymentsService.charges`, que usa también `ChargesService.quote`), y la Agenda trae el `payment` de cada reserva (estado, montos, `expiresAt`, `paidAt`). Para las e2e, `MP_API_URL` y `MP_AUTH_URL` apuntan a un Mercado Pago simulado (`frontend/e2e/fake-mercadopago.mjs`, que el CI levanta); el backend las acepta solo si son http locales (`localOverride`), así una variable mal puesta en producción no manda los tokens a otro lado. `payments-charge.spec.ts` recorre por la API conectar, cobrar, pagar y confirmar.
   - **2b-2 (hecho)**: el formulario (cuánto se paga ahora y en el local, la política, "Pagar $X y reservar", en los dos estilos) y `/pago` (pantalla nueva, con el skill `frontend-design`; `pago` en `RESERVED_SLUGS`). El monto se calcula en el panel con la misma regla que `depositFor` (a `shared-rules.spec.ts`). La e2e hace la reserva completa en el navegador con el simulador, en un negocio propio (no el demo).
-  - **2b-3**: `/reserva/[token]`: "Por pagar" con el botón para pagar, o lo pagado.
+  - **2b-3 (hecho)**: `/reserva/[token]`: "Por pagar" con el botón para pagar y "Ya pagué, revisar" (al abrirla se revisa el pago en Mercado Pago), o lo pagado, lo que queda en el local y la política aceptada; un pago vencido, sin hora o devuelto dice en qué quedó. Cancelar una pagada avisa que la devolución depende de la política del negocio (el aviso a los dueños es del PR 3).
 
 Sin el aviso (2a-1 solo), un pago igual se confirma: cuando el cliente vuelve o, a más tardar, al vencer, porque antes de liberar la hora se consulta la order.
 
