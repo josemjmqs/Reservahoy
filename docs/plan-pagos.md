@@ -93,7 +93,7 @@ PKCE y el rechazo (`invalid_grant`) quedaron comprobados con la aplicación de p
 Se divide en tres, todos desplegados apagados (sin claves no hay cuenta conectada y nadie cobra):
 - **2a-1 (hecho)**: el núcleo en el backend. `ChargesService` (`backend/src/bookings/charges.service.ts`): reservar con cobro, la vuelta del cliente (`POST /public/bookings/:token/payment`), el vencimiento y cancelar una reserva por pagar. Un pago que llega sin reserva queda `UNMATCHED` y avisa a Sentry, todavía sin correos.
 - **2a-2 (hecho)**: el aviso de Mercado Pago (`POST /payments/webhook`, `MP_WEBHOOK_SECRET`), los correos del `UNMATCHED` y un `@Throttle` propio en la ruta de reservar (20 por minuto por IP; con `THROTTLE_LIMIT`, el de las pruebas e2e, sube igual que el general).
-- **2b**: lo que ve el cliente, en tres partes (la etiqueta "Por pagar" de la Agenda pasa al PR 3, que la trabaja completa):
+- **2b**: lo que ve el cliente, en tres partes (la etiqueta "Por pagar" de la Agenda pasa al PR 3a, que la trabaja completa):
   - **2b-1 (hecho)**: sin cambios en pantalla. `GET /public/:slug` trae `deposit` (`percent` y `policy`, o `null`) con la misma regla que el cobro (`PaymentsService.charges`, que usa también `ChargesService.quote`), y la Agenda trae el `payment` de cada reserva (estado, montos, `expiresAt`, `paidAt`). Para las e2e, `MP_API_URL` y `MP_AUTH_URL` apuntan a un Mercado Pago simulado (`frontend/e2e/fake-mercadopago.mjs`, que el CI levanta); el backend las acepta solo si son http locales (`localOverride`), así una variable mal puesta en producción no manda los tokens a otro lado. `payments-charge.spec.ts` recorre por la API conectar, cobrar, pagar y confirmar.
   - **2b-2 (hecho)**: el formulario (cuánto se paga ahora y en el local, la política, "Pagar $X y reservar", en los dos estilos) y `/pago` (pantalla nueva, con el skill `frontend-design`; `pago` en `RESERVED_SLUGS`). El monto se calcula en el panel con la misma regla que `depositFor` (a `shared-rules.spec.ts`). La e2e hace la reserva completa en el navegador con el simulador, en un negocio propio (no el demo).
   - **2b-3 (hecho)**: `/reserva/[token]`: "Por pagar" con el botón para pagar y "Ya pagué, revisar" (al abrirla se revisa el pago en Mercado Pago), o lo pagado, lo que queda en el local y la política aceptada; un pago vencido, sin hora o devuelto dice en qué quedó. Cancelar una pagada avisa que la devolución depende de la política del negocio (el aviso a los dueños es del PR 3).
@@ -124,18 +124,28 @@ Tres caminos llaman al mismo `syncPayment`, que consulta el pago en Mercado Pago
 `syncPayment` exige que la cuenta, el monto, la moneda y la referencia coincidan. La confirmación es un `updateMany` condicional y solo quien pasa la reserva a `CONFIRMED` envía los correos, como al cancelar. Durante un despliegue puede haber dos procesos, y así no se repite.
 
 ### Pagó pero no hay reserva
-Cancelar la order antes de liberar la hora debería dejarlo en casos raros. Si el pago llega con la reserva vencida o cancelada, se intenta confirmarla de nuevo. Si choca con `booking_no_overlap`, o la canceló una persona, queda `UNMATCHED`: correo a los dueños (con los datos del cliente) y al cliente, una sola vez (2a-2), y un aviso fijo en la Agenda hasta resolverlo (PR 3). Igual con un segundo pago aprobado de la misma reserva. El negocio devuelve desde su cuenta.
+Cancelar la order antes de liberar la hora debería dejarlo en casos raros. Si el pago llega con la reserva vencida o cancelada, se intenta confirmarla de nuevo. Si choca con `booking_no_overlap`, o la canceló una persona, queda `UNMATCHED`: correo a los dueños (con los datos del cliente) y al cliente, una sola vez (2a-2), y un aviso fijo en la Agenda hasta resolverlo (PR 3c). Igual con un segundo pago aprobado de la misma reserva. El negocio devuelve desde su cuenta.
 
 ### Página pública (los dos estilos)
 Antes del botón: cuánto se paga ahora, cuánto queda por pagar en el local y la política del negocio. El botón dice "Pagar $X y reservar". `/reserva/[token]` muestra "Por pagar" con el botón para pagar, o lo pagado. `/pago` es una pantalla nueva que ven los clientes: usa el skill `frontend-design`.
 
-## PR 3: panel y cancelaciones
+## PR 3: panel y cancelaciones, en cuatro partes
 
-- Agenda: "Por pagar" (con la hora en que se libera) y "Abono pagado $X" o "Pagada". Una por pagar deja solo "Confirmar sin pago" y "Cancelar". Depende de tener un `Payment` sin pagar, no del estado: `COMPLETABLE` y `canComplete` no cambian (una `PENDING` sin pago, como las de la demo, se completa igual que hoy) y el backend responde 409 al completar o marcar "No se presentó" una por pagar. El profesional ve el pago de sus reservas.
-- Cancelar una pagada: el diálogo dice el monto y que la devolución se hace en Mercado Pago; el correo al cliente también.
-- Si el cliente cancela una pagada, o un profesional, se avisa por correo a los dueños (hoy no se avisa; es un pendiente de `CLAUDE.md`).
-- Devolución o contracargo hechos en Mercado Pago actualizan el estado cuando llega el aviso.
-- Ajustes explica, antes de conectar, la comisión de Mercado Pago y que ante un contracargo su Programa de Protección al Vendedor no cubre servicios.
+Cada parte se mergea sola y en este orden: 3b y 3c usan lo que muestra la Agenda en 3a. 3d no depende de nada y puede ir en cualquier momento antes del PR 4.
+
+- **3a: la Agenda con el pago.**
+  - Cada reserva con cobro dice "Por pagar" (con la hora en que se libera), "Abono pagado $X" o "Pagada" (pago completo). Depende de tener un `Payment` sin pagar, no del estado: `COMPLETABLE` y `canComplete` no cambian (una `PENDING` sin pago, como las de la demo, se completa igual que hoy).
+  - Una por pagar deja solo "Confirmar sin pago" y "Cancelar", y el backend responde 409 al completar o marcar "No se presentó" una por pagar.
+  - "Confirmar sin pago" es para cuando el negocio acepta la reserva igual (por ejemplo, el cliente le pagó por otro lado). Primero cancela la order en Mercado Pago, como al vencer: si justo se pagó, queda pagada. Si no, el pago queda `CANCELLED`, la reserva `CONFIRMED` y salen los correos de una reserva nueva (`announce`), una sola vez.
+  - El profesional ve el pago de sus reservas y confirma sin pago las suyas, como cancela las suyas. Una ruta nueva va a `api-isolation.spec.ts`.
+- **3b: cancelar una pagada y avisar a los dueños.**
+  - En la Agenda, el diálogo de cancelar una pagada dice el monto y que la devolución se hace desde Mercado Pago. El correo al cliente dice lo mismo, con la política que aceptó.
+  - Si el cliente cancela una pagada con su enlace, o la cancela un profesional, se avisa por correo a los dueños con el monto, para que devuelvan si corresponde. Solo las pagadas: el aviso de cualquier cancelación sigue en los pendientes de `CLAUDE.md` (configurable como el de reservas nuevas).
+- **3c: devoluciones, contracargos y pagos sin hora.**
+  - Primero averiguar, con la documentación o una prueba real, cómo avisa Mercado Pago una devolución (total o parcial) y un contracargo de una order: tipo de aviso, estado de la order y de sus `transactions`. Hoy el aviso solo atiende `order` y nada pasa a `REFUNDED` ni `CHARGED_BACK`.
+  - Con eso, el aviso actualiza el estado (falta decidir qué hacer con una devolución parcial) y el simulador y las pruebas lo cubren. La Agenda (3a) y `/reserva/[token]` ya muestran esos estados.
+  - Aviso fijo en la Agenda de los pagos `UNMATCHED` (pagaron y se quedaron sin hora) hasta que un dueño lo marque como resuelto, porque devolvió o le dio otra hora: `Payment.resolvedAt` y una ruta solo del dueño.
+- **3d: Ajustes explica los costos.** Antes de conectar, la comisión de Mercado Pago (el valor vigente, revisado en su sitio) y que ante un contracargo su Programa de Protección al Vendedor no cubre servicios. Solo texto en `PaymentSettings`.
 
 ## PR 4: legal y activación
 
