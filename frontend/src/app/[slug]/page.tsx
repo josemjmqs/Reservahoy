@@ -24,7 +24,12 @@ import {
   publicDuration,
 } from "@/lib/format";
 import { brandStyle } from "@/lib/brand";
-import { depositFor, formatPrice, PAY_WINDOW_MIN } from "@/lib/payments";
+import {
+  depositFor,
+  formatPrice,
+  MIN_CHARGE,
+  PAY_WINDOW_MIN,
+} from "@/lib/payments";
 import { savePaymentReturn } from "@/lib/payment-return";
 
 const MAX_SERVICES = 5; // igual que MAX_SERVICES_PER_BOOKING en el backend
@@ -484,6 +489,11 @@ export default function PublicPage({
     );
   const charge = deposit && deposit.amount > 0 ? deposit : null;
   const atBusiness = charge ? charge.total - charge.amount : 0;
+  // El porcentaje daba menos que el pago mínimo de Mercado Pago y subió a él
+  const atMinimum =
+    !!charge &&
+    !!business.deposit &&
+    Math.round((charge.total * business.deposit.percent) / 100) < MIN_CHARGE;
   const unpriced = selected.some((s) => s.price === null);
   const policy = business.deposit?.policy.trim();
 
@@ -896,6 +906,11 @@ export default function PublicPage({
                         {formatPrice(atBusiness)}
                       </dd>
                     </div>
+                  )}
+                  {atMinimum && (
+                    <p className="text-gray-600">
+                      Es el pago mínimo de Mercado Pago.
+                    </p>
                   )}
                   {unpriced && (
                     <p className="text-gray-600">
