@@ -29,6 +29,17 @@ const MODES: { value: Mode; label: string; hint: string }[] = [
 
 const DEFAULT_PERCENT = "30";
 
+// Tarifas generales de Mercado Pago Chile para cobrar en línea (Checkout),
+// revisadas el 4 de diciembre de 2026 en MP_RATES_URL ("Ver tarifas
+// generales"). Cambian sin aviso: al revisarlas de nuevo, actualizar la fecha.
+// Cada cuenta puede tener otras (promociones) y las suyas están en su cuenta
+const MP_FEES = { instant: "3,19 %", tenDays: "2,89 %" };
+const MP_RATES_URL =
+  "https://www.mercadopago.cl/herramientas-para-vender/check-out";
+// "El programa no cubre servicios, licencias o productos digitales"
+const MP_PROTECTION_URL =
+  "https://www.mercadopago.cl/ayuda/requisitos-programa-proteccion-vendedor_1845";
+
 const modeOf = (percent: number | null): Mode =>
   percent === null ? "LOCAL" : percent === 100 ? "FULL" : "DEPOSIT";
 
@@ -150,10 +161,11 @@ export function PaymentSettings() {
             {!account && (
               <p className="mt-0.5 text-sm text-gray-600">
                 Conecta tu cuenta para que tus clientes paguen al reservar. El
-                dinero llega directo a ti, menos la comisión de Mercado Pago.
-                Reservahoy no lo recibe.
+                dinero llega directo a tu cuenta: Reservahoy no lo recibe ni
+                cobra comisión.
               </p>
             )}
+            {!account && <PaymentCosts />}
             {account && !account.needsReconnect && (
               <p className="mt-0.5 text-sm text-gray-600">
                 Cuenta {account.mpUserId}, conectada el{" "}
@@ -276,5 +288,48 @@ export function PaymentSettings() {
         {error && <p className="mt-2 text-sm text-red-600">{error}</p>}
       </div>
     </>
+  );
+}
+
+const linkClass = "font-medium text-accent underline hover:no-underline";
+
+// Lo que cuesta cobrar con Mercado Pago, antes de conectar la cuenta
+function PaymentCosts() {
+  return (
+    <div className="mt-3 space-y-2 text-sm text-gray-600">
+      <p className="font-medium text-gray-900">Lo que cobra Mercado Pago</p>
+      <p>
+        Una comisión por cada pago, que descuenta antes de que el dinero llegue
+        a tu cuenta:{" "}
+        <span className="whitespace-nowrap">{MP_FEES.instant} + IVA</span> si lo
+        recibes al instante o{" "}
+        <span className="whitespace-nowrap">{MP_FEES.tenDays} + IVA</span> si lo
+        recibes en 10 días. Son sus tarifas generales (
+        <a
+          href={MP_RATES_URL}
+          target="_blank"
+          rel="noopener noreferrer"
+          className={linkClass}
+        >
+          ver tarifas
+        </a>
+        ) y pueden cambiar; si tu cuenta tiene otras, se aplican esas.
+      </p>
+      <p>
+        Si un cliente desconoce el pago ante su banco (un contracargo), el
+        dinero se le puede devolver desde tu cuenta aunque haya venido. El
+        Programa de Protección al Vendedor de Mercado Pago no cubre servicios (
+        <a
+          href={MP_PROTECTION_URL}
+          target="_blank"
+          rel="noopener noreferrer"
+          className={linkClass}
+        >
+          ver requisitos
+        </a>
+        ): respóndelo desde tu cuenta de Mercado Pago con lo que tengas de la
+        reserva.
+      </p>
+    </div>
   );
 }

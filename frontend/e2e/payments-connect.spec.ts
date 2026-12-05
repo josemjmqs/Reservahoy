@@ -6,6 +6,7 @@ import { fakePayments, loginAsDemo, loginAsStaff } from "./helpers";
 // simulado, está en payments.service.int-spec.ts)
 
 const FORM = "Cómo se paga una reserva";
+const COSTS = "Lo que cobra Mercado Pago";
 
 test("sin las claves en el servidor, Cobros no aparece", async ({ page }) => {
   await page.route("**/api/payments/account", (r) =>
@@ -28,6 +29,21 @@ test("el dueño conecta, elige cómo se cobra y desconecta", async ({ page }) =>
   await page.goto("/dashboard/settings");
   await expect(page.getByRole("heading", { name: "Cobros" })).toBeVisible();
   await expect(page.getByText(FORM)).toHaveCount(0);
+
+  // Antes de conectar: la comisión y que la protección no cubre servicios,
+  // con los enlaces a Mercado Pago aparte para no salir del panel
+  await expect(page.getByText(COSTS)).toBeVisible();
+  await expect(page.getByText(/3,19 % \+ IVA/)).toBeVisible();
+  await expect(page.getByText(/no cubre servicios/)).toBeVisible();
+  for (const name of ["ver tarifas", "ver requisitos"]) {
+    const link = page.getByRole("link", { name });
+    await expect(link).toHaveAttribute("target", "_blank");
+    await expect(link).toHaveAttribute(
+      "href",
+      /^https:\/\/www\.mercadopago\.cl\//,
+    );
+  }
+
   await page.getByRole("button", { name: "Conectar Mercado Pago" }).click();
   await expect(page.getByText("Autorizar en Mercado Pago")).toBeVisible();
 
@@ -39,6 +55,7 @@ test("el dueño conecta, elige cómo se cobra y desconecta", async ({ page }) =>
 
   await page.getByRole("link", { name: "Ir a Ajustes" }).click();
   await expect(page.getByText(/Cuenta 3895, conectada el/)).toBeVisible();
+  await expect(page.getByText(COSTS)).toHaveCount(0);
   await expect(
     page.getByRole("radio", { name: /Pago en el local/ }),
   ).toBeChecked();
@@ -74,6 +91,8 @@ test("si Mercado Pago rechazó la conexión, pide hacerla de nuevo", async ({
   await loginAsDemo(page);
   await page.goto("/dashboard/settings");
   await expect(page.getByText(/ya no acepta la conexión/)).toBeVisible();
+  // Ya conectó una vez: los costos no tapan el aviso
+  await expect(page.getByText(COSTS)).toHaveCount(0);
   await expect(
     page.getByRole("button", { name: "Volver a conectar" }),
   ).toBeVisible();
