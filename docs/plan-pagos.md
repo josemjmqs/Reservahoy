@@ -153,10 +153,23 @@ Cada parte se mergea sola y en este orden: 3b y 3c usan lo que muestra la Agenda
 
 ## PR 4: legal y activación
 
-1. `/terminos`: cambiar "ni gestiona pagos entre ellos". El negocio es el vendedor; Reservahoy solo conecta y no es parte de la compraventa, reembolsos, contracargos ni boletas.
-2. `/privacidad`: Mercado Pago, los datos de pago que guardamos y los de la cuenta conectada, con la fecha en las dos páginas.
-3. Sumar todo a la revisión legal pendiente.
-4. **Antes de activar**, correo a los negocios por el proveedor nuevo (compromiso de los términos).
+1. (hecho) `/terminos`: cambiar "ni gestiona pagos entre ellos". El negocio es el vendedor; Reservahoy solo conecta y no es parte de la compraventa, reembolsos, contracargos ni boletas.
+   - Hecho así: "Reservas" ya no dice que no gestiona pagos y hay una sección nueva, "Pagos al reservar" (`/terminos#pagos`): el negocio es el vendedor y el dinero llega directo a su cuenta (Reservahoy no lo recibe, retiene ni transfiere, no es parte de la compraventa y no cobra comisión); el negocio define la política y se encarga de devoluciones, contracargos y boletas desde Mercado Pago (cancelar una pagada no la devuelve); rigen también los términos de Mercado Pago y sus comisiones las paga el negocio; el acceso a la cuenta se guarda cifrado y solo sirve para crear, revisar y cancelar los cobros, y se puede desconectar desde Ajustes o desde Mercado Pago; sin respuesta de Mercado Pago no se reserva, y un pago sin hora lo resuelve el negocio. El encargo suma el cobro a su objeto y el pago de cada reserva a los datos.
+2. (hecho) `/privacidad`: Mercado Pago, los datos de pago que guardamos y los de la cuenta conectada, con la fecha en las dos páginas.
+   - Hecho así: los datos del pago de una reserva (montos, estado, política aceptada e identificadores de Mercado Pago; la tarjeta no pasa por Reservahoy) y de la cuenta conectada (número, acceso cifrado y su vencimiento, fecha, cobro y política); para qué (cobrar por cuenta del negocio); Mercado Pago en los proveedores (recibe de nosotros solo el monto y el nombre del negocio; lo que el cliente ingresa al pagar lo recibe directo, como proveedor del negocio, con su propia política); la reserva que se está pagando en el navegador por una hora; que al desconectar se borra el acceso y los pagos siguen con las reservas; el acceso cifrado en Seguridad. Las dos páginas quedan con la fecha del 4 de diciembre de 2026: si se publican otro día, cambiarla.
+3. (hecho) Sumar todo a la revisión legal pendiente (`CLAUDE.md`, "Pendientes conocidos").
+4. **Antes de activar**, correo a los negocios por el proveedor nuevo (compromiso de los términos). Las páginas dicen que se avisa antes de aplicar el cambio, así que el PR 4 se mergea cuando sale el correo, no antes. Borrador:
+
+   > **Asunto:** Reservahoy suma cobros con Mercado Pago
+   >
+   > Hola, te escribimos porque actualizamos los términos de uso y la política de privacidad de Reservahoy: pronto vas a poder cobrar un abono o el total al reservar, con tu propia cuenta de Mercado Pago.
+   >
+   > - Es opcional. Si no conectas tu cuenta, todo sigue igual y tus clientes pagan en el local.
+   > - Si la conectas, tus clientes pagan en la página de Mercado Pago y el dinero llega directo a tu cuenta. Reservahoy no lo recibe ni cobra comisión; Mercado Pago cobra la suya.
+   > - Tú defines tu política de devolución y haces las devoluciones desde tu cuenta de Mercado Pago.
+   > - Mercado Pago es un proveedor nuevo que recibe datos de tus clientes: los que ingresan al pagar, directamente en su página. Reservahoy le envía solo el monto y el nombre de tu negocio.
+   >
+   > Los cambios están en https://reservahoy.cl/terminos#pagos y https://reservahoy.cl/privacidad. Si no estás de acuerdo, puedes cerrar tu cuenta escribiendo a contacto@reservahoy.cl.
 5. Claves en Render y un pago real con su propio negocio. La aplicación real (la de la cuenta del dueño, no "Reservahoy prueba") necesita PKCE en "Sí" y la URL de vuelta `https://reservahoy.cl/dashboard/settings/mercadopago`; si quedó la de prueba (`/mp-prueba/...`), borrarla.
 6. Reglas en `CLAUDE.md`, sacar "Pagos" de pendientes.
 
