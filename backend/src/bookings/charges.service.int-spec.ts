@@ -1075,6 +1075,79 @@ describe('devoluciones y contracargos', () => {
   });
 });
 
+describe('desconectar la cuenta', () => {
+  const account = () =>
+    prisma.paymentAccount.findUnique({ where: { businessId } });
+  const percent = async () =>
+    (await prisma.business.findUniqueOrThrow({ where: { id: businessId } }))
+      .depositPercent;
+
+  it('anula las orders por pagar antes de borrar los tokens y libera la hora', async () => {
+    const open = await book('10:00');
+    // Una ya pagada no se toca
+    const paidBooking = await book('11:00');
+    (await orderOf(paidBooking.id)).status = 'processed';
+    await charges.sync((await paymentOf(paidBooking.id)).id);
+    await until(() => confirmed.length === 1);
+    confirmed.length = 0;
+
+    await payments.disconnect(ownerUserId);
+
+    // Ya no se puede pagar: sin token, un pago después no se sabría
+    expect((await orderOf(open.id)).status).toBe('canceled');
+    expect((await paymentOf(open.id)).status).toBe('EXPIRED');
+    expect((await bookingOf(open.id)).status).toBe('CANCELLED');
+    expect(await free('10:00')).toBe(true);
+    expect((await paymentOf(paidBooking.id)).status).toBe('APPROVED');
+    expect((await bookingOf(paidBooking.id)).status).toBe('CONFIRMED');
+    expect(await account()).toBeNull();
+    expect(await percent()).toBeNull();
+    expect(confirmed).toHaveLength(0);
+  });
+
+  it('si justo se pagó, la confirma y avisa una vez', async () => {
+    const r = await book('10:00');
+    mp.onCancel = (o) => {
+      o.status = 'processed';
+    };
+
+    await payments.disconnect(ownerUserId);
+
+    expect((await paymentOf(r.id)).status).toBe('APPROVED');
+    expect((await bookingOf(r.id)).status).toBe('CONFIRMED');
+    await until(() => confirmed.length === 1);
+    expect(confirmed).toHaveLength(1);
+    expect(await account()).toBeNull();
+  });
+
+  it('si Mercado Pago no responde, no desconecta (503) y el cobro queda apagado', async () => {
+    const r = await book('10:00');
+    mp.down = true;
+    await expect(payments.disconnect(ownerUserId)).rejects.toThrow(
+      ServiceUnavailableException,
+    );
+    // Los tokens siguen, para anularla al intentarlo de nuevo
+    expect(await account()).not.toBeNull();
+    expect(await percent()).toBeNull();
+    expect((await paymentOf(r.id)).status).toBe('PENDING');
+
+    mp.down = false;
+    await payments.disconnect(ownerUserId);
+    expect((await orderOf(r.id)).status).toBe('canceled');
+    expect((await bookingOf(r.id)).status).toBe('CANCELLED');
+    expect(await account()).toBeNull();
+  });
+
+  it('si Mercado Pago ya rechaza el token, desconecta igual', async () => {
+    const r = await book('10:00');
+    mp.unauthorized = true;
+    await payments.disconnect(ownerUserId);
+    expect(await account()).toBeNull();
+    // No hubo cómo anularla: queda por pagar hasta que venza
+    expect((await paymentOf(r.id)).status).toBe('PENDING');
+  });
+});
+
 describe('pagos sin reserva en la agenda', () => {
   // Pagó una reserva que ya se había cancelado: queda UNMATCHED
   async function unmatchedPayment(time: string) {

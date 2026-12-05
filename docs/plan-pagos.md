@@ -88,6 +88,7 @@ PKCE y el rechazo (`invalid_grant`) quedaron comprobados con la aplicación de p
 - Vence a los 180 días y al renovarlo cambia también el de renovación. Se renueva al usarlo o al abrir Ajustes si le quedan menos de 30 días, con bloqueo de fila (`FOR UPDATE`) para que dos peticiones no usen el mismo. Un negocio sin movimiento por 180 días tiene que reconectar.
 - Si Mercado Pago rechaza el token: marca la cuenta como desconectada, avisa por correo a los dueños y a Sentry (sin datos).
 - Desconectar borra los tokens. 409 si hay pagos en curso (duran 20 minutos).
+  - Hecho distinto (5 de diciembre de 2026, tras el primer pago real): no se bloquea. Primero apaga el cobro y anula en Mercado Pago las orders de las reservas por pagar, con los tokens todavía guardados (`ChargesService.releaseOpenCharges`); si alguna se pagó justo, se confirma. Antes no se anulaban: un cliente podía pagar después, el aviso no se podía consultar sin token y la reserva vencía sin que nadie se enterara. Si Mercado Pago no responde, 503 y la cuenta sigue conectada. Si rechaza el token, desconecta igual (falta qué hacer con esas reservas: se ve aparte).
 
 ## PR 2: cobrar al reservar
 

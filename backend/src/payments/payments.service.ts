@@ -42,6 +42,11 @@ export class PaymentsService {
   private readonly enabled: boolean;
   // Reemplazable en las pruebas, que no llaman a Mercado Pago
   http: typeof fetch = (...args) => fetch(...args);
+  // Lo que se hace al desconectar antes de borrar los tokens: anular las
+  // orders por pagar (ChargesService.releaseOpenCharges). Se registra desde
+  // ChargesService, que depende de este servicio
+  private beforeDisconnect: (businessId: string) => Promise<void> = () =>
+    Promise.resolve();
 
   constructor(
     private readonly prisma: PrismaService,
@@ -68,6 +73,10 @@ export class PaymentsService {
             redirectUri: `${frontendUrl}/dashboard/settings/mercadopago`,
           }
         : null;
+  }
+
+  setBeforeDisconnect(fn: (businessId: string) => Promise<void>) {
+    this.beforeDisconnect = fn;
   }
 
   // El rol se revisa antes que la configuración: un profesional recibe 403
@@ -249,8 +258,18 @@ export class PaymentsService {
   // cobrar al reservar. La política se conserva por si vuelve a conectarla
   async disconnect(userId: string) {
     const { businessId } = await this.ownerMembership(userId);
-    // El negocio primero: espera a quien esté activando el cobro
-    // (BusinessService.assertCanCharge) y lo deja apagado
+    // Primero se apaga el cobro, así no entran reservas por pagar nuevas. Con
+    // los tokens todavía guardados se anulan las orders de las que están por
+    // pagar: borrados, un cliente podría pagar después y nadie lo sabría. Si
+    // Mercado Pago no responde, lanza 503 y la cuenta sigue conectada
+    await this.prisma.business.update({
+      where: { id: businessId },
+      data: { depositPercent: null },
+    });
+    await this.beforeDisconnect(businessId);
+    // El negocio de nuevo, en la misma transacción que la cuenta: espera a
+    // quien esté activando el cobro (BusinessService.assertCanCharge) y lo
+    // deja apagado
     await this.prisma.$transaction([
       this.prisma.business.update({
         where: { id: businessId },
