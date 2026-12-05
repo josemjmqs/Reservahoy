@@ -62,3 +62,47 @@ export const flattenTree = <T>(nodes: CategoryNode<T>[]): CategoryNode<T>[] =>
     ...(n.services.length ? [n] : []),
     ...flattenTree(n.children),
   ]);
+
+// Los servicios en el orden del árbol: cada categoría con sus servicios y
+// después sus subcategorías. Armar el árbol de nuevo con esta lista lo deja
+// igual, así que mover algo en el árbol y aplanarlo da el orden a guardar
+export const treeOrder = <T>(nodes: CategoryNode<T>[]): T[] =>
+  nodes.flatMap(allServices);
+
+// Mueve un servicio (`kind` "service") o una subcategoría ("category") un
+// lugar dentro de la categoría `path` ([] = las categorías de arriba) y
+// devuelve la lista de servicios en el orden nuevo. La de `fallback` (los sin
+// categoría) siempre queda al final: categoryTree la pone ahí
+export function moveInTree<T extends Categorized>(
+  services: T[],
+  fallback: string,
+  path: string[],
+  kind: "service" | "category",
+  index: number,
+  delta: -1 | 1,
+): T[] {
+  const root: CategoryNode<T> = {
+    name: "",
+    path: [],
+    services: [],
+    children: categoryTree(services, fallback),
+  };
+  const node = path.reduce<CategoryNode<T> | undefined>(
+    (n, name) => n?.children.find((c) => c.name === name),
+    root,
+  );
+  if (!node) return services;
+  const list: unknown[] = kind === "service" ? node.services : node.children;
+  // la de los sin categoría no se mueve ni se pasa
+  const fixed =
+    path.length === 0 &&
+    kind === "category" &&
+    services.some((s) => !s.category)
+      ? 1
+      : 0;
+  const target = index + delta;
+  const end = list.length - fixed;
+  if (index < 0 || index >= end || target < 0 || target >= end) return services;
+  [list[index], list[target]] = [list[target], list[index]];
+  return treeOrder(root.children);
+}

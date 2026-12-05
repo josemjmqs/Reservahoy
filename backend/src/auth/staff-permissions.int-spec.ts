@@ -350,6 +350,7 @@ describe('servicios y equipo para un profesional', () => {
       services.create(anaUserId, { name: 'Nuevo', durationMin: 30 }),
     );
     await forbidden(services.update(anaUserId, serviceId, { name: 'X' }));
+    await forbidden(services.reorder(anaUserId, { ids: [serviceId] }));
     await forbidden(services.deactivate(anaUserId, serviceId));
     await forbidden(services.removeImage(anaUserId, serviceId));
     // Sin R2 el dueño recibiría 503; el profesional recibe 403 antes

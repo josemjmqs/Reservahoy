@@ -148,6 +148,9 @@ model Service {
   // Niveles bajo la categoría, en orden (Cortes › Hombre › Degradados); vacío si no tiene categoría
   subcategories String[] @default([])
   imageKey     String? // ruta de la foto en el bucket; la URL pública se arma con R2_PUBLIC_URL
+  // Orden que elige el dueño (PUT /services/order); las categorías salen en
+  // el orden de su primer servicio
+  position     Int             @default(0)
 
   @@index([businessId])
 }

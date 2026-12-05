@@ -1,5 +1,6 @@
 import {
   BadRequestException,
+  ConflictException,
   Injectable,
   NotFoundException,
   ServiceUnavailableException,
@@ -11,6 +12,8 @@ import { PrismaService } from '../prisma/prisma.service';
 import { detectImageType } from '../storage/image-type';
 import { StorageService } from '../storage/storage.service';
 import { CreateServiceDto } from './dto/create-service.dto';
+import { ReorderServicesDto } from './dto/reorder-services.dto';
+import { SERVICE_ORDER } from './service-order';
 import { UpdateServiceDto } from './dto/update-service.dto';
 
 @Injectable()
@@ -42,9 +45,15 @@ export class ServicesService {
     const { businessId, memberId } = await this.ownerMembership(userId);
     assertTotal(dto.durationMin, dto.totalMin, dto.totalMaxMin);
     const { category, subcategories, ...rest } = dto;
+    // Va al final: el dueño lo mueve después si quiere
+    const last = await this.prisma.service.aggregate({
+      where: { businessId },
+      _max: { position: true },
+    });
     const created = await this.prisma.service.create({
       data: {
         ...rest,
+        position: (last._max.position ?? -1) + 1,
         ...categoryPath(normalizeText(category) ?? null, subcategories ?? []),
         description: normalizeText(dto.description) ?? null,
         businessId,
@@ -58,9 +67,39 @@ export class ServicesService {
     const { businessId } = await getMembership(this.prisma, userId);
     const services = await this.prisma.service.findMany({
       where: { businessId },
-      orderBy: { createdAt: 'asc' },
+      orderBy: SERVICE_ORDER,
     });
     return services.map((s) => this.withImageUrl(s));
+  }
+
+  // El dueño elige el orden de los servicios y, con él, el de las categorías
+  // (salen en el orden de su primer servicio). Llega la lista completa: si
+  // otro dueño creó un servicio mientras tanto, 409 para que recargue
+  async reorder(userId: string, { ids }: ReorderServicesDto) {
+    const businessId = await this.ownerBusinessId(userId);
+    if (new Set(ids).size !== ids.length) {
+      throw new BadRequestException('Hay servicios repetidos en el orden');
+    }
+    const existing = await this.prisma.service.findMany({
+      where: { businessId },
+      select: { id: true },
+    });
+    const own = new Set(existing.map((s) => s.id));
+    // Uno de otro negocio responde 404, como en el resto de la API
+    if (ids.some((id) => !own.has(id))) {
+      throw new NotFoundException('Servicio no encontrado');
+    }
+    if (ids.length !== own.size) {
+      throw new ConflictException(
+        'Los servicios cambiaron mientras ordenabas. Recarga la página e inténtalo de nuevo',
+      );
+    }
+    await this.prisma.$transaction(
+      ids.map((id, position) =>
+        this.prisma.service.update({ where: { id }, data: { position } }),
+      ),
+    );
+    return this.findAll(userId);
   }
 
   async setImage(userId: string, id: string, file?: { buffer: Buffer }) {

@@ -163,6 +163,12 @@ const PANEL_ROUTES: Record<
     other: 201,
     staff: 403,
   },
+  "PUT /services/order": {
+    // ordenar los servicios de B con uno de A
+    call: (c, a) => c.put("/services/order", { data: { ids: [a.service] } }),
+    other: 404,
+    staff: 403,
+  },
   "PATCH /services/:id": {
     call: (c, a) =>
       c.patch(`/services/${a.service}`, { data: { name: "Hackeado" } }),
