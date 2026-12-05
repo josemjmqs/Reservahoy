@@ -251,6 +251,11 @@ for (const width of WIDTHS) {
         await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
         await check(page, path);
       }
+      // Ordenar servicios y categorías (flechas con sangría por nivel)
+      await page.goto("/dashboard/services");
+      await page.getByRole("button", { name: "Ordenar" }).click();
+      await expect(page.getByRole("heading", { name: "Ordenar servicios" })).toBeVisible();
+      await check(page, "Ordenar servicios");
       await agendaDialogs(page);
       await hoursDialog(page);
       await page.goto("/dashboard/settings");

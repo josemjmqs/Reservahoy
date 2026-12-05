@@ -1,5 +1,9 @@
 import { PrismaClient } from '@prisma/client';
-import { BadRequestException, NotFoundException } from '@nestjs/common';
+import {
+  BadRequestException,
+  ConflictException,
+  NotFoundException,
+} from '@nestjs/common';
 import type { PrismaService } from '../prisma/prisma.service';
 import type { StorageService } from '../storage/storage.service';
 import { ServicesService } from './services.service';
@@ -328,5 +332,64 @@ describe('foto de servicios', () => {
     expect(deactivated.active).toBe(false);
     expect(deactivated.imageUrl).toBe(withPhoto.imageUrl);
     expect(deactivated).not.toHaveProperty('imageKey');
+  });
+});
+
+describe('orden de los servicios', () => {
+  const ids = async (user = userId) =>
+    (await service.findAll(user)).map((s) => s.id);
+
+  it('un servicio nuevo queda al final', async () => {
+    const first = await service.create(userId, {
+      name: 'Orden A',
+      durationMin: 30,
+    });
+    const second = await service.create(userId, {
+      name: 'Orden B',
+      durationMin: 30,
+    });
+    expect((await ids()).slice(-2)).toEqual([first.id, second.id]);
+  });
+
+  it('guarda el orden elegido, también con desactivados', async () => {
+    const before = await ids();
+    const reversed = [...before].reverse();
+    const result = await service.reorder(userId, { ids: reversed });
+    expect(result.map((s) => s.id)).toEqual(reversed);
+    expect(await ids()).toEqual(reversed);
+
+    // el que se crea después sigue yendo al final
+    const created = await service.create(userId, {
+      name: 'Orden C',
+      durationMin: 30,
+    });
+    expect((await ids()).at(-1)).toBe(created.id);
+  });
+
+  it('un servicio de otro negocio responde 404 y no cambia nada', async () => {
+    const before = await ids();
+    const foreign = await service.create(otherUserId, {
+      name: 'Ajeno',
+      durationMin: 30,
+    });
+    await expect(
+      service.reorder(userId, { ids: [...before.slice(1), foreign.id] }),
+    ).rejects.toBeInstanceOf(NotFoundException);
+    // y el otro negocio tampoco puede ordenar los de este
+    await expect(
+      service.reorder(otherUserId, { ids: [foreign.id, before[0]] }),
+    ).rejects.toBeInstanceOf(NotFoundException);
+    expect(await ids()).toEqual(before);
+  });
+
+  it('una lista incompleta responde 409 y una con repetidos 400', async () => {
+    const before = await ids();
+    await expect(
+      service.reorder(userId, { ids: before.slice(1) }),
+    ).rejects.toBeInstanceOf(ConflictException);
+    await expect(
+      service.reorder(userId, { ids: [before[0], ...before] }),
+    ).rejects.toBeInstanceOf(BadRequestException);
+    expect(await ids()).toEqual(before);
   });
 });

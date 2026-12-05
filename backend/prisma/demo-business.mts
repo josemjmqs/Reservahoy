@@ -146,6 +146,8 @@ export async function createBusiness(prisma: PrismaClient, spec: BusinessSpec) {
     },
   });
 
+  // En el orden en que se crean (el dueño puede cambiarlo en el panel)
+  let position = 0;
   const service = (
     name: string,
     durationMin: number,
@@ -163,6 +165,7 @@ export async function createBusiness(prisma: PrismaClient, spec: BusinessSpec) {
         category,
         subcategories,
         businessId,
+        position: position++,
         ...extra,
         members: { create: memberIds.map((memberId) => ({ memberId })) },
       },

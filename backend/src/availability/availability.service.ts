@@ -7,6 +7,7 @@ import {
 import { DateTime } from 'luxon';
 import { PaymentsService } from '../payments/payments.service';
 import { PrismaService } from '../prisma/prisma.service';
+import { SERVICE_ORDER } from '../services/service-order';
 import { StorageService } from '../storage/storage.service';
 import { MAX_SERVICES_PER_BOOKING } from './booking-limits';
 import { findMemberSlots } from './member-slots';
@@ -154,7 +155,7 @@ export class AvailabilityService {
         logoFullKey: true,
         services: {
           where: { active: true },
-          orderBy: { createdAt: 'asc' },
+          orderBy: SERVICE_ORDER,
           select: {
             id: true,
             name: true,

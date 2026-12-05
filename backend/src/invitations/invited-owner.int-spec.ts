@@ -305,6 +305,14 @@ describe('servicios, equipo y datos del negocio', () => {
     expect((await services.deactivate(sociaUserId, created.id)).active).toBe(
       false,
     );
+    // También los ordena: el nuevo queda primero
+    const ids = (await services.findAll(sociaUserId)).map((s) => s.id);
+    const reordered = [created.id, ...ids.filter((id) => id !== created.id)];
+    expect(
+      (await services.reorder(sociaUserId, { ids: reordered })).map(
+        (s) => s.id,
+      ),
+    ).toEqual(reordered);
     // Pasa la revisión de rol y se detiene en que no hay R2 (503, no 403)
     await expect(
       services.setImage(sociaUserId, serviceId, { buffer: Buffer.from('x') }),
