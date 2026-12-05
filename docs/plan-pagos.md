@@ -171,8 +171,8 @@ Cada parte se mergea sola y en este orden: 3b y 3c usan lo que muestra la Agenda
    > - Mercado Pago es un proveedor nuevo que recibe datos de tus clientes: los que ingresan al pagar, directamente en su página. Reservahoy le envía solo el monto y el nombre de tu negocio.
    >
    > Los cambios están en https://reservahoy.cl/terminos#pagos y https://reservahoy.cl/privacidad. Si no estás de acuerdo, puedes cerrar tu cuenta escribiendo a contacto@reservahoy.cl.
-5. Claves en Render y un pago real con su propio negocio. La aplicación real (la de la cuenta del dueño, no "Reservahoy prueba") necesita PKCE en "Sí" y la URL de vuelta `https://reservahoy.cl/dashboard/settings/mercadopago`; si quedó la de prueba (`/mp-prueba/...`), borrarla.
-6. Reglas en `CLAUDE.md`, sacar "Pagos" de pendientes.
+5. (hecho, 5 de diciembre de 2026) Claves en Render y un pago real con su propio negocio: un abono de $1.000 volvió a la reserva confirmada con "Abono pagado" y llegaron $962 a la cuenta (menos la comisión). La aplicación real (la de la cuenta del dueño, no "Reservahoy prueba") necesita PKCE en "Sí" y la URL de vuelta `https://reservahoy.cl/dashboard/settings/mercadopago`; si quedó la de prueba (`/mp-prueba/...`), borrarla.
+6. (hecho) Reglas en `CLAUDE.md`, sacar "Pagos" de pendientes.
 
 Para los fundadores es una función nueva: la activan si quieren.
 
