@@ -96,6 +96,18 @@ describe('AvailabilityService.getBusiness (página pública)', () => {
     expect(page.services[0]).not.toHaveProperty('imageKey');
   });
 
+  it('muestra los servicios en el orden que eligió el dueño', async () => {
+    const extra = await prisma.service.create({
+      data: { name: 'Barba', durationMin: 20, position: -1, businessId },
+    });
+    try {
+      const { services } = await availability.getBusiness(slug);
+      expect(services.map((s) => s.name)).toEqual(['Barba', 'Corte']);
+    } finally {
+      await prisma.service.delete({ where: { id: extra.id } });
+    }
+  });
+
   it('muestra el color de marca y la URL pública del logo, nunca su ruta', async () => {
     const page = await availability.getBusiness(slug);
     expect(page.brandColor).toBe('#0f766e');

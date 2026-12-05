@@ -10,6 +10,7 @@ import { PriceInput } from "@/components/PriceInput";
 import { CategoryInput } from "@/components/CategoryInput";
 import { DurationInput } from "@/components/DurationInput";
 import { ServiceThumb } from "@/components/ServiceThumb";
+import { ServiceOrder } from "@/components/ServiceOrder";
 import { categoryPath, categoryTree, flattenTree } from "@/lib/services";
 import { scrollFieldUp } from "@/lib/scroll-field";
 import type { Service } from "@/lib/types";
@@ -228,6 +229,8 @@ export default function ServicesPage() {
   // arriba (en el celular el formulario ocupa más de una pantalla)
   const [adding, setAdding] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
+  // Ordenando servicios y categorías (ServiceOrder reemplaza la lista)
+  const [ordering, setOrdering] = useState(false);
   const [edit, setEdit] = useState<ServiceForm>(empty);
   const [error, setError] = useState("");
   // foto elegida para el servicio nuevo; se sube después de crearlo
@@ -466,10 +469,25 @@ export default function ServicesPage() {
 
   return (
     <div>
-      <div className="mb-4 flex items-center justify-between gap-3">
-        <h1 className="text-xl font-semibold tracking-tight">Servicios</h1>
-        {!adding && (
-          <Button onClick={() => setAdding(true)}>Nuevo servicio</Button>
+      <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+        <h1 className="text-xl font-semibold tracking-tight">
+          {ordering ? "Ordenar servicios" : "Servicios"}
+        </h1>
+        {!adding && !ordering && (
+          <div className="flex flex-wrap gap-2">
+            {services.length > 1 && editingId === null && (
+              <Button
+                variant="secondary"
+                onClick={() => {
+                  setError("");
+                  setOrdering(true);
+                }}
+              >
+                Ordenar
+              </Button>
+            )}
+            <Button onClick={() => setAdding(true)}>Nuevo servicio</Button>
+          </div>
         )}
       </div>
 
@@ -497,7 +515,16 @@ export default function ServicesPage() {
 
       {error && <p className="mb-3 text-sm text-red-600">{error}</p>}
 
-      {services.length === 0 ? (
+      {ordering ? (
+        <ServiceOrder
+          services={services}
+          fallback={NO_CATEGORY}
+          onDone={(saved) => {
+            if (saved) setServices(saved);
+            setOrdering(false);
+          }}
+        />
+      ) : services.length === 0 ? (
         <Card className="p-6 text-center text-sm text-gray-500">
           Aún no tienes servicios.
         </Card>
