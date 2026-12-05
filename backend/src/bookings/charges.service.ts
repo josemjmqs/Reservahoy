@@ -91,6 +91,9 @@ export class ChargesService implements OnModuleInit, OnModuleDestroy {
       config.get<string>('FRONTEND_URL') ?? 'http://localhost:3001';
     this.returnUrl = `${frontendUrl}/pago`;
     this.webhookSecret = config.get<string>('MP_WEBHOOK_SECRET') || null;
+    payments.setBeforeDisconnect((businessId) =>
+      this.releaseOpenCharges(businessId),
+    );
   }
 
   setAnnouncer(announce: (bookingId: string) => Promise<void>) {
@@ -296,6 +299,50 @@ export class ChargesService implements OnModuleInit, OnModuleDestroy {
       where: { id: payment.id, status: 'PENDING' },
       data: { status: 'CANCELLED' },
     });
+  }
+
+  // El negocio desconecta su cuenta de Mercado Pago (PaymentsService.disconnect):
+  // antes de que se borren los tokens se anulan las orders de sus reservas por
+  // pagar, porque sin token un pago que llegara después no se sabría (el aviso
+  // no se puede consultar) y la reserva vencería sin que nadie se enterara. La
+  // hora se libera como al vencer; si justo se pagó, se confirma y avisa como
+  // siempre. Dos vueltas: una reserva que ya tenía el cobro calculado puede
+  // crear su order mientras tanto (si la crea después de borrar los tokens,
+  // falla y no se reserva: 503). Si Mercado Pago no responde, lanza 503 y la
+  // cuenta sigue conectada para intentarlo de nuevo; si rechaza el token, ya
+  // no hay cómo anularlas y se sigue (queda por reconectar)
+  async releaseOpenCharges(businessId: string) {
+    const done: string[] = [];
+    for (let round = 0; round < 2; round++) {
+      const open = await this.prisma.payment.findMany({
+        where: {
+          businessId,
+          status: 'PENDING',
+          orderId: { not: null },
+          id: { notIn: done },
+        },
+      });
+      if (open.length === 0) return;
+      const access = await this.payments.tokenFor(businessId);
+      if (!access) return;
+      for (const payment of open) {
+        done.push(payment.id);
+        let paid: MercadoPagoOrder | null;
+        try {
+          paid = await this.cancelOrPaid(payment.orderId!, access.token);
+        } catch (e) {
+          if (!(e instanceof MercadoPagoError)) throw e;
+          if (e.rejected) {
+            await this.payments.rejectAccount(businessId);
+            return;
+          }
+          this.logger.warn('No se pudo anular una order al desconectar');
+          throw new ServiceUnavailableException(UNAVAILABLE);
+        }
+        if (paid) await this.apply(payment, paid, access.mpUserId);
+        else await this.close(payment.id);
+      }
+    }
   }
 
   // El negocio confirma una reserva sin el pago ("Confirmar sin pago" en la
