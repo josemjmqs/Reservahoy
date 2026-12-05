@@ -30,7 +30,7 @@ const MODES: { value: Mode; label: string; hint: string }[] = [
 const DEFAULT_PERCENT = "30";
 
 // Tarifas generales de Mercado Pago Chile para cobrar en línea (Checkout),
-// revisadas el 5 de diciembre de 2026 en MP_RATES_URL ("Ver tarifas
+// revisadas el 4 de diciembre de 2026 en MP_RATES_URL ("Ver tarifas
 // generales"). Cambian sin aviso: al revisarlas de nuevo, actualizar la fecha.
 // Cada cuenta puede tener otras (promociones) y las suyas están en su cuenta
 const MP_FEES = { instant: "3,19 %", tenDays: "2,89 %" };
