@@ -132,6 +132,19 @@ const PANEL_ROUTES: Record<
     other: 404,
     staff: 404, // una reserva de la dueña
   },
+  "GET /agenda/unmatched": {
+    // Los pagos sin reserva de su propio negocio (ninguno): nada de A
+    call: (c) => c.get("/agenda/unmatched"),
+    other: async (res) => {
+      expect(await res.json()).toEqual([]);
+    },
+    staff: 403, // solo los dueños: traen datos de clientes de todo el negocio
+  },
+  "POST /agenda/unmatched/:id/resolve": {
+    call: (c, a) => c.post(`/agenda/unmatched/${a.booking}/resolve`),
+    other: 404,
+    staff: 403,
+  },
   "GET /services": {
     call: (c) => c.get("/services"),
     other: async (res, a) => {

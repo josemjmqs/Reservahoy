@@ -84,6 +84,30 @@ export async function setMemberActive(memberId: string, active: boolean) {
   ]);
 }
 
+// Deja una reserva cancelada con su pago hecho y sin hora (UNMATCHED), como
+// cuando el pago llega después de cancelarla: con el Mercado Pago simulado no
+// se puede pagar una order ya cancelada
+export async function markPaymentUnmatched(bookingId: string) {
+  const client = await db().connect();
+  try {
+    await client.query("BEGIN");
+    await client.query(
+      `UPDATE "Booking" SET status = 'CANCELLED' WHERE id = $1`,
+      [bookingId],
+    );
+    await client.query(
+      `UPDATE "Payment" SET status = 'UNMATCHED', "paidAt" = now() WHERE "bookingId" = $1`,
+      [bookingId],
+    );
+    await client.query("COMMIT");
+  } catch (err) {
+    await client.query("ROLLBACK");
+    throw err;
+  } finally {
+    client.release();
+  }
+}
+
 // Borra un profesional de prueba sin reservas (las invitaciones y sus
 // servicios se van en cascada; el horario y los bloqueos no)
 export async function deleteMember(memberId: string) {
@@ -138,7 +162,10 @@ export async function deletePushSubscriptionsByEmail(email: string) {
 
 // Equipos con avisos push de una cuenta, para revisar lo que guardó el panel
 export async function pushSubscriptionsByEmail(email: string) {
-  const { rows } = await db().query<{ endpoint: string; browser: string | null }>(
+  const { rows } = await db().query<{
+    endpoint: string;
+    browser: string | null;
+  }>(
     `SELECT p.endpoint, p.browser FROM "PushSubscription" p
        JOIN "Member" m ON m.id = p."memberId" JOIN "User" u ON u.id = m."userId"
        WHERE u.email = $1`,

@@ -9,6 +9,11 @@
 // - POST /v1/orders, GET /v1/orders/:id, POST /v1/orders/:id/cancel
 // - GET  /checkout/:id: la página de pago, con "Pagar" (vuelve a success_url,
 //   como auto_return) y "Volver sin pagar"
+// - Atajos de las pruebas, para lo que en la API real hace el vendedor desde
+//   su cuenta o el banco del comprador: POST /checkout/:id/refund (entera, o
+//   parcial con ?amount=) y POST /checkout/:id/chargeback. La order queda como
+//   la deja Mercado Pago (refunded, processed / partially_refunded o
+//   charged_back, con transactions.refunds)
 // Sin dependencias, para levantarlo antes de instalar nada:
 //   node e2e/fake-mercadopago.mjs   (puerto FAKE_MP_PORT, 3999 por defecto)
 import { createServer } from "node:http";
@@ -32,7 +37,14 @@ function orderJson(o) {
     type: "online",
     processing_mode: "manual",
     status: o.status,
-    status_detail: o.status === "processed" ? "accredited" : o.status,
+    status_detail:
+      o.status === "processed"
+        ? o.refunds.length
+          ? "partially_refunded"
+          : "accredited"
+        : o.status === "charged_back"
+          ? "in_process"
+          : o.status,
     user_id: o.userId,
     external_reference: o.reference,
     total_amount: o.amount,
@@ -40,9 +52,15 @@ function orderJson(o) {
     checkout_url: `${BASE}/checkout/${o.id}`,
     transactions: {
       payments:
-        o.status === "processed"
-          ? [{ id: `PAY${o.id.slice(3)}`, status: "processed" }]
-          : [],
+        o.status === "created" || o.status === "canceled"
+          ? []
+          : [{ id: `PAY${o.id.slice(3)}`, status: o.status }],
+      refunds: o.refunds.map((amount, i) => ({
+        id: `REF${i}${o.id.slice(3)}`,
+        transaction_id: `PAY${o.id.slice(3)}`,
+        amount: amount.toFixed(2),
+        status: "processed",
+      })),
     },
   };
 }
@@ -155,6 +173,7 @@ const server = createServer(async (req, res) => {
           reference: body.external_reference,
           amount: body.total_amount,
           title: body.items?.[0]?.title ?? "",
+          refunds: [],
           successUrl: body.config?.online?.success_url ?? BASE,
           failureUrl: body.config?.online?.failure_url ?? BASE,
         };
@@ -177,14 +196,32 @@ const server = createServer(async (req, res) => {
       return error(res, 404, "not_found");
     }
 
-    const checkout = /^\/checkout\/([^/]+)(\/pay)?$/.exec(path);
+    const checkout = /^\/checkout\/([^/]+)(\/(?:pay|refund|chargeback))?$/.exec(
+      path,
+    );
     if (checkout && orders.has(checkout[1])) {
       const o = orders.get(checkout[1]);
       if (req.method === "GET" && !checkout[2]) {
         res.writeHead(200, { "content-type": "text/html; charset=utf-8" });
         return res.end(checkoutPage(o));
       }
-      if (req.method === "POST" && checkout[2]) {
+      if (req.method === "POST" && checkout[2] === "/refund") {
+        if (o.status !== "processed")
+          return error(res, 409, "cannot_refund_order");
+        const left = Number(o.amount) - o.refunds.reduce((a, b) => a + b, 0);
+        const amount = Number(url.searchParams.get("amount")) || left;
+        if (amount > left) return error(res, 400, "refund_amount_exceeds");
+        o.refunds.push(amount);
+        if (amount === left) o.status = "refunded";
+        return json(res, 201, orderJson(o));
+      }
+      if (req.method === "POST" && checkout[2] === "/chargeback") {
+        if (o.status !== "processed")
+          return error(res, 409, "cannot_charge_back");
+        o.status = "charged_back";
+        return json(res, 201, orderJson(o));
+      }
+      if (req.method === "POST" && checkout[2] === "/pay") {
         if (o.status !== "created") return error(res, 409, "cannot_pay");
         o.status = "processed";
         res.writeHead(303, { location: o.successUrl });
