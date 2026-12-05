@@ -65,7 +65,8 @@ Tarifas publicadas (resumen de búsqueda de mercadopago.cl, sin fecha en la pág
 ### Pendientes del paso 0
 
 - Repetir la conexión con la aplicación real, que exige activar producción (lo decide el dueño).
-- Monto mínimo, excluir medios en efectivo y evitar pagos pendientes.
+- Excluir medios en efectivo y evitar pagos pendientes.
+- Monto mínimo (resuelto el 5 de diciembre de 2026): Mercado Pago no acepta pagos de menos de $1.000 en Chile, con ningún medio. `depositFor` (backend y panel, `MIN_CHARGE`) sube un abono menor a $1.000 y no cobra en línea una reserva que cuesta menos (se paga en el local); el formulario dice "Es el pago mínimo de Mercado Pago." y Cobros en Ajustes lo explica.
 
 ## PR 1: conectar la cuenta (hecho)
 
