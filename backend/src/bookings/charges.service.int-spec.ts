@@ -1,5 +1,7 @@
 import {
   ConflictException,
+  ForbiddenException,
+  NotFoundException,
   ServiceUnavailableException,
   UnauthorizedException,
 } from '@nestjs/common';
@@ -80,6 +82,8 @@ interface FakeOrder {
   reference: string;
   amount: number;
   userId: string;
+  // Devoluciones hechas desde la cuenta del negocio
+  refunds?: number[];
 }
 const mp = {
   orders: new Map<string, FakeOrder>(),
@@ -92,7 +96,14 @@ const mp = {
 const orderJson = (o: FakeOrder) => ({
   id: o.id,
   status: o.status,
-  status_detail: o.status === 'processed' ? 'accredited' : null,
+  status_detail:
+    o.status === 'processed'
+      ? o.refunds?.length
+        ? 'partially_refunded'
+        : 'accredited'
+      : o.status === 'charged_back'
+        ? 'in_process'
+        : null,
   user_id: o.userId,
   external_reference: o.reference,
   total_amount: String(o.amount),
@@ -100,9 +111,15 @@ const orderJson = (o: FakeOrder) => ({
   checkout_url: `https://mp.test/checkout/${o.id}`,
   transactions: {
     payments:
-      o.status === 'processed'
-        ? [{ id: `PAY-${o.id}`, status: 'processed' }]
-        : [],
+      o.status === 'created' || o.status === 'canceled'
+        ? []
+        : [{ id: `PAY-${o.id}`, status: o.status }],
+    refunds: (o.refunds ?? []).map((amount, i) => ({
+      id: `REF${i}-${o.id}`,
+      transaction_id: `PAY-${o.id}`,
+      amount: amount.toFixed(2),
+      status: 'processed',
+    })),
   },
 });
 const mpError = (status: number, code: string) =>
@@ -812,11 +829,11 @@ describe('confirmar sin pago desde la agenda', () => {
   });
 });
 
-describe('cancelar una reserva pagada', () => {
-  // Un profesional sin servicios ni horario (así las otras pruebas no le
-  // asignan reservas): se le pasa una reserva a mano
-  let staffMemberId: string;
-  beforeAll(async () => {
+// Un profesional sin servicios ni horario (así las otras pruebas no le
+// asignan reservas): se le pasa una reserva a mano. Se crea la primera vez
+let staffMemberId = '';
+async function staff() {
+  if (!staffUserId) {
     staffUserId = (
       await prisma.user.create({
         data: {
@@ -836,16 +853,13 @@ describe('cancelar una reserva pagada', () => {
         },
       })
     ).id;
-  });
+  }
+  return { userId: staffUserId, memberId: staffMemberId };
+}
 
-  const bookPaid = async (time: string) => {
-    const r = await book(time);
-    (await orderOf(r.id)).status = 'processed';
-    expect((await manage.syncPayment(r.manageToken)).payment?.status).toBe(
-      'APPROVED',
-    );
-    return r;
-  };
+describe('cancelar una reserva pagada', () => {
+  beforeAll(() => staff());
+
   const settle = () => new Promise((resolve) => setTimeout(resolve, 100));
 
   it('el cliente con su enlace: avisa a los dueños una vez, con lo pagado y la política', async () => {
@@ -892,7 +906,7 @@ describe('cancelar una reserva pagada', () => {
     const r = await bookPaid('10:00');
     await prisma.booking.update({
       where: { id: r.id },
-      data: { memberId: staffMemberId },
+      data: { memberId: (await staff()).memberId },
     });
     await agenda.updateStatus(staffUserId!, r.id, 'CANCELLED');
     await until(
@@ -933,18 +947,163 @@ describe('cancelar una reserva pagada', () => {
   });
 });
 
-describe('aviso de Mercado Pago (webhook)', () => {
-  // Firma como la de Mercado Pago: el data.id llega en mayúsculas y se firma
-  // en minúsculas
-  const signed = (dataId: string, secret = ENV.MP_WEBHOOK_SECRET) => {
-    const ts = String(Math.floor(Date.now() / 1000));
-    const requestId = `req-${n++}`;
-    const v1 = createHmac('sha256', secret)
-      .update(`id:${dataId.toLowerCase()};request-id:${requestId};ts:${ts};`)
-      .digest('hex');
-    return { signature: `ts=${ts},v1=${v1}`, requestId, dataId };
-  };
+// Firma como la de Mercado Pago: el data.id llega en mayúsculas y se firma en
+// minúsculas
+const signed = (dataId: string, secret = ENV.MP_WEBHOOK_SECRET) => {
+  const ts = String(Math.floor(Date.now() / 1000));
+  const requestId = `req-${n++}`;
+  const v1 = createHmac('sha256', secret)
+    .update(`id:${dataId.toLowerCase()};request-id:${requestId};ts:${ts};`)
+    .digest('hex');
+  return { signature: `ts=${ts},v1=${v1}`, requestId, dataId };
+};
 
+// Un pago hecho: se paga en Mercado Pago y la reserva queda confirmada
+async function bookPaid(time: string) {
+  const r = await book(time);
+  (await orderOf(r.id)).status = 'processed';
+  expect((await manage.syncPayment(r.manageToken)).payment?.status).toBe(
+    'APPROVED',
+  );
+  return r;
+}
+
+describe('devoluciones y contracargos', () => {
+  it('una devolución parcial deja el pago y la reserva igual, con lo devuelto', async () => {
+    const r = await bookPaid('15:30');
+    const order = await orderOf(r.id);
+    order.refunds = [2000];
+    await charges.webhook('order', signed(order.id.toUpperCase()));
+    expect(await paymentOf(r.id)).toMatchObject({
+      status: 'APPROVED',
+      refundedAmount: 2000,
+    });
+    expect((await bookingOf(r.id)).status).toBe('CONFIRMED');
+    const listed = (await agenda.list(ownerUserId, date, date)).find(
+      (b) => b.id === r.id,
+    );
+    expect(listed?.payment).toMatchObject({ refundedAmount: 2000 });
+    expect((await manage.get(r.manageToken)).payment).toMatchObject({
+      status: 'APPROVED',
+      refundedAmount: 2000,
+    });
+  });
+
+  it('devuelto entero queda REFUNDED y ya no se consulta', async () => {
+    const r = await bookPaid('16:00');
+    const order = await orderOf(r.id);
+    order.refunds = [1000];
+    await charges.webhook('order', signed(order.id));
+    order.status = 'refunded';
+    order.refunds = [1000, 5000];
+    await charges.webhook('order', signed(order.id));
+    expect(await paymentOf(r.id)).toMatchObject({
+      status: 'REFUNDED',
+      refundedAmount: 6000,
+    });
+    // Ya no consulta a Mercado Pago: aunque no responda, no pide que repitan
+    mp.down = true;
+    await expect(
+      charges.webhook('order', signed(order.id)),
+    ).resolves.toBeUndefined();
+  });
+
+  it('un contracargo queda CHARGED_BACK, sin correos', async () => {
+    const r = await bookPaid('16:30');
+    confirmed.length = 0;
+    const order = await orderOf(r.id);
+    order.status = 'charged_back';
+    await charges.webhook('order', signed(order.id));
+    expect((await paymentOf(r.id)).status).toBe('CHARGED_BACK');
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    expect(confirmed).toHaveLength(0);
+    expect(cancelledByBusiness).toHaveLength(0);
+  });
+
+  it('una order de otro monto no cambia el pago', async () => {
+    const r = await bookPaid('17:00');
+    const order = await orderOf(r.id);
+    order.amount = 1;
+    order.status = 'refunded';
+    await charges.webhook('order', signed(order.id));
+    expect((await paymentOf(r.id)).status).toBe('APPROVED');
+  });
+});
+
+describe('pagos sin reserva en la agenda', () => {
+  // Pagó una reserva que ya se había cancelado: queda UNMATCHED
+  async function unmatchedPayment(time: string) {
+    const r = await book(time);
+    await manage.cancel(r.manageToken);
+    (await orderOf(r.id)).status = 'processed';
+    expect((await manage.syncPayment(r.manageToken)).payment?.status).toBe(
+      'UNMATCHED',
+    );
+    return r;
+  }
+
+  it('el dueño ve los pagos sin reserva hasta marcarlos como resueltos', async () => {
+    const r = await unmatchedPayment('09:00');
+    const { id: paymentId } = await paymentOf(r.id);
+    const listed = await agenda.unmatched(ownerUserId);
+    expect(listed).toContainEqual(
+      expect.objectContaining({
+        id: paymentId,
+        amount: 6000,
+        refundedAmount: 0,
+        member: { displayName: 'Ana' },
+        customer: expect.objectContaining({ name: 'Clienta Pérez' }),
+        services: ['Corte', 'Lavado'],
+      }),
+    );
+
+    expect(await agenda.resolveUnmatched(ownerUserId, paymentId)).toEqual({
+      id: paymentId,
+      resolved: true,
+    });
+    expect((await paymentOf(r.id)).resolvedAt).toBeInstanceOf(Date);
+    expect(
+      (await agenda.unmatched(ownerUserId)).map((p) => p.id),
+    ).not.toContain(paymentId);
+    // Marcarlo de nuevo no falla
+    await agenda.resolveUnmatched(ownerUserId, paymentId);
+  });
+
+  it('devuelto desde Mercado Pago deja de aparecer solo', async () => {
+    const r = await unmatchedPayment('09:30');
+    const order = await orderOf(r.id);
+    order.status = 'refunded';
+    order.refunds = [6000];
+    await charges.webhook('order', signed(order.id));
+    expect((await paymentOf(r.id)).status).toBe('REFUNDED');
+    expect(
+      (await agenda.unmatched(ownerUserId)).map((p) => p.id),
+    ).not.toContain((await paymentOf(r.id)).id);
+  });
+
+  it('un profesional no los ve ni los resuelve (403); un pago que no es sin reserva, 404', async () => {
+    const { userId } = await staff();
+    const r = await unmatchedPayment('10:00');
+    const { id: paymentId } = await paymentOf(r.id);
+    await expect(agenda.unmatched(userId)).rejects.toBeInstanceOf(
+      ForbiddenException,
+    );
+    await expect(
+      agenda.resolveUnmatched(userId, paymentId),
+    ).rejects.toBeInstanceOf(ForbiddenException);
+    expect((await paymentOf(r.id)).resolvedAt).toBeNull();
+
+    const paid = await bookPaid('10:30');
+    await expect(
+      agenda.resolveUnmatched(ownerUserId, (await paymentOf(paid.id)).id),
+    ).rejects.toBeInstanceOf(NotFoundException);
+    await expect(
+      agenda.resolveUnmatched(ownerUserId, 'no-existe'),
+    ).rejects.toBeInstanceOf(NotFoundException);
+  });
+});
+
+describe('aviso de Mercado Pago (webhook)', () => {
   it('confirma la reserva consultando la order, una sola vez', async () => {
     const r = await book('14:00');
     const order = await orderOf(r.id);
