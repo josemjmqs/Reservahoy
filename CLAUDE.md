@@ -90,6 +90,7 @@ Plataforma de reservas online para pequeños negocios. Cada negocio tiene una p�
 - Para volver a `main` tras un merge usar `git switch -C main origin/main`, nunca `git checkout main` con un `main` local desactualizado
 - Tras mergear, borrar la rama y crear una nueva para el siguiente cambio
 - Antes de commitear: `npx nest build` (backend) y `npx tsc --noEmit` + `npm run lint` + `npm run build` (frontend)
+- Todo cambio va con pruebas, y se corren antes de commitear: una regla o ruta nueva del backend lleva su caso en el `*.spec.ts` o `*.int-spec.ts` que corresponda (y en `api-isolation.spec.ts` si es ruta del panel), y un cambio que se ve en el navegador, su prueba e2e en `frontend/e2e/`. Antes de commitear se corren `npm test` y `npm run test:integration` (backend) y las e2e de lo que se tocó (`npx playwright test e2e/<archivo>.spec.ts`), no solo la nueva: también las que pasan por la misma pantalla o ruta. Un arreglo de un error suma la prueba que lo habría detectado. Si alguna no se pudo correr (por ejemplo WebKit en local), se dice en el PR para que la revise el CI
 - En efectos de React no llamar `setState` de forma síncrona: el efecto llama a una función que solo hace el fetch y guarda el resultado en el `.then` (regla de `eslint-config-next`)
 - Cambios de interfaz: antes de mergear, levantar backend y frontend con el seed e iniciar sesión con Playwright para revisarlos en pantalla (escritorio y celular)
 - Commits pequeños con prefijos `feat:`, `fix:`, `docs:`, `chore:`, `test:`
