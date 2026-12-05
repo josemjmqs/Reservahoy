@@ -60,7 +60,7 @@ Backend y panel en local, con la aplicación de prueba ("Reservahoy prueba", de 
 - El token trae muchos más permisos de los que se usan (devoluciones, contracargos, tarjetas de clientes, suscripciones, `urn:global:admin:oauth`), sin haberlos pedido. El panel ofrece solo tres permisos para la aplicación (lectura, acceso offline y escritura), sin elegir cuáles por función; no se probó quitar lectura. Filtrar un token es grave: cifrado y nunca en logs ni Sentry.
 - Un pago aprobado deja la order en `processed` / `accredited`, con `total_paid_amount` y el pago en `transactions.payments` (también `processed` / `accredited`).
 
-Tarifas publicadas (resumen de búsqueda de mercadopago.cl, sin fecha en la página; no se vieron en el panel): Checkout 3,19 % + IVA con el dinero al instante y 2,89 % + IVA a 10 días; nuevos usuarios, 2,99 % y 2,69 % + IVA. Confirmarlas antes de mostrarlas a los negocios.
+Tarifas publicadas (resumen de búsqueda de mercadopago.cl, sin fecha en la página; no se vieron en el panel): Checkout 3,19 % + IVA con el dinero al instante y 2,89 % + IVA a 10 días; nuevos usuarios, 2,99 % y 2,69 % + IVA. Confirmadas el 5 de diciembre de 2026 en la página de Checkout ("Ver tarifas generales", sin promoción; el IVA va solo sobre la comisión) para el texto de Ajustes (3d).
 
 ### Pendientes del paso 0
 
@@ -148,7 +148,8 @@ Cada parte se mergea sola y en este orden: 3b y 3c usan lo que muestra la Agenda
   - La Agenda dice "Pagó $X · se le devolvieron $Y" y `/reserva/[token]` suma "Te devolvieron $Y".
   - Aviso fijo arriba de la Agenda, solo para los dueños, con los pagos `UNMATCHED` sin `resolvedAt` (`GET /agenda/unmatched`): quién pagó, cuánto, la hora que quería y su contacto, con "Marcar como resuelto" (`POST /agenda/unmatched/:id/resolve`, que guarda `Payment.resolvedAt`). Uno devuelto entero sale solo del aviso (ya no es `UNMATCHED`).
   - El simulador tiene atajos para lo que en la API real hace el vendedor o el banco: `POST /checkout/:id/refund` (entera, o parcial con `?amount=`) y `POST /checkout/:id/chargeback`.
-- **3d: Ajustes explica los costos.** Antes de conectar, la comisión de Mercado Pago (el valor vigente, revisado en su sitio) y que ante un contracargo su Programa de Protección al Vendedor no cubre servicios. Solo texto en `PaymentSettings`.
+- **3d (hecho): Ajustes explica los costos.** Antes de conectar, la comisión de Mercado Pago (el valor vigente, revisado en su sitio) y que ante un contracargo su Programa de Protección al Vendedor no cubre servicios. Solo texto en `PaymentSettings`.
+  - Hecho así: "Lo que cobra Mercado Pago" (`PaymentCosts`) bajo "Conectar Mercado Pago", solo antes de la primera conexión (con la cuenta por reconectar no tapa el aviso). Las tarifas generales van fijas en `MP_FEES` con la fecha en que se revisaron (5 de diciembre de 2026: 3,19 % + IVA al instante, 2,89 % + IVA a 10 días), con el enlace a la página de Mercado Pago y que si la cuenta tiene otras se aplican esas. La página de requisitos del programa dice que no cubre servicios, licencias ni productos digitales: el texto lo dice y enlaza ahí. Los dos enlaces se abren aparte. Al revisar las tarifas de nuevo, cambiar `MP_FEES` y su fecha.
 
 ## PR 4: legal y activación
 
