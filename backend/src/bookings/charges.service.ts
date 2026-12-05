@@ -582,6 +582,76 @@ export class ChargesService implements OnModuleInit, OnModuleDestroy {
     }
   }
 
+  // Una reserva pagada se canceló sin que lo hiciera un dueño: el cliente con
+  // su enlace (memberId null) o un profesional. Correo a los dueños con lo
+  // pagado, porque la devolución la hacen ellos desde Mercado Pago. Solo las
+  // pagadas; el aviso de cualquier cancelación sigue pendiente. Nunca lanza
+  async notifyPaidCancellation(
+    bookingId: string,
+    memberId: string | null,
+  ): Promise<void> {
+    try {
+      const payment = await this.prisma.payment.findUnique({
+        where: { bookingId },
+        select: {
+          status: true,
+          amount: true,
+          policyText: true,
+          businessId: true,
+          business: { select: { name: true, timezone: true } },
+          booking: {
+            select: {
+              startsAt: true,
+              member: { select: { displayName: true } },
+              customer: { select: { name: true, email: true, phone: true } },
+              items: {
+                orderBy: { position: 'asc' },
+                select: { service: { select: { name: true } } },
+              },
+            },
+          },
+        },
+      });
+      if (payment?.status !== 'APPROVED') return;
+      const by = memberId
+        ? await this.prisma.member.findUnique({
+            where: { id: memberId },
+            select: { displayName: true },
+          })
+        : null;
+      const owners = await this.prisma.member.findMany({
+        where: {
+          businessId: payment.businessId,
+          role: 'OWNER',
+          active: true,
+          userId: { not: null },
+        },
+        select: { displayName: true, user: { select: { email: true } } },
+      });
+      const { booking, business } = payment;
+      for (const o of owners) {
+        void this.notifications.paidBookingCancelledForOwner({
+          to: o.user!.email,
+          recipientName: o.displayName,
+          businessName: business.name,
+          customerName: booking.customer.name,
+          customerEmail: booking.customer.email,
+          customerPhone: booking.customer.phone,
+          serviceName: booking.items.map((i) => i.service.name).join(' + '),
+          memberName: booking.member.displayName,
+          startsAt: booking.startsAt,
+          timezone: business.timezone,
+          amount: payment.amount,
+          policy: payment.policyText,
+          cancelledBy: by?.displayName ?? (memberId ? 'Un profesional' : null),
+        });
+      }
+    } catch (e) {
+      Sentry.captureException(e);
+      this.logger.error('Error avisando la cancelación de una reserva pagada');
+    }
+  }
+
   private async statusOf(paymentId: string) {
     const p = await this.prisma.payment.findUniqueOrThrow({
       where: { id: paymentId },

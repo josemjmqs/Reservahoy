@@ -412,3 +412,60 @@ test("la Agenda muestra el pago y confirma sin pago una reserva por pagar", asyn
     page.getByText("confirmó tu reserva sin el pago en línea"),
   ).toBeVisible();
 });
+
+test("cancelar una reserva pagada: con el enlace y desde la Agenda", async ({
+  page,
+}) => {
+  test.skip(!charging, "el negocio no quedó cobrando (primera prueba)");
+  const pay = async (booking: Awaited<ReturnType<typeof bookUnpaid>>) => {
+    await fetch(`${booking.payment.checkoutUrl}/pay`, {
+      method: "POST",
+      redirect: "manual",
+    });
+    const synced = await (
+      await anon.post(`/public/bookings/${booking.manageToken}/payment`)
+    ).json();
+    expect(synced.payment.status).toBe("APPROVED");
+  };
+
+  // El cliente la cancela con su enlace: ya no corre lo del local y la
+  // devolución depende del negocio
+  const byLink = await bookUnpaid("Pagada Enlace");
+  await pay(byLink);
+  await page.goto(`/reserva/${byLink.manageToken}`);
+  page.once("dialog", (dialog) => void dialog.accept());
+  await page.getByRole("button", { name: "Cancelar reserva" }).click();
+  await expect(page.getByText("Cancelada", { exact: true })).toBeVisible();
+  await expect(page.locator("dl")).toContainText(
+    "Pagaste con Mercado Pago$6.000",
+  );
+  await expect(page.locator("dl")).not.toContainText("En el local");
+  await expect(
+    page.getByText("La reserva se canceló. Si corresponde devolverte el pago"),
+  ).toBeVisible();
+  await expect(page.getByText("Política de devolución")).toBeVisible();
+
+  // La dueña cancela otra desde la Agenda: el diálogo dice lo pagado y que
+  // la devuelve ella desde Mercado Pago
+  const byOwner = await bookUnpaid("Pagada Agenda");
+  await pay(byOwner);
+  await page.context().addCookies((await owner.storageState()).cookies);
+  await page.goto(`/dashboard/agenda?date=${date}`);
+  const card = page.getByRole("listitem").filter({ hasText: "Pagada Agenda" });
+  await card.getByRole("button", { name: "Cancelar" }).click();
+  const dialog = page.getByRole("dialog");
+  await expect(dialog).toContainText(
+    "Pagada Agenda pagó $6.000 con Mercado Pago y cancelar no se lo devuelve",
+  );
+  await expect(dialog).toContainText("devuélveselo desde tu cuenta");
+  await dialog.getByRole("button", { name: "Sí, cancelar" }).click();
+  await expect(dialog).toBeHidden();
+  await expect(card.getByText("Cancelada", { exact: true })).toBeVisible();
+  await expect(card).toContainText(
+    "Pagó $6.000 · la devolución, si corresponde, se hace desde Mercado Pago",
+  );
+  // La del enlace también se ve así en la Agenda
+  await expect(
+    page.getByRole("listitem").filter({ hasText: "Pagada Enlace" }),
+  ).toContainText("Pagó $6.000 · la devolución");
+});

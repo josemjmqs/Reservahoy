@@ -327,6 +327,71 @@ describe('NotificationsService: cancelación por el negocio', () => {
     await service.bookingCancelledByBusiness(data);
     expect(calls[0].html).toContain('href="https://reservahoy.cl/taller"');
   });
+
+  it('pagada: dice lo pagado y que la devolución la hace el negocio según la política aceptada', async () => {
+    const { service, calls } = setup([]);
+    await service.bookingCancelledByBusiness({
+      ...data,
+      paid: { amount: 6000, policy: 'Se devuelve <i>avisando</i> antes.' },
+    });
+    const html = calls[0].html ?? '';
+    expect(html).toContain('Habías pagado <strong>$6.000</strong>');
+    expect(html).toContain('Taller &amp; Cía lo hace desde su cuenta');
+    expect(html).toContain('Se devuelve &lt;i&gt;avisando&lt;/i&gt; antes.');
+    // Sin pago, nada de eso
+    await service.bookingCancelledByBusiness(data);
+    expect(calls[1].html).not.toContain('Mercado Pago');
+  });
+});
+
+describe('NotificationsService: cancelación de una reserva pagada, a los dueños', () => {
+  const data = {
+    to: 'duena@test.local',
+    recipientName: 'Ana',
+    businessName: 'Taller & Cía',
+    customerName: 'Clienta <b>',
+    customerEmail: 'clienta@test.local',
+    customerPhone: '+56 9 8765 4321',
+    serviceName: 'Corte',
+    memberName: 'Diego',
+    startsAt: new Date('2026-12-01T15:00:00Z'),
+    timezone: 'America/Santiago',
+    amount: 6000,
+    policy: 'Se devuelve avisando antes.',
+    cancelledBy: null,
+  };
+
+  it('el cliente con su enlace: lo pagado, sus datos, la política y la agenda de ese día', async () => {
+    const { service, calls } = setup([]);
+    await service.paidBookingCancelledForOwner(data);
+    const html = calls[0].html ?? '';
+    expect(calls[0].to).toBe('duena@test.local');
+    expect(calls[0].subject).toBe(
+      'Reserva pagada cancelada: Clienta <b> había pagado $6.000',
+    );
+    expect(html).toContain(
+      'Clienta &lt;b&gt; canceló con su enlace una reserva que había pagado',
+    );
+    expect(html).toContain('martes 1 de diciembre a las 12:00, con Diego');
+    expect(html).toContain('clienta@test.local · +56 9 8765 4321');
+    expect(html).toContain('Pagó <strong>$6.000</strong>');
+    expect(html).toContain('Se devuelve avisando antes.');
+    expect(html).toContain(
+      'href="http://localhost:3001/dashboard/agenda?date=2026-12-01"',
+    );
+    expect(html).not.toContain('<b>');
+  });
+
+  it('un profesional: dice quién la canceló', async () => {
+    const { service, calls } = setup([]);
+    await service.paidBookingCancelledForOwner({
+      ...data,
+      cancelledBy: 'Diego',
+    });
+    expect(calls[0].html).toContain(
+      'Diego canceló desde la Agenda una reserva que Clienta &lt;b&gt; había pagado',
+    );
+  });
 });
 
 describe('NotificationsService: reserva nueva al negocio', () => {

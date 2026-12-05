@@ -92,10 +92,17 @@ export class ManageBookingService {
     // Por pagar: primero la order, para que ya no se pueda pagar
     await this.charges?.release(booking.id);
 
-    return this.prisma.booking.update({
-      where: { id: booking.id },
+    // Solo quien la pasa de activa a cancelada avisa: dos cancelaciones al
+    // mismo tiempo no mandan dos correos a los dueños
+    const { count } = await this.prisma.booking.updateMany({
+      where: { id: booking.id, status: { in: ['PENDING', 'CONFIRMED'] } },
       data: { status: 'CANCELLED' },
-      select: { status: true },
     });
+    if (count !== 1) {
+      throw new ConflictException('La reserva ya está cancelada');
+    }
+    // Pagada: los dueños deciden si devuelven (docs/plan-pagos.md)
+    void this.charges?.notifyPaidCancellation(booking.id, null);
+    return { status: 'CANCELLED' as const };
   }
 }
