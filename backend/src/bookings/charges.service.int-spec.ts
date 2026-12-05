@@ -25,7 +25,7 @@ import type { PrismaService } from '../prisma/prisma.service';
 import { noPush } from '../push/testing';
 import type { StorageService } from '../storage/storage.service';
 import { BookingsService } from './bookings.service';
-import { ChargesService, depositFor } from './charges.service';
+import { ChargesService, depositFor, MIN_CHARGE } from './charges.service';
 import { ManageBookingService } from './manage.service';
 
 // Cobro al reservar contra PostgreSQL, con Mercado Pago simulado
@@ -319,6 +319,17 @@ describe('depositFor', () => {
     });
     expect(depositFor([null], 50)).toEqual({ total: 0, amount: 0 });
   });
+
+  it('nunca pide menos que el mínimo de Mercado Pago', () => {
+    // Un abono que da menos sube al mínimo
+    expect(depositFor([5000], 10)).toEqual({ total: 5000, amount: 1000 });
+    expect(depositFor([MIN_CHARGE], 30)).toEqual({ total: 1000, amount: 1000 });
+    expect(depositFor([9999], 10)).toEqual({ total: 9999, amount: 1000 });
+    expect(depositFor([10010], 10)).toEqual({ total: 10010, amount: 1001 });
+    // Una reserva que cuesta menos se paga entera en el local
+    expect(depositFor([999], 100)).toEqual({ total: 999, amount: 0 });
+    expect(depositFor([500, null], 50)).toEqual({ total: 500, amount: 0 });
+  });
 });
 
 describe('reservar con cobro', () => {
@@ -339,6 +350,40 @@ describe('reservar con cobro', () => {
     expect(
       await prisma.payment.findUnique({ where: { bookingId: r.id } }),
     ).toBeNull();
+  });
+
+  it('con el mínimo de Mercado Pago: sube el abono, o sin cobro si cuesta menos', async () => {
+    try {
+      await prisma.service.update({
+        where: { id: corte },
+        data: { price: 3000 },
+      });
+      const raised = await book('09:00');
+      expect(raised.status).toBe('PENDING');
+      expect('payment' in raised && raised.payment).toMatchObject({
+        amount: 1000,
+        total: 3000,
+      });
+      expect(mp.created.at(-1)).toMatchObject({ total_amount: '1000' });
+
+      await prisma.service.update({
+        where: { id: corte },
+        data: { price: 800 },
+      });
+      const created = mp.created.length;
+      const cheap = await book('10:00');
+      expect(cheap.status).toBe('CONFIRMED');
+      expect('payment' in cheap).toBe(false);
+      expect(mp.created).toHaveLength(created);
+      expect(
+        await prisma.payment.findUnique({ where: { bookingId: cheap.id } }),
+      ).toBeNull();
+    } finally {
+      await prisma.service.update({
+        where: { id: corte },
+        data: { price: 20000 },
+      });
+    }
   });
 
   it('queda por pagar, ocupa la hora y no avisa hasta que se pague', async () => {

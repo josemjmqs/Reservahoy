@@ -35,11 +35,21 @@ export const RELEASE_RETRY_MS = 100_000;
 const UNAVAILABLE =
   'No pudimos conectar con Mercado Pago. Intenta de nuevo en unos minutos';
 
+// Mercado Pago no acepta pagos de menos de $1.000 en Chile (con ningún medio:
+// tarjetas, débito ni dinero en cuenta; su ayuda, "monto mínimo y máximo que
+// puedo pagar", revisada el 5 de diciembre de 2026)
+export const MIN_CHARGE = 1000;
+
 // Lo que se paga al reservar: el porcentaje sobre la suma de los servicios con
-// precio (los que no tienen no suman), redondeado al peso
+// precio (los que no tienen no suman), redondeado al peso. Un abono menor que
+// MIN_CHARGE sube a MIN_CHARGE, y si la reserva entera cuesta menos, no se
+// cobra nada en línea (amount 0: se paga en el local), porque Mercado Pago lo
+// rechazaría y la hora quedaría retenida sin que nadie pueda pagarla
 export function depositFor(prices: (number | null)[], percent: number) {
   const total = prices.reduce<number>((sum, p) => sum + (p ?? 0), 0);
-  return { total, amount: Math.round((total * percent) / 100) };
+  if (total < MIN_CHARGE) return { total, amount: 0 };
+  const amount = Math.round((total * percent) / 100);
+  return { total, amount: Math.max(amount, MIN_CHARGE) };
 }
 
 export interface Quote {

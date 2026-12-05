@@ -4,6 +4,7 @@ import { mapsUrl as frontendMapsUrl } from '../../frontend/src/lib/maps';
 import {
   depositFor as frontendDepositFor,
   HOLD_MIN,
+  MIN_CHARGE as FRONTEND_MIN_CHARGE,
   PAY_WINDOW_MIN,
 } from '../../frontend/src/lib/payments';
 import { canComplete } from '../../frontend/src/lib/types';
@@ -12,6 +13,7 @@ import { COMPLETABLE } from './agenda/agenda.service';
 import {
   depositFor,
   HOLD_MS,
+  MIN_CHARGE,
   ORDER_TTL_MIN,
 } from './bookings/charges.service';
 import { dayHoursError } from './working-hours/dto/set-working-hours.dto';
@@ -44,12 +46,22 @@ describe('reglas repetidas en el frontend', () => {
       [[3], 50],
       [[null], 50],
       [[], 10],
+      // Alrededor del pago mínimo de Mercado Pago
+      [[5000], 10],
+      [[999], 100],
+      [[1000], 10],
+      [[9999], 10],
+      [[10010], 10],
     ];
     for (const [prices, percent] of cases) {
       expect(frontendDepositFor(prices, percent)).toEqual(
         depositFor(prices, percent),
       );
     }
+  });
+
+  it('el pago mínimo de Mercado Pago es el mismo', () => {
+    expect(FRONTEND_MIN_CHARGE).toBe(MIN_CHARGE);
   });
 
   it('el plazo para pagar y la hora retenida son los mismos', () => {
