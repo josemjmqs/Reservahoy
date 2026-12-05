@@ -6,7 +6,7 @@ export const metadata = { title: 'Términos de uso' };
 
 export default function TermsPage() {
   return (
-    <LegalPage title="Términos de uso" updated="2 de diciembre de 2026">
+    <LegalPage title="Términos de uso" updated="5 de diciembre de 2026">
       <p>
         Reservahoy es operado por {OPERATOR_NAME}, persona natural (en estos
         términos, &quot;Reservahoy&quot;). Al usar Reservahoy aceptas estos
@@ -54,7 +54,8 @@ export default function TermsPage() {
           <strong>Objeto y finalidad:</strong> recibir, guardar y mostrar
           reservas, enviar los correos del servicio (confirmaciones, avisos,
           cancelaciones, &quot;servicio listo&quot;) y los avisos en el
-          teléfono que activen tú o tu equipo, y mantener la plataforma
+          teléfono que activen tú o tu equipo, cobrar las reservas en tu
+          cuenta de Mercado Pago si la conectas, y mantener la plataforma
           segura. Reservahoy trata los datos solo para eso y según tus
           instrucciones, que son las que das al usar el panel. No los usa para
           fines propios, no los vende ni los comparte con terceros fuera de lo
@@ -63,7 +64,9 @@ export default function TermsPage() {
         <li>
           <strong>Datos y personas:</strong> nombre, correo, teléfono, notas y
           reservas de tus clientes, las fotos que adjuntes al avisar que un
-          servicio está listo, y los datos de los miembros de tu equipo.
+          servicio está listo, el pago de cada reserva si cobras al reservar
+          (monto, estado, devoluciones y la política de devolución que aceptó
+          el cliente), y los datos de los miembros de tu equipo.
         </li>
         <li>
           <strong>Duración:</strong> mientras tu cuenta esté activa. Al cerrarla,
@@ -107,9 +110,46 @@ export default function TermsPage() {
       <h2>Reservas</h2>
       <p>
         Las reservas son un acuerdo entre el cliente y el negocio. Reservahoy
-        no garantiza que el servicio se preste ni gestiona pagos entre ellos.
-        Cada negocio define sus propias políticas de atención y cancelación.
+        no garantiza que el servicio se preste. Cada negocio define sus propias
+        políticas de atención y cancelación.
       </p>
+
+      <h2 id="pagos">Pagos al reservar</h2>
+      <p>
+        Un negocio puede conectar su propia cuenta de Mercado Pago para que sus
+        clientes paguen un abono o el total al reservar. En ese caso:
+      </p>
+      <ul>
+        <li>
+          El negocio es el vendedor. El cliente paga en la página de Mercado
+          Pago y el dinero llega directo a la cuenta del negocio. Reservahoy no
+          recibe, retiene ni transfiere ese dinero, no es parte de la
+          compraventa y no cobra comisión por los pagos.
+        </li>
+        <li>
+          El negocio define su política de devolución, que el cliente ve antes
+          de pagar, y se encarga desde su cuenta de Mercado Pago de las
+          devoluciones, los contracargos y las boletas o facturas. Cancelar una
+          reserva pagada no devuelve el pago: si corresponde, lo devuelve el
+          negocio.
+        </li>
+        <li>
+          El pago se rige además por los términos que el negocio y el cliente
+          aceptan con Mercado Pago. Sus comisiones las paga el negocio.
+        </li>
+        <li>
+          Para cobrar, Reservahoy guarda cifrado el acceso que Mercado Pago
+          entrega al conectar la cuenta y lo usa solo para crear el cobro de
+          cada reserva, revisar si se pagó o se devolvió y cancelar los que no
+          se pagaron. El negocio puede desconectar su cuenta cuando quiera,
+          desde Ajustes o desde Mercado Pago.
+        </li>
+        <li>
+          Si Mercado Pago no responde al reservar, la reserva no se crea. Si un
+          pago llega cuando la hora ya no está disponible, avisamos al cliente
+          y al negocio, y el negocio le devuelve el pago o le da otra hora.
+        </li>
+      </ul>
 
       <h2>Uso aceptable</h2>
       <p>
