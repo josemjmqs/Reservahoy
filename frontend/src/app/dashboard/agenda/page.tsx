@@ -18,6 +18,7 @@ import type {
   BookingStatus,
   SettableStatus,
   TeamMember,
+  UnmatchedPayment,
 } from "@/lib/types";
 
 const TZ = "America/Santiago";
@@ -49,6 +50,10 @@ function paymentLine(b: AgendaBooking, now: Date) {
   const p = b.payment;
   if (!p) return null;
   const amount = formatPrice(p.amount);
+  // Lo devuelto desde Mercado Pago (una devolución parcial deja el pago igual)
+  const refunded = p.refundedAmount
+    ? ` · se le devolvieron ${formatPrice(p.refundedAmount)}`
+    : "";
   switch (p.status) {
     case "PENDING":
       if (b.status !== "PENDING") return null;
@@ -62,6 +67,8 @@ function paymentLine(b: AgendaBooking, now: Date) {
     case "APPROVED":
       // Se canceló después de pagar: la devolución, si corresponde, la hace
       // un dueño desde Mercado Pago (Reservahoy no tiene el dinero)
+      if (refunded)
+        return { tone: "text-gray-600", text: `Pagó ${amount}${refunded}` };
       if (b.status === "CANCELLED")
         return {
           tone: "text-amber-700",
@@ -86,7 +93,9 @@ function paymentLine(b: AgendaBooking, now: Date) {
     case "UNMATCHED":
       return {
         tone: "text-red-700",
-        text: `Pagó ${amount} cuando la hora ya no estaba: devuélveselo desde Mercado Pago o dale otra hora`,
+        text: refunded
+          ? `Pagó ${amount} cuando la hora ya no estaba${refunded}`
+          : `Pagó ${amount} cuando la hora ya no estaba: devuélveselo desde Mercado Pago o dale otra hora`,
       };
     case "REFUNDED":
       return { tone: "text-gray-600", text: `Pago de ${amount} devuelto` };
@@ -148,6 +157,9 @@ function AgendaContent() {
   // cada 30 s y con "Actualizar"), así que se muestra de cuándo es
   const [updatedAt, setUpdatedAt] = useState<string | null>(null);
   const [refreshing, setRefreshing] = useState(false);
+  // Pagos que llegaron sin reserva y nadie marcó como resueltos (solo los
+  // dueños): se avisan arriba de la agenda hasta resolverlos
+  const [unmatched, setUnmatched] = useState<UnmatchedPayment[]>([]);
 
   // Hoy, las reservas que ya terminaron bajan a "Ya pasaron"; las en curso
   // siguen arriba. Otros días se muestran todas juntas, por hora
@@ -188,6 +200,21 @@ function AgendaContent() {
       .then((list) => setMembers(list.filter((m) => m.active)))
       .catch(() => {});
   }, [owner]);
+
+  // Se vuelven a leer con cada carga de la agenda (también la automática):
+  // un pago devuelto desde Mercado Pago deja de aparecer solo
+  useEffect(() => {
+    if (!owner) return;
+    let stale = false;
+    api<UnmatchedPayment[]>("/agenda/unmatched")
+      .then((list) => {
+        if (!stale) setUnmatched(list);
+      })
+      .catch(() => {});
+    return () => {
+      stale = true;
+    };
+  }, [owner, updatedAt]);
 
   useEffect(() => {
     // al cambiar de día, ignora la respuesta del día anterior si llega tarde
@@ -287,6 +314,24 @@ function AgendaContent() {
     )
       return;
     await setStatus(b.id, "CONFIRMED");
+  }
+
+  // El dueño ya le devolvió el pago o le dio otra hora: deja de avisarse
+  async function resolveUnmatched(p: UnmatchedPayment) {
+    if (
+      !window.confirm(
+        `¿Ya le devolviste el pago a ${p.customer.name} o le diste otra hora? El aviso dejará de aparecer.`,
+      )
+    )
+      return;
+    setError("");
+    setNotice("");
+    try {
+      await api(`/agenda/unmatched/${p.id}/resolve`, { method: "POST" });
+      setUnmatched((list) => list.filter((u) => u.id !== p.id));
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Error inesperado");
+    }
   }
 
   // Desde el diálogo: si falla, lanza y el diálogo muestra el error
@@ -515,6 +560,63 @@ function AgendaContent() {
         <p role="status" className="mb-3 text-sm text-green-700">
           {notice}
         </p>
+      )}
+
+      {/* Fijo arriba, el día que sea: pagaron y se quedaron sin hora, y el
+          dinero está en la cuenta de Mercado Pago del negocio */}
+      {unmatched.length > 0 && (
+        <section
+          aria-labelledby="unmatched-title"
+          className="mb-4 rounded-card border border-amber-200 bg-amber-50 p-4"
+        >
+          <h2
+            id="unmatched-title"
+            className="text-base font-semibold tracking-tight text-amber-900"
+          >
+            {unmatched.length === 1
+              ? "Un pago sin hora"
+              : `${unmatched.length} pagos sin hora`}
+          </h2>
+          <p className="mt-1 text-sm text-amber-900">
+            Pagaron con Mercado Pago cuando la hora ya no estaba. Devuélveles el
+            pago desde tu cuenta de Mercado Pago o dales otra hora, y márcalo
+            como resuelto.
+          </p>
+          <ul className="mt-3 flex flex-col gap-2">
+            {unmatched.map((p) => (
+              <li
+                key={p.id}
+                className="rounded-control border border-amber-200 bg-white p-3"
+              >
+                <p className="font-medium">
+                  {p.customer.name} pagó{" "}
+                  <span className="tabular-nums">{formatPrice(p.amount)}</span>
+                </p>
+                <p className="mt-0.5 text-sm text-gray-600">
+                  {p.services.join(" + ")} · {capitalize(nextDay(p.startsAt))},{" "}
+                  <span className="time">{time(p.startsAt)}</span> · con{" "}
+                  {p.member.displayName}
+                </p>
+                <p className="mt-0.5 text-sm text-gray-600 wrap-anywhere">
+                  {p.customer.email}
+                  {p.customer.phone && ` · ${p.customer.phone}`}
+                </p>
+                {p.refundedAmount > 0 && (
+                  <p className="mt-0.5 text-sm text-gray-600">
+                    Ya se le devolvieron {formatPrice(p.refundedAmount)}
+                  </p>
+                )}
+                <Button
+                  variant="secondary"
+                  className="mt-2 h-10 py-0 sm:h-auto sm:py-1"
+                  onClick={() => resolveUnmatched(p)}
+                >
+                  Marcar como resuelto
+                </Button>
+              </li>
+            ))}
+          </ul>
+        </section>
       )}
 
       <ul className="divide-y divide-gray-200 rounded-card border border-line bg-white">
