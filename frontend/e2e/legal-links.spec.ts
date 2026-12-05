@@ -48,3 +48,14 @@ test("a medio reservar, la privacidad se abre aparte sin perder la reserva", asy
   await expect(page.getByLabel("Nombre")).toHaveValue("Cliente Leyendo");
   await expect(page.getByRole("button", { name: "Confirmar reserva" })).toBeVisible();
 });
+
+// El correo a los negocios por los cobros enlaza a esta sección (docs/plan-pagos.md)
+test("los términos tienen la sección de pagos y la privacidad nombra a Mercado Pago", async ({
+  page,
+}) => {
+  await page.goto("/terminos#pagos");
+  await expect(page.locator("#pagos")).toHaveText("Pagos al reservar");
+  await expect(page.locator("#pagos")).toBeInViewport();
+  await page.goto("/privacidad");
+  await expect(page.getByText(/^Mercado Pago: procesa los pagos/)).toBeVisible();
+});
