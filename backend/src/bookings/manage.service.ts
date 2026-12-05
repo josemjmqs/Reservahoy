@@ -42,6 +42,7 @@ export class ManageBookingService {
             checkoutUrl: true,
             expiresAt: true,
             paidAt: true,
+            refundedAmount: true,
           },
         },
       },
@@ -59,6 +60,7 @@ export class ManageBookingService {
         checkoutUrl: payment.status === 'PENDING' ? payment.checkoutUrl : null,
         expiresAt: payment.expiresAt,
         paidAt: payment.paidAt,
+        refundedAmount: payment.refundedAmount,
       },
       paymentId: payment?.id ?? null,
     };

@@ -40,6 +40,20 @@ export class AgendaController {
     return this.agenda.next(req.user.userId, q.memberId);
   }
 
+  // Pagos sin reserva por resolver (solo los dueños)
+  @Get('unmatched')
+  unmatched(@Request() req: AuthenticatedRequest) {
+    return this.agenda.unmatched(req.user.userId);
+  }
+
+  @Post('unmatched/:id/resolve')
+  resolveUnmatched(
+    @Request() req: AuthenticatedRequest,
+    @Param('id') id: string,
+  ) {
+    return this.agenda.resolveUnmatched(req.user.userId, id);
+  }
+
   @Patch(':id/status')
   updateStatus(
     @Request() req: AuthenticatedRequest,

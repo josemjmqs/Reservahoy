@@ -214,15 +214,19 @@ export class ChargesService implements OnModuleInit, OnModuleDestroy {
     }
   }
 
-  // El cliente volvió de Mercado Pago, o pregunta cómo va su pago. Responde el
-  // estado del pago después de revisar. Si Mercado Pago no responde, responde
+  // El cliente volvió de Mercado Pago, o pregunta cómo va su pago, o llegó un
+  // aviso (también de una devolución o un contracargo: el aviso de la order
+  // cubre todo cambio en ella). Responde el estado del pago después de revisar. Si Mercado Pago no responde, responde
   // el de antes (o lanza, con `strict`: el aviso pide que se lo repitan)
   async sync(paymentId: string, strict = false): Promise<PaymentStatus | null> {
     const payment = await this.prisma.payment.findUnique({
       where: { id: paymentId },
     });
     if (!payment) return null;
-    if (!payment.orderId || !isOpen(payment.status)) return payment.status;
+    if (!payment.orderId) return payment.status;
+    if (!isOpen(payment.status) && !isPaid(payment.status)) {
+      return payment.status;
+    }
     const access = await this.payments.tokenFor(payment.businessId);
     if (!access) return payment.status;
     try {
@@ -231,7 +235,9 @@ export class ChargesService implements OnModuleInit, OnModuleDestroy {
         payment.orderId,
         this.payments.http,
       );
-      return await this.apply(payment, order, access.mpUserId);
+      return isOpen(payment.status)
+        ? await this.apply(payment, order, access.mpUserId)
+        : await this.settle(payment, order, access.mpUserId);
     } catch (e) {
       if (e instanceof MercadoPagoError) {
         if (e.rejected) {
@@ -425,17 +431,7 @@ export class ChargesService implements OnModuleInit, OnModuleDestroy {
     mpUserId: string,
   ): Promise<PaymentStatus> {
     if (order.status !== 'processed') return payment.status;
-    if (
-      order.reference !== payment.id ||
-      order.totalAmount !== payment.amount ||
-      order.currency !== 'CLP' ||
-      order.userId !== mpUserId
-    ) {
-      Sentry.captureMessage(
-        'Order de Mercado Pago que no coincide con el pago',
-      );
-      return payment.status;
-    }
+    if (!matches(payment, order, mpUserId)) return payment.status;
     this.clear(payment.id);
     const paid = { providerPaymentId: order.paymentId, paidAt: new Date() };
 
@@ -512,6 +508,40 @@ export class ChargesService implements OnModuleInit, OnModuleDestroy {
           : 'taken',
       );
     }
+    return this.statusOf(payment.id);
+  }
+
+  // Un pago ya hecho (pagado, o pagado sin reserva) que cambió en Mercado Pago:
+  // el negocio lo devolvió entero (REFUNDED), una parte (sigue igual, con
+  // refundedAmount) o el cliente lo desconoció con su banco (CHARGED_BACK).
+  // Devuelto o desconocido ya no cambia: se deja de consultar
+  private async settle(
+    payment: Payment,
+    order: MercadoPagoOrder,
+    mpUserId: string,
+  ): Promise<PaymentStatus> {
+    if (!matches(payment, order, mpUserId)) return payment.status;
+    const status: PaymentStatus =
+      order.status === 'refunded'
+        ? 'REFUNDED'
+        : order.status === 'charged_back'
+          ? 'CHARGED_BACK'
+          : payment.status;
+    const refundedAmount =
+      order.status === 'refunded'
+        ? payment.amount
+        : Math.min(order.refundedAmount, payment.amount);
+    if (
+      status === payment.status &&
+      refundedAmount === payment.refundedAmount
+    ) {
+      return payment.status;
+    }
+    // Solo desde el estado leído: dos avisos al mismo tiempo no se pisan
+    await this.prisma.payment.updateMany({
+      where: { id: payment.id, status: payment.status },
+      data: { status, refundedAmount },
+    });
     return this.statusOf(payment.id);
   }
 
@@ -714,6 +744,23 @@ type UnmatchedReason = 'cancelled' | 'taken';
 // Estados en que un pago todavía puede llegar
 const isOpen = (s: PaymentStatus) =>
   s === 'PENDING' || s === 'EXPIRED' || s === 'CANCELLED' || s === 'WAIVED';
+
+// Pagos hechos que todavía pueden devolverse o desconocerse en Mercado Pago
+const isPaid = (s: PaymentStatus) => s === 'APPROVED' || s === 'UNMATCHED';
+
+// La order es de este pago, por este monto, en pesos y a la cuenta del
+// negocio: si no, no cambia nada (y se avisa a Sentry)
+function matches(payment: Payment, order: MercadoPagoOrder, mpUserId: string) {
+  const ok =
+    order.reference === payment.id &&
+    order.totalAmount === payment.amount &&
+    order.currency === 'CLP' &&
+    order.userId === mpUserId;
+  if (!ok) {
+    Sentry.captureMessage('Order de Mercado Pago que no coincide con el pago');
+  }
+  return ok;
+}
 
 // La hora la tomó otra reserva (booking_no_overlap) o chocaron dos a la vez
 function isOverlap(e: unknown) {
