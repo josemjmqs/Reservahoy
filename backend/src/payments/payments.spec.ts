@@ -221,7 +221,24 @@ describe('orders de Mercado Pago', () => {
       currency: 'CLP',
       checkoutUrl: 'https://mp/checkout',
       paymentId: 'PAY01',
+      refundedAmount: 0,
     });
+  });
+
+  it('suma solo las devoluciones hechas (la API manda los montos como texto)', async () => {
+    const { http } = ordersHttp(200, {
+      ...order,
+      status_detail: 'partially_refunded',
+      transactions: {
+        payments: [{ id: 'PAY01', status: 'processed' }],
+        refunds: [
+          { id: 'REF1', amount: '1000.00', status: 'processed' },
+          { id: 'REF2', amount: '500', status: 'processed' },
+          { id: 'REF3', amount: '2000', status: 'in_process' },
+        ],
+      },
+    });
+    expect((await getOrder('t', 'ORD01', http)).refundedAmount).toBe(1500);
   });
 
   it('un error lleva el código de Mercado Pago; 401 es un token rechazado', async () => {

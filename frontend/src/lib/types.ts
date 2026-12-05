@@ -68,11 +68,7 @@ export interface BookingResult {
 }
 
 export type BookingStatus =
-  | "PENDING"
-  | "CONFIRMED"
-  | "COMPLETED"
-  | "CANCELLED"
-  | "NO_SHOW";
+  "PENDING" | "CONFIRMED" | "COMPLETED" | "CANCELLED" | "NO_SHOW";
 export type SettableStatus = Exclude<BookingStatus, "PENDING">;
 
 // Se puede marcar Completada (y avisar al cliente) desde una reserva activa o
@@ -116,6 +112,22 @@ export interface BookingPayment {
   // Hasta cuándo se retiene la hora mientras está por pagar
   expiresAt: string;
   paidAt: string | null;
+  // Lo devuelto desde Mercado Pago (una devolución parcial deja el pago
+  // APPROVED). Opcional mientras responda un backend anterior
+  refundedAmount?: number;
+}
+
+// Un pago que llegó sin reserva (UNMATCHED) y que ningún dueño marcó como
+// resuelto: GET /agenda/unmatched, solo los dueños
+export interface UnmatchedPayment {
+  id: string;
+  amount: number;
+  refundedAmount: number;
+  paidAt: string | null;
+  startsAt: string;
+  member: { displayName: string };
+  customer: { name: string; email: string; phone: string | null };
+  services: string[];
 }
 
 export interface ManagedBooking {
@@ -143,6 +155,7 @@ export interface ManagedPayment {
   checkoutUrl: string | null;
   expiresAt: string;
   paidAt: string | null;
+  refundedAmount?: number;
 }
 
 export interface TeamMember {

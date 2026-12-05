@@ -166,6 +166,11 @@ export interface MercadoPagoOrder {
   checkoutUrl: string | null;
   // El pago aprobado, si lo hay
   paymentId: string | null;
+  // Lo devuelto: la suma de las devoluciones hechas (transactions.refunds con
+  // status processed). Una devolución total deja la order refunded; una
+  // parcial, processed / partially_refunded. Un contracargo la deja
+  // charged_back (in_process, settled o reimbursed)
+  refundedAmount: number;
 }
 
 export interface NewOrder {
@@ -186,7 +191,10 @@ interface OrderResponse {
   total_amount?: string | number;
   currency?: string;
   checkout_url?: string;
-  transactions?: { payments?: { id?: string; status?: string }[] };
+  transactions?: {
+    payments?: { id?: string; status?: string }[];
+    refunds?: { amount?: string | number; status?: string }[];
+  };
   errors?: { code?: string }[];
 }
 
@@ -203,6 +211,9 @@ function toOrder(data: OrderResponse): MercadoPagoOrder {
     currency: data.currency ?? null,
     checkoutUrl: data.checkout_url ?? null,
     paymentId: paid?.id ?? null,
+    refundedAmount: (data.transactions?.refunds ?? [])
+      .filter((r) => r.status === 'processed')
+      .reduce((sum, r) => sum + (Number(r.amount) || 0), 0),
   };
 }
 

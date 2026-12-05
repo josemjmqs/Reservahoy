@@ -9,7 +9,12 @@ import {
 import { BookingStatus, Prisma } from '@prisma/client';
 import { DateTime } from 'luxon';
 import * as Sentry from '@sentry/nestjs';
-import { getMembership, isOwner, scopeMemberId } from '../auth/membership';
+import {
+  assertOwner,
+  getMembership,
+  isOwner,
+  scopeMemberId,
+} from '../auth/membership';
 import { NotificationsService } from '../notifications/notifications.service';
 import type { EmailPhoto } from '../notifications/notifications.service';
 import { PrismaService } from '../prisma/prisma.service';
@@ -53,6 +58,7 @@ const BOOKING_SELECT = {
       total: true,
       expiresAt: true,
       paidAt: true,
+      refundedAmount: true,
     },
   },
 } satisfies Prisma.BookingSelect;
@@ -149,6 +155,66 @@ export class AgendaService {
       select: BOOKING_SELECT,
     });
     return { booking: booking ? toAgendaBooking(booking) : null };
+  }
+
+  // Pagos que llegaron sin reserva (UNMATCHED: la hora la tomó otro o se
+  // canceló antes) y que ningún dueño marcó como resueltos. La Agenda los
+  // muestra fijos hasta que el dueño devuelva el pago o le dé otra hora. Solo
+  // los dueños: traen datos de clientes de todo el negocio
+  async unmatched(userId: string) {
+    const m = await getMembership(this.prisma, userId);
+    assertOwner(m);
+    const payments = await this.prisma.payment.findMany({
+      where: {
+        businessId: m.businessId,
+        status: 'UNMATCHED',
+        resolvedAt: null,
+      },
+      orderBy: { paidAt: 'asc' },
+      select: {
+        id: true,
+        amount: true,
+        refundedAmount: true,
+        paidAt: true,
+        booking: {
+          select: {
+            startsAt: true,
+            member: { select: { displayName: true } },
+            customer: { select: { name: true, email: true, phone: true } },
+            items: {
+              orderBy: { position: 'asc' },
+              select: { service: { select: { name: true } } },
+            },
+          },
+        },
+      },
+    });
+    return payments.map(({ booking, ...p }) => ({
+      ...p,
+      startsAt: booking.startsAt,
+      member: booking.member,
+      customer: booking.customer,
+      services: booking.items.map((i) => i.service.name),
+    }));
+  }
+
+  // El dueño ya devolvió el pago o le dio otra hora: deja de avisarse. Un
+  // pago de otro negocio, o que no está sin reserva, responde 404
+  async resolveUnmatched(userId: string, paymentId: string) {
+    const m = await getMembership(this.prisma, userId);
+    assertOwner(m);
+    const payment = await this.prisma.payment.findFirst({
+      where: { id: paymentId, businessId: m.businessId, status: 'UNMATCHED' },
+      select: { id: true, resolvedAt: true },
+    });
+    if (!payment) throw new NotFoundException('Pago no encontrado');
+    if (!payment.resolvedAt) {
+      await this.prisma.payment.updateMany({
+        where: { id: payment.id, resolvedAt: null },
+        data: { resolvedAt: new Date() },
+      });
+    }
+    return { id: payment.id, resolved: true };
   }
 
   // Un profesional solo cambia sus propias reservas; las de otro, 404

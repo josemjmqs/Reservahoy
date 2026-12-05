@@ -347,8 +347,8 @@ enum PaymentStatus {
   CANCELLED // la reserva se canceló (el cliente o el negocio) antes de pagar
   WAIVED // el negocio la confirmó sin el pago ("Confirmar sin pago"); si igual llega, queda APPROVED
   UNMATCHED // se pagó, pero la reserva no se pudo confirmar: el negocio devuelve
-  REFUNDED
-  CHARGED_BACK
+  REFUNDED // devuelto entero (order refunded); uno parcial sigue APPROVED con refundedAmount
+  CHARGED_BACK // el cliente desconoció el pago con su banco (order charged_back)
 }
 
 model Payment {
@@ -363,6 +363,11 @@ model Payment {
   // Hasta cuándo se retiene la hora (la order vence antes)
   expiresAt         DateTime
   paidAt            DateTime?
+  // Lo devuelto desde Mercado Pago (la suma de las devoluciones de la order)
+  refundedAmount    Int           @default(0)
+  // Pago sin reserva (UNMATCHED) que un dueño marcó como resuelto: devolvió o
+  // le dio otra hora. Hasta entonces se avisa en la Agenda
+  resolvedAt        DateTime?
   createdAt         DateTime      @default(now())
   bookingId         String        @unique
   booking           Booking       @relation(fields: [bookingId], references: [id], onDelete: Cascade)
@@ -370,4 +375,5 @@ model Payment {
   business          Business      @relation(fields: [businessId], references: [id], onDelete: Cascade)
 
   @@index([status, expiresAt])
+  @@index([businessId, status])
 }

@@ -4,7 +4,12 @@ import {
   test,
   type APIRequestContext,
 } from "@playwright/test";
-import { closeDb, createAccountToken, deleteBusinessBySlug } from "./db";
+import {
+  closeDb,
+  createAccountToken,
+  deleteBusinessBySlug,
+  markPaymentUnmatched,
+} from "./db";
 import { openSlots, slotButtons, workdayFrom } from "./helpers";
 
 // Cobro al reservar de punta a punta, con el Mercado Pago simulado
@@ -468,4 +473,82 @@ test("cancelar una reserva pagada: con el enlace y desde la Agenda", async ({
   await expect(
     page.getByRole("listitem").filter({ hasText: "Pagada Enlace" }),
   ).toContainText("Pagó $6.000 · la devolución");
+});
+
+test("devoluciones, contracargos y pagos sin hora", async ({ page }) => {
+  test.skip(!charging, "el negocio no quedó cobrando (primera prueba)");
+  // Paga y el backend se entera; después se revisa de nuevo (como al llegar
+  // el aviso de Mercado Pago, que cubre también devoluciones y contracargos)
+  const sync = async (token: string) =>
+    (await anon.post(`/public/bookings/${token}/payment`)).json();
+  const paid = async (customer: string) => {
+    const booking = await bookUnpaid(customer);
+    await fetch(`${booking.payment.checkoutUrl}/pay`, {
+      method: "POST",
+      redirect: "manual",
+    });
+    expect((await sync(booking.manageToken)).payment.status).toBe("APPROVED");
+    return booking;
+  };
+
+  // El negocio devuelve una parte desde Mercado Pago: sigue pagada
+  const partial = await paid("Devuelta Parcial");
+  expect(
+    (
+      await fetch(`${partial.payment.checkoutUrl}/refund?amount=2000`, {
+        method: "POST",
+      })
+    ).status,
+  ).toBe(201);
+  expect((await sync(partial.manageToken)).payment).toMatchObject({
+    status: "APPROVED",
+    refundedAmount: 2000,
+  });
+
+  // El resto, entera: queda devuelta
+  const full = await paid("Devuelta Entera");
+  await fetch(`${full.payment.checkoutUrl}/refund`, { method: "POST" });
+  expect((await sync(full.manageToken)).payment).toMatchObject({
+    status: "REFUNDED",
+    refundedAmount: 6000,
+  });
+
+  // El cliente la desconoce con su banco
+  const disputed = await paid("Con Contracargo");
+  await fetch(`${disputed.payment.checkoutUrl}/chargeback`, {
+    method: "POST",
+  });
+  expect((await sync(disputed.manageToken)).payment.status).toBe(
+    "CHARGED_BACK",
+  );
+
+  // Un pago que llegó sin hora
+  const orphan = await bookUnpaid("Sin Hora");
+  await markPaymentUnmatched(orphan.id);
+
+  // La página de la reserva dice lo devuelto
+  await page.goto(`/reserva/${partial.manageToken}`);
+  await expect(page.locator("dl")).toContainText("Te devolvieron$2.000");
+
+  // La Agenda de la dueña: lo devuelto, devuelto y revertido, y el aviso fijo
+  // del pago sin hora hasta marcarlo como resuelto
+  await page.context().addCookies((await owner.storageState()).cookies);
+  await page.goto(`/dashboard/agenda?date=${date}`);
+  const card = (name: string) =>
+    page.getByRole("listitem").filter({ hasText: name });
+  await expect(card("Devuelta Parcial")).toContainText(
+    "Pagó $6.000 · se le devolvieron $2.000",
+  );
+  await expect(card("Devuelta Entera")).toContainText(
+    "Pago de $6.000 devuelto",
+  );
+  await expect(card("Con Contracargo")).toContainText(
+    "Pago de $6.000 revertido en Mercado Pago",
+  );
+  const notice = page.getByRole("region", { name: "Un pago sin hora" });
+  await expect(notice).toContainText("Sin Hora pagó $6.000");
+  page.once("dialog", (dialog) => void dialog.accept());
+  await notice.getByRole("button", { name: "Marcar como resuelto" }).click();
+  await expect(notice).toBeHidden();
+  expect(await (await owner.get("/agenda/unmatched")).json()).toEqual([]);
 });

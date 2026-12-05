@@ -267,6 +267,14 @@ function PaymentSection({
           </dt>
           <dd className="font-semibold tabular-nums text-gray-900">{amount}</dd>
         </div>
+        {Boolean(payment.refundedAmount) && (
+          <div className="flex items-baseline justify-between gap-3">
+            <dt className="text-gray-700">Te devolvieron</dt>
+            <dd className="tabular-nums text-gray-700">
+              {formatPrice(payment.refundedAmount!)}
+            </dd>
+          </div>
+        )}
         {atBusiness > 0 && !cancelledPaid && (
           <div className="flex items-baseline justify-between gap-3">
             <dt className="text-gray-700">En el local</dt>
