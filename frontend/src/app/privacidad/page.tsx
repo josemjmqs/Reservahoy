@@ -7,7 +7,7 @@ export const metadata = { title: 'Política de privacidad' };
 export default function PrivacyPage() {
   const contact = <a href={`mailto:${CONTACT_EMAIL}`}>{CONTACT_EMAIL}</a>;
   return (
-    <LegalPage title="Política de privacidad" updated="2 de diciembre de 2026">
+    <LegalPage title="Política de privacidad" updated="4 de diciembre de 2026">
       <p>
         Reservahoy es una plataforma que permite a negocios recibir reservas
         online. Esta política explica qué datos personales se tratan, para qué,
@@ -48,12 +48,27 @@ export default function PrivacyPage() {
           Reservahoy.
         </li>
         <li>
+          <strong>Pagos al reservar:</strong> si el negocio cobra al reservar,
+          guardamos cuánto pagas y cuánto queda para el local, en qué quedó el
+          pago (por pagar, pagado, devuelto), la política de devolución que
+          aceptaste y los números con que Mercado Pago identifica el cobro. Los
+          datos de tu tarjeta o cuenta los ingresas en la página de Mercado
+          Pago y no pasan por Reservahoy.
+        </li>
+        <li>
           <strong>Negocios y su equipo:</strong> nombre, correo, contraseña
           (guardada con un cifrado irreversible), el nombre con que cada
           profesional aparece en la página pública, sus horarios y bloqueos, y
           los datos del negocio: nombre, teléfono, dirección, color, logo y
           fotos de los servicios. El logo y las fotos de los servicios son
           públicos, porque se muestran en la página del negocio.
+        </li>
+        <li>
+          <strong>Cuenta de Mercado Pago del negocio:</strong> si el negocio la
+          conecta para cobrar al reservar, guardamos el número de esa cuenta,
+          el acceso que entrega Mercado Pago (cifrado) y cuándo vence, la fecha
+          en que se conectó, cuánto cobra al reservar y su política de
+          devolución.
         </li>
         <li>
           <strong>Avisos en el teléfono:</strong> si alguien del panel los
@@ -90,6 +105,11 @@ export default function PrivacyPage() {
           para el servicio que el negocio contrató.
         </li>
         <li>
+          Cobrar el abono o el total de una reserva cuando el negocio lo pide,
+          por cuenta del negocio, y avisar en qué quedó el pago: es lo
+          necesario para la reserva que pediste.
+        </li>
+        <li>
           Enviar correos de la cuenta (confirmar el correo, recuperar la
           contraseña, invitaciones al equipo) y responder mensajes de ayuda: es
           lo necesario para prestar el servicio.
@@ -114,6 +134,13 @@ export default function PrivacyPage() {
         <li>Render: servidor de la aplicación.</li>
         <li>Neon: base de datos.</li>
         <li>
+          Mercado Pago: procesa los pagos de las reservas en los negocios que
+          cobran al reservar. Le enviamos solo el monto y el nombre del
+          negocio, nunca tus datos ni el enlace de tu reserva. Lo que ingresas
+          al pagar lo recibe Mercado Pago directamente, como proveedor de pagos
+          del negocio, y lo trata según su propia política de privacidad.
+        </li>
+        <li>
           Resend: envío de correos, incluidas las fotos de &quot;servicio
           listo&quot; que el negocio adjunta.
         </li>
@@ -134,8 +161,9 @@ export default function PrivacyPage() {
         </li>
       </ul>
       <p>
-        Estos proveedores operan fuera de Chile (por ejemplo, en Estados
-        Unidos), así que tus datos se transfieren y almacenan en otros países.
+        Varios de estos proveedores operan fuera de Chile (por ejemplo, en
+        Estados Unidos), así que tus datos se transfieren y almacenan en otros
+        países.
         Los elegimos porque ofrecen garantías de seguridad y confidencialidad
         adecuadas. El negocio en el que reservaste también ve tus datos en su
         panel.
@@ -149,7 +177,9 @@ export default function PrivacyPage() {
         en ese navegador hasta enviarlas, por 7 días como máximo, y se borran al
         cerrar sesión. Si activas los avisos en el teléfono, el navegador
         guarda un pequeño programa (service worker) que solo muestra esos
-        avisos: no guarda páginas ni datos.
+        avisos: no guarda páginas ni datos. Si pagas al reservar, tu navegador
+        guarda por una hora la reserva que estás pagando, para mostrarte cómo
+        terminó el pago al volver de Mercado Pago, y la borra apenas lo sabe.
       </p>
 
       <h2>Cuánto tiempo los conservamos</h2>
@@ -160,7 +190,12 @@ export default function PrivacyPage() {
         </li>
         <li>
           Si el negocio cierra su cuenta, borramos todo (negocio, equipo,
-          clientes, reservas, fotos y mensajes de ayuda) dentro de 30 días.
+          clientes, reservas, pagos, fotos y mensajes de ayuda) dentro de 30
+          días.
+        </li>
+        <li>
+          Si el negocio desconecta su cuenta de Mercado Pago, borramos el
+          acceso a ella. Los pagos de sus reservas se guardan con las reservas.
         </li>
         <li>
           Los respaldos cifrados se borran solos a los 30 días, así que un dato
@@ -198,7 +233,8 @@ export default function PrivacyPage() {
       <h2>Seguridad</h2>
       <p>
         Las conexiones van cifradas, las contraseñas se guardan con un cifrado
-        irreversible, los respaldos se cifran y cada negocio solo puede ver sus
+        irreversible, el acceso a las cuentas de Mercado Pago se guarda
+        cifrado, los respaldos se cifran y cada negocio solo puede ver sus
         propios datos. Si ocurre un incidente de seguridad que afecte datos
         personales, avisaremos a los negocios afectados y, cuando corresponda,
         a la Agencia de Protección de Datos Personales y a las personas
