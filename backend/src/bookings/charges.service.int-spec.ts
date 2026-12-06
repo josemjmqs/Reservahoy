@@ -479,14 +479,13 @@ describe('reservar con cobro', () => {
     });
     expect(account.disconnectedAt).not.toBeNull();
     expect(account.accessToken).toBeNull();
-    // afterRejected corre sin esperar
-    for (let i = 0; i < 50; i++) {
-      const b = await prisma.business.findUniqueOrThrow({
-        where: { id: businessId },
-      });
-      if (b.depositPercent === null) break;
-      await new Promise((r) => setTimeout(r, 20));
-    }
+    // afterRejected corre sin esperar: termina con el correo a los dueños.
+    // Sin esperarlo, seguiría durante la prueba siguiente
+    await until(() => disconnected.length === 1);
+    expect(
+      (await prisma.business.findUniqueOrThrow({ where: { id: businessId } }))
+        .depositPercent,
+    ).toBeNull();
     mp.unauthorized = false;
     const r = await book('11:00');
     expect(r.status).toBe('CONFIRMED');
@@ -1151,6 +1150,8 @@ describe('desconectar la cuenta', () => {
     expect(await account()).toBeNull();
     // No hubo cómo anularla: queda por pagar hasta que venza
     expect((await paymentOf(r.id)).status).toBe('PENDING');
+    // El aviso del rechazo sale sin esperar: que no se cuele en otra prueba
+    await until(() => disconnected.length === 1);
   });
 });
 
@@ -1172,6 +1173,8 @@ describe('Mercado Pago rechaza el token con reservas por pagar', () => {
   const reject = async (bookingId: string) => {
     mp.unauthorized = true;
     await charges.sync((await paymentOf(bookingId)).id);
+    // El aviso a los dueños sale sin esperar
+    await until(() => disconnected.length === 1);
     const account = await prisma.paymentAccount.findUniqueOrThrow({
       where: { businessId },
     });
