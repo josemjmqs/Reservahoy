@@ -173,6 +173,10 @@ export interface MercadoPagoOrder {
   refundedAmount: number;
 }
 
+// Lo que dura una order para pagarse (la reserva retiene la hora 20 minutos,
+// HOLD_MS en ChargesService): una order creada hace más ya no se puede pagar
+export const ORDER_TTL_MIN = 15;
+
 export interface NewOrder {
   // external_reference: el id de nuestro Payment
   reference: string;

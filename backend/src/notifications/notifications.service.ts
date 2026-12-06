@@ -78,6 +78,32 @@ function questionsLine(phone: string | null) {
     : `<p>Si tienes dudas, puedes llamar al ${escapeHtml(phone)}.</p>`;
 }
 
+// Las reservas que se estaban pagando cuando Mercado Pago rechazó la conexión:
+// sin ella no se sabe si alguna se pagó. Lleva los datos del cliente porque
+// es para los dueños, que podrían tener que devolverle o confirmarle
+function unpaidAtDisconnection(unpaid: UnpaidAtDisconnection[]) {
+  if (unpaid.length === 0) return '';
+  const items = unpaid.map((u) => {
+    const when = DateTime.fromJSDate(u.startsAt, { zone: u.timezone })
+      .setLocale('es')
+      .toFormat("cccc d 'de' LLLL 'a las' HH:mm");
+    const contact = [u.customerEmail, u.customerPhone]
+      .filter(Boolean)
+      .map((c) => escapeHtml(c!))
+      .join(' · ');
+    return `<li><strong>${escapeHtml(u.serviceName)}</strong>, ${when}, con
+      ${escapeHtml(u.memberName)}: ${escapeHtml(u.customerName)} · ${contact} ·
+      ${clp(u.amount)}</li>`;
+  });
+  return `<p>Cuando se cortó, ${unpaid.length === 1 ? 'una reserva se estaba pagando' : `${unpaid.length} reservas se estaban pagando`}.
+    Si alguna alcanzó a pagarse, el dinero llegó a tu cuenta de Mercado Pago,
+    pero sin la conexión no lo podemos saber, y esas horas se liberan:</p>
+    <ul>${items.join('')}</ul>
+    <p>Al conectar de nuevo la misma cuenta las revisamos y te avisamos si
+    alguna se pagó. Si no la vas a conectar, revisa esos pagos en tu cuenta de
+    Mercado Pago.</p>`;
+}
+
 export interface CancelledByBusinessEmailData {
   to: string;
   customerName: string;
@@ -154,6 +180,20 @@ export interface PaymentAccountDisconnectedEmailData {
   to: string;
   recipientName: string;
   businessName: string;
+  // Reservas cuya order se podía pagar cuando se cortó la conexión (puede
+  // venir vacío, o faltar en un llamado anterior)
+  unpaid?: UnpaidAtDisconnection[];
+}
+
+export interface UnpaidAtDisconnection {
+  amount: number;
+  timezone: string;
+  startsAt: Date;
+  serviceName: string;
+  memberName: string;
+  customerName: string;
+  customerEmail: string;
+  customerPhone: string | null;
 }
 
 // Un pago con Mercado Pago que llegó sin reserva (UNMATCHED): la reserva se
@@ -465,6 +505,7 @@ export class NotificationsService {
         <strong>${escapeHtml(data.businessName)}</strong>. Puede pasar si se quitó
         el permiso desde la cuenta de Mercado Pago. Mientras tanto, tus clientes
         reservan sin pagar en línea, como antes de conectarla.</p>
+        ${unpaidAtDisconnection(data.unpaid ?? [])}
         <p><a href="${settings}">Conectarla de nuevo en Ajustes</a></p>`,
     });
   }
