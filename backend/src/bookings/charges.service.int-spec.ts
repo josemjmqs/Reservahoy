@@ -89,6 +89,8 @@ interface FakeOrder {
   userId: string;
   // Devoluciones hechas desde la cuenta del negocio
   refunds?: number[];
+  // Cómo va un contracargo: in_process (por defecto), settled o reimbursed
+  chargeback?: string;
 }
 const mp = {
   orders: new Map<string, FakeOrder>(),
@@ -107,7 +109,7 @@ const orderJson = (o: FakeOrder) => ({
         ? 'partially_refunded'
         : 'accredited'
       : o.status === 'charged_back'
-        ? 'in_process'
+        ? (o.chargeback ?? 'in_process')
         : null,
   user_id: o.userId,
   external_reference: o.reference,
@@ -1065,9 +1067,38 @@ describe('devoluciones y contracargos', () => {
     order.status = 'charged_back';
     await charges.webhook('order', signed(order.id));
     expect((await paymentOf(r.id)).status).toBe('CHARGED_BACK');
+    // Perdido: el dinero volvió al comprador
+    order.chargeback = 'settled';
+    await charges.webhook('order', signed(order.id));
+    expect((await paymentOf(r.id)).status).toBe('CHARGED_BACK');
     await new Promise((resolve) => setTimeout(resolve, 100));
     expect(confirmed).toHaveLength(0);
     expect(cancelledByBusiness).toHaveLength(0);
+  });
+
+  it('si el negocio gana el contracargo, el pago vuelve a quedar pagado', async () => {
+    const r = await bookPaid('13:30');
+    confirmed.length = 0;
+    const order = await orderOf(r.id);
+    order.status = 'charged_back';
+    await charges.webhook('order', signed(order.id));
+    expect((await paymentOf(r.id)).status).toBe('CHARGED_BACK');
+    // Mientras se disputa se sigue consultando
+    order.chargeback = 'reimbursed';
+    await charges.webhook('order', signed(order.id));
+    expect((await paymentOf(r.id)).status).toBe('APPROVED');
+    expect((await bookingOf(r.id)).status).toBe('CONFIRMED');
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    expect(confirmed).toHaveLength(0);
+  });
+
+  it('un contracargo que ya llega resuelto a favor del negocio no cambia el pago', async () => {
+    const r = await bookPaid('14:30');
+    const order = await orderOf(r.id);
+    order.status = 'charged_back';
+    order.chargeback = 'reimbursed';
+    await charges.webhook('order', signed(order.id));
+    expect((await paymentOf(r.id)).status).toBe('APPROVED');
   });
 
   it('una order de otro monto no cambia el pago', async () => {
