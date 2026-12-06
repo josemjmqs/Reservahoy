@@ -11,9 +11,11 @@
 //   como auto_return) y "Volver sin pagar"
 // - Atajos de las pruebas, para lo que en la API real hace el vendedor desde
 //   su cuenta o el banco del comprador: POST /checkout/:id/refund (entera, o
-//   parcial con ?amount=) y POST /checkout/:id/chargeback. La order queda como
-//   la deja Mercado Pago (refunded, processed / partially_refunded o
-//   charged_back, con transactions.refunds)
+//   parcial con ?amount=) y POST /checkout/:id/chargeback (en disputa, o con
+//   ?result=settled si el dinero volvió al comprador o ?result=reimbursed si
+//   el negocio ganó). La order queda como la deja Mercado Pago (refunded,
+//   processed / partially_refunded o charged_back, con transactions.refunds
+//   y transactions.chargebacks)
 // Sin dependencias, para levantarlo antes de instalar nada:
 //   node e2e/fake-mercadopago.mjs   (puerto FAKE_MP_PORT, 3999 por defecto)
 import { createServer } from "node:http";
@@ -43,7 +45,7 @@ function orderJson(o) {
           ? "partially_refunded"
           : "accredited"
         : o.status === "charged_back"
-          ? "in_process"
+          ? o.chargeback
           : o.status,
     user_id: o.userId,
     external_reference: o.reference,
@@ -61,6 +63,15 @@ function orderJson(o) {
         amount: amount.toFixed(2),
         status: "processed",
       })),
+      chargebacks: o.chargeback
+        ? [
+            {
+              id: `CBK${o.id.slice(3)}`,
+              transaction_id: `PAY${o.id.slice(3)}`,
+              status: o.chargeback,
+            },
+          ]
+        : [],
     },
   };
 }
@@ -216,9 +227,13 @@ const server = createServer(async (req, res) => {
         return json(res, 201, orderJson(o));
       }
       if (req.method === "POST" && checkout[2] === "/chargeback") {
-        if (o.status !== "processed")
+        if (o.status !== "processed" && o.status !== "charged_back")
           return error(res, 409, "cannot_charge_back");
+        const result = url.searchParams.get("result") ?? "in_process";
+        if (!["in_process", "settled", "reimbursed"].includes(result))
+          return error(res, 400, "invalid_result");
         o.status = "charged_back";
+        o.chargeback = result;
         return json(res, 201, orderJson(o));
       }
       if (req.method === "POST" && checkout[2] === "/pay") {

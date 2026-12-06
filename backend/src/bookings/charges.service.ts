@@ -592,9 +592,10 @@ export class ChargesService implements OnModuleInit, OnModuleDestroy {
   }
 
   // Un pago ya hecho (pagado, o pagado sin reserva) que cambió en Mercado Pago:
-  // el negocio lo devolvió entero (REFUNDED), una parte (sigue igual, con
-  // refundedAmount) o el cliente lo desconoció con su banco (CHARGED_BACK).
-  // Devuelto o desconocido ya no cambia: se deja de consultar
+  // el negocio lo devolvió entero (REFUNDED, ya no cambia: se deja de
+  // consultar), una parte (sigue igual, con refundedAmount) o el cliente lo
+  // desconoció con su banco (CHARGED_BACK). Un contracargo se disputa: si el
+  // negocio la gana (reimbursed), el dinero vuelve a él y queda pagado
   private async settle(
     payment: Payment,
     order: MercadoPagoOrder,
@@ -604,9 +605,11 @@ export class ChargesService implements OnModuleInit, OnModuleDestroy {
     const status: PaymentStatus =
       order.status === 'refunded'
         ? 'REFUNDED'
-        : order.status === 'charged_back'
+        : order.status === 'charged_back' && order.statusDetail !== 'reimbursed'
           ? 'CHARGED_BACK'
-          : payment.status;
+          : payment.status === 'CHARGED_BACK'
+            ? 'APPROVED'
+            : payment.status;
     const refundedAmount =
       order.status === 'refunded'
         ? payment.amount
@@ -825,8 +828,10 @@ type UnmatchedReason = 'cancelled' | 'taken';
 const isOpen = (s: PaymentStatus) =>
   s === 'PENDING' || s === 'EXPIRED' || s === 'CANCELLED' || s === 'WAIVED';
 
-// Pagos hechos que todavía pueden devolverse o desconocerse en Mercado Pago
-const isPaid = (s: PaymentStatus) => s === 'APPROVED' || s === 'UNMATCHED';
+// Pagos hechos que todavía pueden devolverse o desconocerse en Mercado Pago (o
+// recuperarse, si el negocio gana el contracargo)
+const isPaid = (s: PaymentStatus) =>
+  s === 'APPROVED' || s === 'UNMATCHED' || s === 'CHARGED_BACK';
 
 // La order es de este pago, por este monto, en pesos y a la cuenta del
 // negocio: si no, no cambia nada (y se avisa a Sentry)

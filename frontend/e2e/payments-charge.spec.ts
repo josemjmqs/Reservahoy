@@ -551,6 +551,16 @@ test("devoluciones, contracargos y pagos sin hora", async ({ page }) => {
   await notice.getByRole("button", { name: "Marcar como resuelto" }).click();
   await expect(notice).toBeHidden();
   expect(await (await owner.get("/agenda/unmatched")).json()).toEqual([]);
+
+  // La dueña gana el contracargo: el dinero vuelve a ella y queda pagada
+  await fetch(`${disputed.payment.checkoutUrl}/chargeback?result=reimbursed`, {
+    method: "POST",
+  });
+  expect((await sync(disputed.manageToken)).payment.status).toBe("APPROVED");
+  await page.reload();
+  await expect(card("Con Contracargo")).toContainText(
+    "Abono pagado $6.000 · $14.000 en el local",
+  );
 });
 
 test("el pago mínimo de Mercado Pago: sube el abono, o se paga en el local si cuesta menos", async ({
