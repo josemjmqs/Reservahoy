@@ -16,6 +16,7 @@ import {
   createOrder,
   getOrder,
   MercadoPagoError,
+  ORDER_TTL_MIN,
   verifyWebhook,
   type MercadoPagoOrder,
   type WebhookSignature,
@@ -23,9 +24,9 @@ import {
 import { PaymentsService } from '../payments/payments.service';
 import { PrismaService } from '../prisma/prisma.service';
 
-// La order vence a los 15 minutos y la hora se retiene 20: así alcanza a
-// llegar el pago hecho en el último minuto (docs/plan-pagos.md)
-export const ORDER_TTL_MIN = 15;
+// La order vence a los 15 minutos (ORDER_TTL_MIN) y la hora se retiene 20:
+// así alcanza a llegar el pago hecho en el último minuto (docs/plan-pagos.md)
+export { ORDER_TTL_MIN };
 export const HOLD_MS = 20 * 60 * 1000;
 // Si Mercado Pago no responde al vencer: 3 reintentos en 5 minutos y después
 // se libera la hora igual
@@ -93,6 +94,9 @@ export class ChargesService implements OnModuleInit, OnModuleDestroy {
     this.webhookSecret = config.get<string>('MP_WEBHOOK_SECRET') || null;
     payments.setBeforeDisconnect((businessId) =>
       this.releaseOpenCharges(businessId),
+    );
+    payments.setAfterReconnect((businessId, since) =>
+      this.recheckSince(businessId, since),
     );
   }
 
@@ -343,6 +347,25 @@ export class ChargesService implements OnModuleInit, OnModuleDestroy {
         else await this.close(payment.id);
       }
     }
+  }
+
+  // Mercado Pago rechazó el token (PaymentsService.rejectAccount) y el dueño
+  // conectó de nuevo la misma cuenta: las orders que se podían pagar cuando se
+  // cortó (creadas desde ORDER_TTL_MIN antes) se revisan, porque sin token no
+  // se supo si alguna se pagó. Un pago que llegó recupera la reserva o queda
+  // sin reserva y avisa, como siempre (sync). Si Mercado Pago no responde, se
+  // sigue con las demás
+  async recheckSince(businessId: string, since: Date) {
+    const unknown = await this.prisma.payment.findMany({
+      where: {
+        businessId,
+        orderId: { not: null },
+        status: { in: ['PENDING', 'EXPIRED', 'CANCELLED'] },
+        createdAt: { gte: new Date(since.getTime() - ORDER_TTL_MIN * 60_000) },
+      },
+      select: { id: true },
+    });
+    for (const p of unknown) await this.sync(p.id);
   }
 
   // El negocio confirma una reserva sin el pago ("Confirmar sin pago" en la
