@@ -329,6 +329,53 @@ describe('PaymentsService: renovar', () => {
   });
 });
 
+describe('PaymentsService: reconectar tras un rechazo', () => {
+  const rechecks: [string, Date][] = [];
+  beforeEach(() => {
+    rechecks.length = 0;
+    payments.setAfterReconnect((businessId, since) => {
+      rechecks.push([businessId, since]);
+      return Promise.resolve();
+    });
+  });
+  afterAll(() => payments.setAfterReconnect(() => Promise.resolve()));
+  // El aviso del rechazo (dos dueñas) sale sin esperar y apaga el cobro: se
+  // espera para que no se cuele en la prueba siguiente
+  const reject = async () => {
+    const before = emails.length;
+    await payments.rejectAccount(businessIds[0]);
+    await until(() => emails.length === before + 2);
+  };
+
+  it('la misma cuenta revisa los pagos desde que se cortó; otra cuenta o sin rechazo, no', async () => {
+    await connect('ana');
+    // Conectar de nuevo sin rechazo no revisa nada
+    await connect('ana');
+    expect(rechecks).toEqual([]);
+
+    await reject();
+    const { disconnectedAt } = await stored();
+    await connect('ana');
+    expect(rechecks).toEqual([[businessIds[0], disconnectedAt]]);
+
+    // Otra cuenta no puede consultar las orders de la anterior
+    await reject();
+    mpUserId = runId + 1;
+    await connect('ana');
+    expect(rechecks).toHaveLength(1);
+  });
+
+  it('si la revisión falla, la conexión queda hecha igual', async () => {
+    payments.setAfterReconnect(() => Promise.reject(new Error('caída')));
+    await connect('ana');
+    await reject();
+    await expect(connect('ana')).resolves.toEqual({ ok: true });
+    expect(await payments.account(userIds.ana)).toMatchObject({
+      account: { needsReconnect: false },
+    });
+  });
+});
+
 describe('Cobro al reservar (PATCH /business)', () => {
   const policy = 'Se devuelve avisando 24 horas antes.';
 

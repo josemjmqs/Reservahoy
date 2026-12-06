@@ -118,7 +118,7 @@ export function PaymentSettings() {
 
   const disconnect = () => {
     const ok = confirm(
-      "¿Desconectar tu cuenta de Mercado Pago? Tus clientes volverán a pagar en el local. Las reservas que estén esperando el pago se cancelan, y en las ya pagadas la Agenda deja de mostrar si devuelves el pago.",
+      "¿Desconectar tu cuenta de Mercado Pago? Tus clientes volverán a pagar en el local. Si un cliente está pagando en este momento, esa reserva se cancela; las demás siguen igual. En las ya pagadas, la Agenda deja de mostrar si devuelves el pago.",
     );
     if (!ok) return;
     void run(async () => {

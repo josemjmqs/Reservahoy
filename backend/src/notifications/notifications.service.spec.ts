@@ -394,6 +394,56 @@ describe('NotificationsService: cancelación de una reserva pagada, a los dueño
   });
 });
 
+describe('NotificationsService: Mercado Pago rechazó la conexión', () => {
+  const data = {
+    to: 'duena@test.local',
+    recipientName: 'Ana',
+    businessName: 'Taller & Cía',
+  };
+  const unpaid = {
+    amount: 6000,
+    timezone: 'America/Santiago',
+    startsAt: new Date('2026-12-01T15:00:00Z'),
+    serviceName: 'Corte',
+    memberName: 'Diego',
+    customerName: 'Clienta <b>',
+    customerEmail: 'clienta@test.local',
+    customerPhone: '+56 9 8765 4321',
+  };
+
+  it('sin reservas pagándose: pide reconectar y nada más', async () => {
+    const { service, calls } = setup([]);
+    await service.paymentAccountDisconnected({ ...data, unpaid: [] });
+    const html = calls[0].html ?? '';
+    expect(calls[0].subject).toBe(
+      'Vuelve a conectar Mercado Pago en Taller & Cía',
+    );
+    expect(html).toContain('Taller &amp; Cía');
+    expect(html).not.toContain('se estaba');
+  });
+
+  it('lista las que se estaban pagando, con los datos del cliente, escapados', async () => {
+    const { service, calls } = setup([]);
+    await service.paymentAccountDisconnected({ ...data, unpaid: [unpaid] });
+    const html = calls[0].html ?? '';
+    expect(html).toContain('una reserva se estaba pagando');
+    expect(html).toContain('martes 1 de diciembre a las 12:00');
+    expect(html).toContain('Clienta &lt;b&gt;');
+    expect(html).toContain('clienta@test.local · +56 9 8765 4321');
+    expect(html).toContain('$6.000');
+    expect(html).toContain(
+      'Al conectar de nuevo la misma cuenta las revisamos',
+    );
+    expect(html).not.toContain('<b>');
+
+    await service.paymentAccountDisconnected({
+      ...data,
+      unpaid: [unpaid, { ...unpaid, customerPhone: null }],
+    });
+    expect(calls[1].html).toContain('2 reservas se estaban pagando');
+  });
+});
+
 describe('NotificationsService: reserva nueva al negocio', () => {
   // Lo que escribió el cliente en la página pública llega al correo del
   // negocio: todo va escapado

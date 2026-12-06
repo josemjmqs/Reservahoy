@@ -16,6 +16,7 @@ import type {
   CancelledByBusinessEmailData,
   NotificationsService,
   PaidCancelledOwnerEmailData,
+  PaymentAccountDisconnectedEmailData,
   UnmatchedPaymentCustomerEmailData,
   UnmatchedPaymentOwnerEmailData,
 } from '../notifications/notifications.service';
@@ -49,6 +50,7 @@ const unmatched = {
 };
 const cancelledByBusiness: CancelledByBusinessEmailData[] = [];
 const paidCancelled: PaidCancelledOwnerEmailData[] = [];
+const disconnected: PaymentAccountDisconnectedEmailData[] = [];
 const notifications = {
   bookingConfirmed: (d: BookingEmailData) => {
     confirmed.push(d);
@@ -71,7 +73,10 @@ const notifications = {
     paidCancelled.push(d);
     return Promise.resolve();
   },
-  paymentAccountDisconnected: () => Promise.resolve(),
+  paymentAccountDisconnected: (d: PaymentAccountDisconnectedEmailData) => {
+    disconnected.push(d);
+    return Promise.resolve();
+  },
 } as unknown as NotificationsService;
 
 // Mercado Pago simulado: las orders que se crearon y lo que respondería
@@ -275,6 +280,7 @@ beforeEach(async () => {
   unmatched.owner.length = 0;
   cancelledByBusiness.length = 0;
   paidCancelled.length = 0;
+  disconnected.length = 0;
   mp.created.length = 0;
   mp.down = false;
   mp.unauthorized = false;
@@ -473,14 +479,13 @@ describe('reservar con cobro', () => {
     });
     expect(account.disconnectedAt).not.toBeNull();
     expect(account.accessToken).toBeNull();
-    // afterRejected corre sin esperar
-    for (let i = 0; i < 50; i++) {
-      const b = await prisma.business.findUniqueOrThrow({
-        where: { id: businessId },
-      });
-      if (b.depositPercent === null) break;
-      await new Promise((r) => setTimeout(r, 20));
-    }
+    // afterRejected corre sin esperar: termina con el correo a los dueños.
+    // Sin esperarlo, seguiría durante la prueba siguiente
+    await until(() => disconnected.length === 1);
+    expect(
+      (await prisma.business.findUniqueOrThrow({ where: { id: businessId } }))
+        .depositPercent,
+    ).toBeNull();
     mp.unauthorized = false;
     const r = await book('11:00');
     expect(r.status).toBe('CONFIRMED');
@@ -1145,6 +1150,102 @@ describe('desconectar la cuenta', () => {
     expect(await account()).toBeNull();
     // No hubo cómo anularla: queda por pagar hasta que venza
     expect((await paymentOf(r.id)).status).toBe('PENDING');
+    // El aviso del rechazo sale sin esperar: que no se cuele en otra prueba
+    await until(() => disconnected.length === 1);
+  });
+});
+
+describe('Mercado Pago rechaza el token con reservas por pagar', () => {
+  // Las de pruebas anteriores quedan fuera de la ventana de la order
+  beforeEach(() =>
+    prisma.payment.updateMany({
+      where: { businessId },
+      data: { createdAt: new Date(Date.now() - 60 * 60_000) },
+    }),
+  );
+  const emailOf = async (bookingId: string) =>
+    (
+      await prisma.booking.findUniqueOrThrow({
+        where: { id: bookingId },
+        include: { customer: true },
+      })
+    ).customer.email;
+  const reject = async (bookingId: string) => {
+    mp.unauthorized = true;
+    await charges.sync((await paymentOf(bookingId)).id);
+    // El aviso a los dueños sale sin esperar
+    await until(() => disconnected.length === 1);
+    const account = await prisma.paymentAccount.findUniqueOrThrow({
+      where: { businessId },
+    });
+    expect(account.disconnectedAt).not.toBeNull();
+    return account.disconnectedAt!;
+  };
+  // Creada antes de la ventana: su order ya no se podía pagar
+  const makeOld = (bookingId: string) =>
+    prisma.payment.update({
+      where: { bookingId },
+      data: { createdAt: new Date(Date.now() - 20 * 60_000) },
+    });
+
+  it('avisa a los dueños las reservas que se estaban pagando, con los datos del cliente', async () => {
+    const open = await book('10:00');
+    const old = await book('11:00');
+    await makeOld(old.id);
+    await reject(open.id);
+    await until(() => disconnected.length === 1);
+
+    expect(disconnected).toHaveLength(1);
+    expect(disconnected[0].unpaid).toEqual([
+      expect.objectContaining({
+        amount: 6000,
+        serviceName: 'Corte + Lavado',
+        memberName: 'Ana',
+        customerName: 'Clienta Pérez',
+        customerEmail: await emailOf(open.id),
+        timezone: tz,
+      }),
+    ]);
+  });
+
+  it('al reconectar la misma cuenta, revisa las orders que se podían pagar', async () => {
+    const expired = await book('10:00');
+    const cancelled = await book('11:00');
+    const old = await book('12:00');
+    await makeOld(old.id);
+    const since = await reject(expired.id);
+    // Sin token: la hora se libera al vencer, y cancelar no anula la order
+    await charges.expire((await paymentOf(expired.id)).id);
+    await charges.expire((await paymentOf(old.id)).id);
+    await charges.release(cancelled.id);
+    await prisma.booking.update({
+      where: { id: cancelled.id },
+      data: { status: 'CANCELLED' },
+    });
+    expect((await paymentOf(expired.id)).status).toBe('EXPIRED');
+    expect((await paymentOf(cancelled.id)).status).toBe('CANCELLED');
+
+    // Mientras tanto, las tres se pagaron
+    for (const b of [expired, cancelled, old]) {
+      (await orderOf(b.id)).status = 'processed';
+    }
+    mp.unauthorized = false;
+    await connect();
+    await charges.recheckSince(businessId, since);
+
+    // La que venció recupera su hora y avisa como siempre
+    expect((await paymentOf(expired.id)).status).toBe('APPROVED');
+    expect((await bookingOf(expired.id)).status).toBe('CONFIRMED');
+    await until(() => confirmed.length === 1);
+    expect(confirmed.map((c) => c.to)).toEqual([await emailOf(expired.id)]);
+    // La cancelada queda sin reserva, con el aviso a los dueños
+    expect((await paymentOf(cancelled.id)).status).toBe('UNMATCHED');
+    await until(() => unmatched.owner.length === 1);
+    expect(unmatched.owner.map((u) => u.customerEmail)).toEqual([
+      await emailOf(cancelled.id),
+    ]);
+    // La de antes de la ventana no se consulta
+    expect((await paymentOf(old.id)).status).toBe('EXPIRED');
   });
 });
 
