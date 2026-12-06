@@ -1322,6 +1322,83 @@ describe('pagos sin reserva en la agenda', () => {
   });
 });
 
+describe('avisos al mismo tiempo', () => {
+  // Mercado Pago puede repetir el aviso justo cuando el cliente vuelve a /pago
+  // o cuando vence la hora: cada camino consulta la order por su cuenta, y la
+  // reserva se confirma (o queda sin reserva) y avisa una sola vez
+  const settle = () => new Promise((r) => setTimeout(r, 100));
+  const notice = async (bookingId: string) =>
+    charges.webhook('order', signed((await orderOf(bookingId)).id));
+
+  it('el aviso repetido y la vuelta del cliente confirman y avisan una vez', async () => {
+    const r = await book('10:00');
+    (await orderOf(r.id)).status = 'processed';
+    await Promise.all([
+      notice(r.id),
+      notice(r.id),
+      manage.syncPayment(r.manageToken),
+      charges.sync((await paymentOf(r.id)).id),
+    ]);
+    expect((await paymentOf(r.id)).status).toBe('APPROVED');
+    expect((await bookingOf(r.id)).status).toBe('CONFIRMED');
+    await until(() => confirmed.length > 0);
+    await settle();
+    expect(confirmed).toHaveLength(1);
+  });
+
+  it('el aviso justo al vencer la hora: confirma una vez, sin liberarla', async () => {
+    const r = await book('10:00');
+    (await orderOf(r.id)).status = 'processed';
+    await Promise.all([
+      charges.expire((await paymentOf(r.id)).id),
+      notice(r.id),
+    ]);
+    expect((await paymentOf(r.id)).status).toBe('APPROVED');
+    expect((await bookingOf(r.id)).status).toBe('CONFIRMED');
+    expect(await free('10:00')).toBe(false);
+    await until(() => confirmed.length > 0);
+    await settle();
+    expect(confirmed).toHaveLength(1);
+  });
+
+  it('pagada después de vencer, con la hora libre: la recupera una vez', async () => {
+    const r = await book('10:00');
+    await charges.expire((await paymentOf(r.id)).id);
+    expect((await bookingOf(r.id)).status).toBe('CANCELLED');
+    (await orderOf(r.id)).status = 'processed';
+    await Promise.all([
+      notice(r.id),
+      notice(r.id),
+      manage.syncPayment(r.manageToken),
+    ]);
+    expect((await paymentOf(r.id)).status).toBe('APPROVED');
+    expect((await bookingOf(r.id)).status).toBe('CONFIRMED');
+    await until(() => confirmed.length > 0);
+    await settle();
+    expect(confirmed).toHaveLength(1);
+  });
+
+  it('pagada después de vencer, con la hora tomada: queda sin reserva y avisa una vez', async () => {
+    const r = await book('10:00');
+    await charges.expire((await paymentOf(r.id)).id);
+    const other = await book('10:00');
+    expect(other.status).toBe('PENDING');
+    (await orderOf(r.id)).status = 'processed';
+    await Promise.all([
+      notice(r.id),
+      notice(r.id),
+      manage.syncPayment(r.manageToken),
+    ]);
+    expect((await paymentOf(r.id)).status).toBe('UNMATCHED');
+    expect((await bookingOf(r.id)).status).toBe('CANCELLED');
+    await until(() => unmatched.owner.length > 0);
+    await settle();
+    expect(unmatched.owner).toHaveLength(1);
+    expect(unmatched.customer).toHaveLength(1);
+    expect(confirmed).toHaveLength(0);
+  });
+});
+
 describe('aviso de Mercado Pago (webhook)', () => {
   it('confirma la reserva consultando la order, una sola vez', async () => {
     const r = await book('14:00');
