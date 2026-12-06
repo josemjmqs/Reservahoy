@@ -75,7 +75,7 @@ Plataforma de reservas online para pequeños negocios. Cada negocio tiene una p�
 - No editar migraciones ya aplicadas; crear nuevas con `npx prisma migrate dev --name ...`
 - Detener el servidor antes de `prisma generate`/`migrate` (EPERM en Windows)
 - Producción aplica migraciones con `prisma migrate deploy` al arrancar (Render)
-- `/health/live` no debe tocar la base: UptimeRobot lo visita cada 5 min para que Render gratis no duerma el backend
+- `/health/live` no debe tocar la base: UptimeRobot lo visita cada 5 min para que Render gratis no duerma el backend, y es el Health Check Path del servicio en Render, que reinicia el backend si deja de responder y en cada deploy espera a que el nuevo responda antes de pasarle el tráfico. Si tocara la base, una falla pasajera de Neon haría que Render reiniciara el backend. Se configuró tras la caída del 22 de noviembre de 2026 (503 durante 20 minutos sin ningún evento en Render, hasta que el deploy siguiente reemplazó la instancia)
 
 ## Seguridad
 - NUNCA leer, mostrar ni commitear archivos `.env`, claves de Neon/R2/Resend, ni `age-key.txt`
