@@ -348,8 +348,8 @@ test("un servicio sin detalle se elige y se quita con el +", async ({
   await expect(seeTimes).toHaveCount(0);
 });
 
-// Con el máximo elegido, el "+" de un servicio sin detalle explica por qué no
-// se suma
+// Con el máximo elegido, el "+" de otro servicio (con o sin detalle) explica
+// por qué no se suma
 test("con el máximo elegido, otro servicio explica por qué no se suma", async ({
   page,
 }) => {
@@ -387,11 +387,23 @@ test("con el máximo elegido, otro servicio explica por qué no se suma", async 
   await expect(
     page.getByRole("button", { name: "Desmarcar Perfilado de barba" }),
   ).toHaveCount(0);
+
+  // el "+" de uno con descripción (Corte de pelo) abre su detalle con el aviso
+  await page.getByRole("button", { name: /^Cortes/ }).click();
+  await page.getByRole("button", { name: "Seleccionar Corte de pelo" }).click();
+  await expect(
+    page.getByRole("button", { name: /^Corte de pelo/ }),
+  ).toHaveAttribute("aria-expanded", "true");
+  await expect(page.getByText("Ya elegiste el máximo")).toBeVisible();
+  await expect(
+    page.getByRole("button", { name: "Desmarcar Corte de pelo" }),
+  ).toHaveCount(0);
 });
 
-// Con foto o descripción, tocar la fila abre su detalle sin elegirlo. Abierto,
-// el "+" reemplaza a la flecha y elige el servicio; se quita con el check de
-// la fila. El detalle no tiene botones
+// Con foto o descripción, tocar la fila abre su detalle sin elegirlo. El "+"
+// está siempre (la flecha es solo de las categorías): elige el servicio con el
+// detalle abierto o cerrado. Se quita con el check de la fila. El detalle no
+// tiene botones
 test("tocar un servicio con detalle lo muestra y se elige con el +", async ({
   page,
 }) => {
@@ -408,8 +420,15 @@ test("tocar un servicio con detalle lo muestra y se elige con el +", async ({
   const add = page.getByRole("button", { name: "Seleccionar Color completo" });
   const seeTimes = page.getByRole("link", { name: "Ver horas" });
 
-  // cerrado, sin "+" (va la flecha)
-  await expect(add).toHaveCount(0);
+  // cerrado, la primera línea de la descripción dice que hay más que ver
+  await expect(row).toContainText("Incluye lavado y secado.");
+  // el "+" elige sin abrir el detalle, y el check lo quita
+  await add.click();
+  await expect(seeTimes).toBeVisible();
+  await expect(row).toHaveAttribute("aria-expanded", "false");
+  await page.getByRole("button", { name: "Desmarcar Color completo" }).click();
+  await expect(seeTimes).toHaveCount(0);
+
   await row.click();
   await expect(row).toHaveAttribute("aria-expanded", "true");
   await expect(add).toBeVisible();
@@ -421,7 +440,6 @@ test("tocar un servicio con detalle lo muestra y se elige con el +", async ({
   // abrir otro servicio cierra el anterior: un solo detalle a la vez
   await page.getByRole("button", { name: /^Lavado y peinado/ }).click();
   await expect(row).toHaveAttribute("aria-expanded", "false");
-  await expect(add).toHaveCount(0);
 
   // tocar el detalle fuera de sus botones lo cierra sin elegir
   await row.click();
