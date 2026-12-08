@@ -241,7 +241,7 @@ describe('orders de Mercado Pago', () => {
     expect((await getOrder('t', 'ORD01', http)).refundedAmount).toBe(1500);
   });
 
-  it('un error lleva el código de Mercado Pago; 401 es un token rechazado', async () => {
+  it('un error lleva el código de Mercado Pago; 401 y la cuenta bloqueada son un token rechazado', async () => {
     const conflict = ordersHttp(409, {
       errors: [{ code: 'cannot_cancel_order' }],
     });
@@ -261,6 +261,21 @@ describe('orders de Mercado Pago', () => {
     });
     await expect(getOrder('t', 'ORD01', denied.http)).rejects.toMatchObject({
       rejected: true,
+    });
+
+    // 403: solo la cuenta bloqueada (claves revocadas) es un rechazo
+    const blocked = ordersHttp(403, {
+      errors: [{ code: 'pa_unauthorized_result_from_policies' }],
+    });
+    await expect(getOrder('t', 'ORD01', blocked.http)).rejects.toMatchObject({
+      status: 403,
+      rejected: true,
+    });
+    const forbidden = ordersHttp(403, { errors: [{ code: 'forbidden' }] });
+    await expect(getOrder('t', 'ORD01', forbidden.http)).rejects.toMatchObject({
+      status: 403,
+      rejected: false,
+      code: 'forbidden',
     });
   });
 });

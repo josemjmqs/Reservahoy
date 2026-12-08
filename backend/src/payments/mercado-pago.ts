@@ -169,9 +169,14 @@ export interface MercadoPagoOrder {
   // Lo devuelto: la suma de las devoluciones hechas (transactions.refunds con
   // status processed). Una devolución total deja la order refunded; una
   // parcial, processed / partially_refunded. Un contracargo la deja
-  // charged_back (in_process, settled o reimbursed)
+  // charged_back: in_process mientras se disputa, settled si el dinero volvió
+  // al comprador y reimbursed si volvió al vendedor (statusDetail)
   refundedAmount: number;
 }
+
+// Lo que dura una order para pagarse (la reserva retiene la hora 20 minutos,
+// HOLD_MS en ChargesService): una order creada hace más ya no se puede pagar
+export const ORDER_TTL_MIN = 15;
 
 export interface NewOrder {
   // external_reference: el id de nuestro Payment
@@ -218,7 +223,11 @@ function toOrder(data: OrderResponse): MercadoPagoOrder {
 }
 
 // Llamada a la API de orders con el token del negocio. 401: Mercado Pago ya
-// no acepta el token (se quitó el permiso), y reintentar no cambia nada
+// no acepta el token (se quitó el permiso), y reintentar no cambia nada. Lo
+// mismo un 403 por la cuenta bloqueada, que según su documentación revoca las
+// claves (otro 403, como uno de permisos, no se toma como rechazo)
+const REVOKED = 'pa_unauthorized_result_from_policies';
+
 async function orders(
   token: string,
   path: string,
@@ -245,10 +254,11 @@ async function orders(
     throw new MercadoPagoError(null, false);
   }
   if (!res.ok || !data.id) {
+    const code = data.errors?.[0]?.code ?? null;
     throw new MercadoPagoError(
       res.status,
-      res.status === 401,
-      data.errors?.[0]?.code ?? null,
+      res.status === 401 || (res.status === 403 && code === REVOKED),
+      code,
     );
   }
   return toOrder(data);

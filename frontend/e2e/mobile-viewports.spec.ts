@@ -9,6 +9,7 @@ import {
   openSlots,
   workdayFrom,
 } from "./helpers";
+import { fakeBooking, PAY_TOKEN, PAYMENT_STATES, savePaymentReturn } from "./payment-states";
 
 // Cada página se ve completa en celulares de todo tamaño, sin zoom.
 // - Anchos: 280 (pantalla de afuera de un plegable), 320 (iPhone SE de primera
@@ -25,6 +26,8 @@ import {
 //   proyectos `chromium` y `webkit` de playwright.config.ts
 // - Los diálogos (horas, color, completar y cancelar una reserva) caben en la
 //   pantalla, también de lado
+// - La vuelta de Mercado Pago (/pago, en los dos estilos) y la página de la
+//   reserva, en cada estado del pago (simulado: payment-states.ts)
 // En los teléfonos de verdad, OverflowWatch avisa a Sentry lo que esto no vio
 
 const WIDTHS = [280, 320, 360, 412];
@@ -270,6 +273,23 @@ for (const width of WIDTHS) {
       await page.goto("/dashboard/settings/mercadopago");
       await expect(page.getByText(/No se autorizó/)).toBeVisible();
       await check(page, "vuelta de Mercado Pago");
+    });
+
+    test("vuelta de Mercado Pago y reserva, en cada estado del pago", async ({ page }) => {
+      await page.goto("/terminos");
+      for (const state of PAYMENT_STATES) {
+        await fakeBooking(page, state.booking);
+        for (const showcase of [false, true]) {
+          // /pago la olvida al saber cómo terminó: se guarda cada vez
+          await savePaymentReturn(page, { showcase });
+          await page.goto("/pago");
+          await expect(page.getByRole("heading", { name: state.title })).toBeVisible();
+          await check(page, `/pago ${state.name}${showcase ? " (Vitrina)" : ""}`);
+        }
+        await page.goto(`/reserva/${PAY_TOKEN}`);
+        await expect(page.getByText(state.reserva).first()).toBeVisible();
+        await check(page, `reserva ${state.name}`);
+      }
     });
 
     test("panel del profesional", async ({ page }) => {

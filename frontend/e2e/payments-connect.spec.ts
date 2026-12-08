@@ -77,8 +77,18 @@ test("el dueño conecta, elige cómo se cobra y desconecta", async ({ page }) =>
   await page.getByRole("button", { name: "Guardar cobros" }).click();
   await expect.poll(() => api.patches.at(-1)).toEqual({ depositPercent: 100 });
 
-  page.once("dialog", (d) => d.accept());
+  // Avisa que solo se cancela la de quien está pagando en ese momento
+  let warning = "";
+  page.once("dialog", (d) => {
+    warning = d.message();
+    void d.accept();
+  });
   await page.getByRole("button", { name: "Desconectar" }).click();
+  await expect
+    .poll(() => warning)
+    .toContain(
+      "Si un cliente está pagando en este momento, esa reserva se cancela",
+    );
   await expect(
     page.getByRole("button", { name: "Conectar Mercado Pago" }),
   ).toBeVisible();

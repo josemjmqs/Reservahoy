@@ -17,6 +17,7 @@ import {
   exchangeCode,
   MercadoPagoError,
   newVerifier,
+  ORDER_TTL_MIN,
   refreshTokens,
   type MercadoPagoApp,
 } from './mercado-pago';
@@ -42,6 +43,15 @@ export class PaymentsService {
   private readonly enabled: boolean;
   // Reemplazable en las pruebas, que no llaman a Mercado Pago
   http: typeof fetch = (...args) => fetch(...args);
+  // Lo que se hace al desconectar antes de borrar los tokens: anular las
+  // orders por pagar (ChargesService.releaseOpenCharges). Se registra desde
+  // ChargesService, que depende de este servicio
+  private beforeDisconnect: (businessId: string) => Promise<void> = () =>
+    Promise.resolve();
+  // Al volver a conectar la misma cuenta tras un rechazo: revisar las orders
+  // que se podían pagar cuando se cortó (ChargesService.recheckSince)
+  private afterReconnect: (businessId: string, since: Date) => Promise<void> =
+    () => Promise.resolve();
 
   constructor(
     private readonly prisma: PrismaService,
@@ -68,6 +78,14 @@ export class PaymentsService {
             redirectUri: `${frontendUrl}/dashboard/settings/mercadopago`,
           }
         : null;
+  }
+
+  setBeforeDisconnect(fn: (businessId: string) => Promise<void>) {
+    this.beforeDisconnect = fn;
+  }
+
+  setAfterReconnect(fn: (businessId: string, since: Date) => Promise<void>) {
+    this.afterReconnect = fn;
   }
 
   // El rol se revisa antes que la configuración: un profesional recibe 403
@@ -217,6 +235,10 @@ export class PaymentsService {
       );
     });
 
+    const previous = await this.prisma.paymentAccount.findUnique({
+      where: { businessId },
+      select: { mpUserId: true, disconnectedAt: true },
+    });
     const data = {
       mpUserId: tokens.userId,
       accessToken: encryptToken(key, tokens.accessToken),
@@ -242,6 +264,17 @@ export class PaymentsService {
         }
         throw e;
       });
+    // Vuelve la cuenta que Mercado Pago había rechazado: sin token no se supo
+    // si se pagó alguna order que estaba abierta. Las de otra cuenta no se
+    // pueden consultar (el correo del rechazo ya las listó)
+    if (previous?.disconnectedAt && previous.mpUserId === tokens.userId) {
+      await this.afterReconnect(businessId, previous.disconnectedAt).catch(
+        (e: unknown) => {
+          Sentry.captureException(e);
+          this.logger.error('Error revisando los pagos al reconectar');
+        },
+      );
+    }
     return { ok: true };
   }
 
@@ -249,8 +282,18 @@ export class PaymentsService {
   // cobrar al reservar. La política se conserva por si vuelve a conectarla
   async disconnect(userId: string) {
     const { businessId } = await this.ownerMembership(userId);
-    // El negocio primero: espera a quien esté activando el cobro
-    // (BusinessService.assertCanCharge) y lo deja apagado
+    // Primero se apaga el cobro, así no entran reservas por pagar nuevas. Con
+    // los tokens todavía guardados se anulan las orders de las que están por
+    // pagar: borrados, un cliente podría pagar después y nadie lo sabría. Si
+    // Mercado Pago no responde, lanza 503 y la cuenta sigue conectada
+    await this.prisma.business.update({
+      where: { id: businessId },
+      data: { depositPercent: null },
+    });
+    await this.beforeDisconnect(businessId);
+    // El negocio de nuevo, en la misma transacción que la cuenta: espera a
+    // quien esté activando el cobro (BusinessService.assertCanCharge) y lo
+    // deja apagado
     await this.prisma.$transaction([
       this.prisma.business.update({
         where: { id: businessId },
@@ -325,7 +368,10 @@ export class PaymentsService {
   }
 
   // Sin conexión no se puede cobrar: el negocio vuelve al pago en el local (así
-  // sigue recibiendo reservas) y se avisa a los dueños. Nunca lanza
+  // sigue recibiendo reservas) y se avisa a los dueños, con las reservas cuya
+  // order todavía se podía pagar: sin token, Reservahoy no sabrá si alguna se
+  // pagó hasta que se conecte de nuevo la misma cuenta (afterReconnect), y
+  // esas horas se liberan al vencer. Nunca lanza
   private async afterRejected(businessId: string) {
     try {
       await this.prisma.business.update({
@@ -333,6 +379,40 @@ export class PaymentsService {
         data: { depositPercent: null },
       });
       Sentry.captureMessage('Mercado Pago rechazó la conexión de un negocio');
+      const open = await this.prisma.payment.findMany({
+        where: {
+          businessId,
+          orderId: { not: null },
+          status: { in: ['PENDING', 'EXPIRED', 'CANCELLED'] },
+          createdAt: { gte: new Date(Date.now() - ORDER_TTL_MIN * 60_000) },
+        },
+        orderBy: { booking: { startsAt: 'asc' } },
+        select: {
+          amount: true,
+          business: { select: { timezone: true } },
+          booking: {
+            select: {
+              startsAt: true,
+              member: { select: { displayName: true } },
+              customer: { select: { name: true, email: true, phone: true } },
+              items: {
+                orderBy: { position: 'asc' },
+                select: { service: { select: { name: true } } },
+              },
+            },
+          },
+        },
+      });
+      const unpaid = open.map(({ amount, business, booking }) => ({
+        amount,
+        timezone: business.timezone,
+        startsAt: booking.startsAt,
+        serviceName: booking.items.map((i) => i.service.name).join(' + '),
+        memberName: booking.member.displayName,
+        customerName: booking.customer.name,
+        customerEmail: booking.customer.email,
+        customerPhone: booking.customer.phone,
+      }));
       const owners = await this.prisma.member.findMany({
         where: {
           businessId,
@@ -352,6 +432,7 @@ export class PaymentsService {
             to: o.user!.email,
             recipientName: o.displayName,
             businessName: o.business.name,
+            unpaid,
           }),
         ),
       );

@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { Button, Field, Input, Textarea } from "@/components/ui";
 import { api } from "@/lib/api";
+import { formatPrice, MIN_CHARGE } from "@/lib/payments";
 import type { BusinessInfo, PaymentStatus } from "@/lib/types";
 
 // Cómo se paga una reserva. Se guarda como Business.depositPercent: null en el
@@ -117,12 +118,16 @@ export function PaymentSettings() {
 
   const disconnect = () => {
     const ok = confirm(
-      "¿Desconectar tu cuenta de Mercado Pago? Tus clientes volverán a pagar en el local.",
+      "¿Desconectar tu cuenta de Mercado Pago? Tus clientes volverán a pagar en el local. Si un cliente está pagando en este momento, esa reserva se cancela; las demás siguen igual. En las ya pagadas, la Agenda deja de mostrar si devuelves el pago.",
     );
     if (!ok) return;
     void run(async () => {
-      await api("/payments/account", { method: "DELETE" });
-      await load();
+      // Aunque falle, el cobro puede haber quedado apagado: se recarga igual
+      try {
+        await api("/payments/account", { method: "DELETE" });
+      } finally {
+        await load();
+      }
     });
   };
 
@@ -255,6 +260,14 @@ export function PaymentSettings() {
                     className="w-24"
                   />
                 </Field>
+              )}
+              {mode !== "LOCAL" && (
+                <p className="mt-3 text-sm text-gray-600">
+                  Mercado Pago no acepta pagos de menos de{" "}
+                  {formatPrice(MIN_CHARGE)}: si el abono da menos, se cobran{" "}
+                  {formatPrice(MIN_CHARGE)}, y una reserva que cuesta menos se
+                  paga entera en el local.
+                </p>
               )}
               {mode !== "LOCAL" && (
                 <Field

@@ -551,4 +551,46 @@ test("devoluciones, contracargos y pagos sin hora", async ({ page }) => {
   await notice.getByRole("button", { name: "Marcar como resuelto" }).click();
   await expect(notice).toBeHidden();
   expect(await (await owner.get("/agenda/unmatched")).json()).toEqual([]);
+
+  // La dueña gana el contracargo: el dinero vuelve a ella y queda pagada
+  await fetch(`${disputed.payment.checkoutUrl}/chargeback?result=reimbursed`, {
+    method: "POST",
+  });
+  expect((await sync(disputed.manageToken)).payment.status).toBe("APPROVED");
+  await page.reload();
+  await expect(card("Con Contracargo")).toContainText(
+    "Abono pagado $6.000 · $14.000 en el local",
+  );
+});
+
+test("el pago mínimo de Mercado Pago: sube el abono, o se paga en el local si cuesta menos", async ({
+  page,
+}) => {
+  test.skip(!charging, "el negocio no quedó cobrando (prueba anterior)");
+  // Con el abono del 30 %: $3.000 darían $900 y $800 darían $240, bajo los
+  // $1.000 que acepta Mercado Pago
+  for (const data of [
+    { name: "Peinado", durationMin: 30, price: 3000 },
+    { name: "Flequillo", durationMin: 15, price: 800 },
+  ]) {
+    expect((await owner.post("/services", { data })).ok()).toBe(true);
+  }
+
+  await openSlots(page, { slug, category: [], service: "Peinado", date });
+  await slotButtons(page).first().click();
+  const summary = page.locator("form dl");
+  await expect(summary).toContainText("Ahora, con Mercado Pago$1.000");
+  await expect(summary).toContainText("En el local$2.000");
+  await expect(summary).toContainText("Es el pago mínimo de Mercado Pago.");
+  await expect(
+    page.getByRole("button", { name: "Pagar $1.000 y reservar" }),
+  ).toBeVisible();
+
+  // Cuesta menos que el mínimo: se reserva sin pagar en línea
+  await openSlots(page, { slug, category: [], service: "Flequillo", date });
+  await slotButtons(page).first().click();
+  await expect(
+    page.getByRole("button", { name: "Confirmar reserva" }),
+  ).toBeVisible();
+  await expect(page.locator("form dl")).toHaveCount(0);
 });

@@ -1,12 +1,20 @@
 // Cobro al reservar (docs/plan-pagos.md). Funciones puras: el backend las
 // compara con las suyas en shared-rules.spec.ts
 
+// El pago mínimo de Mercado Pago en Chile. Igual a MIN_CHARGE de
+// charges.service.ts
+export const MIN_CHARGE = 1000;
+
 // Lo que se paga al reservar: el porcentaje sobre la suma de los servicios con
-// precio (los que no tienen no suman), redondeado al peso. Igual que
-// depositFor en charges.service.ts, que es el que cobra
+// precio (los que no tienen no suman), redondeado al peso; un abono menor que
+// MIN_CHARGE sube a MIN_CHARGE, y una reserva que cuesta menos se paga entera
+// en el local (amount 0). Igual que depositFor en charges.service.ts, que es
+// el que cobra
 export function depositFor(prices: (number | null)[], percent: number) {
   const total = prices.reduce<number>((sum, p) => sum + (p ?? 0), 0);
-  return { total, amount: Math.round((total * percent) / 100) };
+  if (total < MIN_CHARGE) return { total, amount: 0 };
+  const amount = Math.round((total * percent) / 100);
+  return { total, amount: Math.max(amount, MIN_CHARGE) };
 }
 
 // La página de pago de Mercado Pago vale 15 minutos y la hora se retiene 20,

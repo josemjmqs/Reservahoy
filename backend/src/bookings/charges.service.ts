@@ -16,6 +16,7 @@ import {
   createOrder,
   getOrder,
   MercadoPagoError,
+  ORDER_TTL_MIN,
   verifyWebhook,
   type MercadoPagoOrder,
   type WebhookSignature,
@@ -23,9 +24,9 @@ import {
 import { PaymentsService } from '../payments/payments.service';
 import { PrismaService } from '../prisma/prisma.service';
 
-// La order vence a los 15 minutos y la hora se retiene 20: así alcanza a
-// llegar el pago hecho en el último minuto (docs/plan-pagos.md)
-export const ORDER_TTL_MIN = 15;
+// La order vence a los 15 minutos (ORDER_TTL_MIN) y la hora se retiene 20:
+// así alcanza a llegar el pago hecho en el último minuto (docs/plan-pagos.md)
+export { ORDER_TTL_MIN };
 export const HOLD_MS = 20 * 60 * 1000;
 // Si Mercado Pago no responde al vencer: 3 reintentos en 5 minutos y después
 // se libera la hora igual
@@ -35,11 +36,21 @@ export const RELEASE_RETRY_MS = 100_000;
 const UNAVAILABLE =
   'No pudimos conectar con Mercado Pago. Intenta de nuevo en unos minutos';
 
+// Mercado Pago no acepta pagos de menos de $1.000 en Chile (con ningún medio:
+// tarjetas, débito ni dinero en cuenta; su ayuda, "monto mínimo y máximo que
+// puedo pagar", revisada el 5 de diciembre de 2026)
+export const MIN_CHARGE = 1000;
+
 // Lo que se paga al reservar: el porcentaje sobre la suma de los servicios con
-// precio (los que no tienen no suman), redondeado al peso
+// precio (los que no tienen no suman), redondeado al peso. Un abono menor que
+// MIN_CHARGE sube a MIN_CHARGE, y si la reserva entera cuesta menos, no se
+// cobra nada en línea (amount 0: se paga en el local), porque Mercado Pago lo
+// rechazaría y la hora quedaría retenida sin que nadie pueda pagarla
 export function depositFor(prices: (number | null)[], percent: number) {
   const total = prices.reduce<number>((sum, p) => sum + (p ?? 0), 0);
-  return { total, amount: Math.round((total * percent) / 100) };
+  if (total < MIN_CHARGE) return { total, amount: 0 };
+  const amount = Math.round((total * percent) / 100);
+  return { total, amount: Math.max(amount, MIN_CHARGE) };
 }
 
 export interface Quote {
@@ -81,6 +92,12 @@ export class ChargesService implements OnModuleInit, OnModuleDestroy {
       config.get<string>('FRONTEND_URL') ?? 'http://localhost:3001';
     this.returnUrl = `${frontendUrl}/pago`;
     this.webhookSecret = config.get<string>('MP_WEBHOOK_SECRET') || null;
+    payments.setBeforeDisconnect((businessId) =>
+      this.releaseOpenCharges(businessId),
+    );
+    payments.setAfterReconnect((businessId, since) =>
+      this.recheckSince(businessId, since),
+    );
   }
 
   setAnnouncer(announce: (bookingId: string) => Promise<void>) {
@@ -286,6 +303,69 @@ export class ChargesService implements OnModuleInit, OnModuleDestroy {
       where: { id: payment.id, status: 'PENDING' },
       data: { status: 'CANCELLED' },
     });
+  }
+
+  // El negocio desconecta su cuenta de Mercado Pago (PaymentsService.disconnect):
+  // antes de que se borren los tokens se anulan las orders de sus reservas por
+  // pagar, porque sin token un pago que llegara después no se sabría (el aviso
+  // no se puede consultar) y la reserva vencería sin que nadie se enterara. La
+  // hora se libera como al vencer; si justo se pagó, se confirma y avisa como
+  // siempre. Dos vueltas: una reserva que ya tenía el cobro calculado puede
+  // crear su order mientras tanto (si la crea después de borrar los tokens,
+  // falla y no se reserva: 503). Si Mercado Pago no responde, lanza 503 y la
+  // cuenta sigue conectada para intentarlo de nuevo; si rechaza el token, ya
+  // no hay cómo anularlas y se sigue (queda por reconectar)
+  async releaseOpenCharges(businessId: string) {
+    const done: string[] = [];
+    for (let round = 0; round < 2; round++) {
+      const open = await this.prisma.payment.findMany({
+        where: {
+          businessId,
+          status: 'PENDING',
+          orderId: { not: null },
+          id: { notIn: done },
+        },
+      });
+      if (open.length === 0) return;
+      const access = await this.payments.tokenFor(businessId);
+      if (!access) return;
+      for (const payment of open) {
+        done.push(payment.id);
+        let paid: MercadoPagoOrder | null;
+        try {
+          paid = await this.cancelOrPaid(payment.orderId!, access.token);
+        } catch (e) {
+          if (!(e instanceof MercadoPagoError)) throw e;
+          if (e.rejected) {
+            await this.payments.rejectAccount(businessId);
+            return;
+          }
+          this.logger.warn('No se pudo anular una order al desconectar');
+          throw new ServiceUnavailableException(UNAVAILABLE);
+        }
+        if (paid) await this.apply(payment, paid, access.mpUserId);
+        else await this.close(payment.id);
+      }
+    }
+  }
+
+  // Mercado Pago rechazó el token (PaymentsService.rejectAccount) y el dueño
+  // conectó de nuevo la misma cuenta: las orders que se podían pagar cuando se
+  // cortó (creadas desde ORDER_TTL_MIN antes) se revisan, porque sin token no
+  // se supo si alguna se pagó. Un pago que llegó recupera la reserva o queda
+  // sin reserva y avisa, como siempre (sync). Si Mercado Pago no responde, se
+  // sigue con las demás
+  async recheckSince(businessId: string, since: Date) {
+    const unknown = await this.prisma.payment.findMany({
+      where: {
+        businessId,
+        orderId: { not: null },
+        status: { in: ['PENDING', 'EXPIRED', 'CANCELLED'] },
+        createdAt: { gte: new Date(since.getTime() - ORDER_TTL_MIN * 60_000) },
+      },
+      select: { id: true },
+    });
+    for (const p of unknown) await this.sync(p.id);
   }
 
   // El negocio confirma una reserva sin el pago ("Confirmar sin pago" en la
@@ -512,9 +592,10 @@ export class ChargesService implements OnModuleInit, OnModuleDestroy {
   }
 
   // Un pago ya hecho (pagado, o pagado sin reserva) que cambió en Mercado Pago:
-  // el negocio lo devolvió entero (REFUNDED), una parte (sigue igual, con
-  // refundedAmount) o el cliente lo desconoció con su banco (CHARGED_BACK).
-  // Devuelto o desconocido ya no cambia: se deja de consultar
+  // el negocio lo devolvió entero (REFUNDED, ya no cambia: se deja de
+  // consultar), una parte (sigue igual, con refundedAmount) o el cliente lo
+  // desconoció con su banco (CHARGED_BACK). Un contracargo se disputa: si el
+  // negocio la gana (reimbursed), el dinero vuelve a él y queda pagado
   private async settle(
     payment: Payment,
     order: MercadoPagoOrder,
@@ -524,9 +605,11 @@ export class ChargesService implements OnModuleInit, OnModuleDestroy {
     const status: PaymentStatus =
       order.status === 'refunded'
         ? 'REFUNDED'
-        : order.status === 'charged_back'
+        : order.status === 'charged_back' && order.statusDetail !== 'reimbursed'
           ? 'CHARGED_BACK'
-          : payment.status;
+          : payment.status === 'CHARGED_BACK'
+            ? 'APPROVED'
+            : payment.status;
     const refundedAmount =
       order.status === 'refunded'
         ? payment.amount
@@ -745,8 +828,10 @@ type UnmatchedReason = 'cancelled' | 'taken';
 const isOpen = (s: PaymentStatus) =>
   s === 'PENDING' || s === 'EXPIRED' || s === 'CANCELLED' || s === 'WAIVED';
 
-// Pagos hechos que todavía pueden devolverse o desconocerse en Mercado Pago
-const isPaid = (s: PaymentStatus) => s === 'APPROVED' || s === 'UNMATCHED';
+// Pagos hechos que todavía pueden devolverse o desconocerse en Mercado Pago (o
+// recuperarse, si el negocio gana el contracargo)
+const isPaid = (s: PaymentStatus) =>
+  s === 'APPROVED' || s === 'UNMATCHED' || s === 'CHARGED_BACK';
 
 // La order es de este pago, por este monto, en pesos y a la cuenta del
 // negocio: si no, no cambia nada (y se avisa a Sentry)
