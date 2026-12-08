@@ -107,13 +107,12 @@ export async function openSlots(
   },
 ): Promise<string[]> {
   await page.goto(`/${slug}`);
-  // las categorías parten cerradas (si ya está abierta, un clic más la
-  // cerraría); una subcategoría lleva a su nivel (no tiene aria-expanded)
+  // las categorías parten cerradas; si ya está abierta, un clic más la cerraría
   for (const name of [category].flat()) {
     const categoryButton = page.getByRole("button", {
       name: new RegExp(`^${name}`),
     });
-    if ((await categoryButton.getAttribute("aria-expanded")) !== "true")
+    if ((await categoryButton.getAttribute("aria-expanded")) === "false")
       await categoryButton.click();
   }
   // se elige con el "+" de la fila; si el servicio tiene foto o descripción,

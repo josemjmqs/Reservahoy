@@ -87,22 +87,6 @@
   letter-spacing: -0.005em;
 }
 
-/* Niveles de servicios en la página pública (ServicePicker): al entrar a una
-   subcategoría su contenido llega desde la derecha, y al volver desde la
-   izquierda. Se usan con motion-safe: sin movimiento si se pidió menos */
-@keyframes level-in {
-  from {
-    opacity: 0;
-    transform: translateX(1.5rem);
-  }
-}
-@keyframes level-back {
-  from {
-    opacity: 0;
-    transform: translateX(-1.5rem);
-  }
-}
-
 /* Estilo "Vitrina" de la página pública (Business.publicStyle SHOWCASE, lo
    elige el dueño en Ajustes; el clásico no lleva atributo). Mismas pantallas y
    clases: solo cambia los nombres del sistema dentro del contenedor, que

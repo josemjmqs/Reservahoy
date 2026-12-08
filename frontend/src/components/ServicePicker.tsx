@@ -35,16 +35,13 @@ const focusRing =
 
 // Servicios de la página pública: una tarjeta por categoría (una sola, sin
 // título, si no hay categorías) con los servicios como filas y, debajo, sus
-// subcategorías. Una subcategoría no se abre adentro: lleva a su propio nivel,
-// que reemplaza el contenido de la tarjeta (a cualquier profundidad, sin
-// sangrías), con una barra arriba para volver; el "atrás" del celular también
-// vuelve un nivel.
+// subcategorías, que se abren dentro de la tarjeta (a cualquier profundidad).
 // Una categoría y un servicio no se parecen: la flecha es solo de las
-// categorías, con el nombre en la letra angosta, como un título; un servicio
-// termina siempre en el "+" que lo elige (o el check que lo quita). Tocar una
-// fila con foto o descripción abre su detalle (la miniatura o la primera línea
-// de la descripción dicen que hay más); una sin nada más que ver no hace nada
-// al tocarla.
+// categorías (se abren), con el nombre en la letra angosta, como un título; un
+// servicio termina siempre en el "+" que lo elige (o el check que lo quita).
+// Tocar una fila con foto o descripción abre su detalle (la miniatura o la
+// primera línea de la descripción dicen que hay más); una sin nada más que ver
+// no hace nada al tocarla.
 // En una pantalla grande (desde lg), con varias categorías, la sección (título
 // incluido) se sale de la columna angosta de la página y las tarjetas van una
 // al lado de otra, hasta tres por fila (con más, siguen en otra fila). Cada
@@ -96,107 +93,32 @@ export function ServicePicker({
   const [openId, setOpenId] = useState<string | null>(null);
 
   const tree = categoryTree(services, "Otros");
-  const single = tree.length === 1;
-
-  // Dónde está el cliente: el camino del nivel que se ve (ej. ["Cortes",
-  // "Hombre"]; [] con todo cerrado) y cómo llegó ahí, para el deslizamiento,
-  // el foco y el desplazamiento de la página (null: al cargar o al cerrar).
-  // Con una sola categoría su contenido se ve siempre: [] es lo mismo que ella.
-  // Al volver a cargar la página se queda en el nivel donde estaba (lo guarda
-  // el historial, ver `enter`)
-  const [nav, setNav] = useState<Nav>(() => ({
-    path: savedPath(tree) ?? [],
-    dir: null,
-  }));
-  const path = single && nav.path.length === 0 ? [tree[0].name] : nav.path;
-  // Lo que se ve en la tarjeta abierta: el nivel más adentro del camino (null
-  // con todo cerrado, o si el camino guardado ya no existe)
-  const level = path.length ? nodeAt(tree, path) : null;
-
-  // Cada nivel que se entra deja una entrada en el historial: el "atrás" del
-  // celular (o del navegador) vuelve un nivel en vez de salir de la página.
-  // Cerrar la categoría o abrir otra retrocede esas entradas sin moverse
-  const skipPop = useRef(false);
-  const enter = (to: string[]) => {
-    setOpenId(null);
-    setNav({ path: to, dir: "in", from: path });
-    window.history.pushState({ ...window.history.state, servicePath: to }, "");
+  // Todas parten cerradas: se ven las categorías y lo que trae cada una, y el
+  // cliente abre la que busca. En cada nivel hay una sola abierta: se guarda el
+  // camino de la abierta más adentro (ej. ["Cortes", "Hombre"])
+  const [openPath, setOpenPath] = useState<string[]>([]);
+  const isOpen = (path: string[]) =>
+    path.every((name, i) => openPath[i] === name);
+  // La categoría que se acaba de abrir, para mostrar lo que trae (null si se
+  // cerró una)
+  const justOpened = useRef<string[] | null>(null);
+  // cerrar una categoría cierra también las de adentro
+  const toggle = (path: string[]) => {
+    const closing = isOpen(path);
+    justOpened.current = closing ? null : path;
+    setOpenPath(closing ? path.slice(0, -1) : path);
   };
-  // La flecha de volver: la misma entrada del historial que el gesto de atrás.
-  // Si la entrada no es de este nivel (no debería pasar), vuelve sin tocarlo,
-  // para no salir de la página
-  const back = () => {
-    if (sameName(window.history.state?.servicePath, path)) window.history.back();
-    else {
-      setOpenId(null);
-      setNav({ path: path.slice(0, -1), dir: "out", from: path });
-    }
-  };
+  // Al abrir una categoría la página baja lo necesario para que se vea lo que
+  // trae, sin que su encabezado salga de la pantalla. Corre después de que se
+  // cierra la que estaba abierta, con las posiciones ya al día
   useEffect(() => {
-    const onPop = (e: PopStateEvent) => {
-      if (skipPop.current) {
-        skipPop.current = false;
-        return;
-      }
-      const saved = e.state?.servicePath;
-      setOpenId(null);
-      setNav((cur) => {
-        // sin entrada propia (la de la página), la categoría queda en su
-        // comienzo. Un camino que ya no existe se ve cerrado (`level`)
-        const to = Array.isArray(saved)
-          ? (saved as string[])
-          : cur.path.slice(0, 1);
-        return {
-          path: to,
-          dir: to.length < cur.path.length ? "out" : "in",
-          from: cur.path,
-        };
-      });
-    };
-    window.addEventListener("popstate", onPop);
-    return () => window.removeEventListener("popstate", onPop);
-  }, []);
-
-  // Abrir o cerrar una categoría de arriba (las tarjetas)
-  const toggleTop = (name: string) => {
-    const pushed = nav.path.length - 1;
-    if (pushed > 0) {
-      skipPop.current = true;
-      window.history.go(-pushed);
-    }
-    setOpenId(null);
-    const closing = nav.path[0] === name;
-    setNav(closing ? { path: [], dir: null } : { path: [name], dir: "open" });
-  };
-
-  // Después de moverse, con las posiciones ya al día. Al abrir una categoría
-  // la página baja lo necesario para que se vea lo que trae, sin que su
-  // encabezado salga de la pantalla; al entrar a un nivel, igual con la
-  // tarjeta (si se tocó una subcategoría de más abajo, sube hasta la barra de
-  // volver) y el foco pasa a su título; al volver, el foco y la pantalla van a
-  // la subcategoría de donde se salió
-  useEffect(() => {
-    const { dir, from } = nav;
-    if (!dir || !nav.path.length) return;
-    const card = document.getElementById(panelId(nav.path.slice(0, 1)))
-      ?.parentElement;
-    if (dir === "open") {
-      if (card) revealInView(card);
-    } else if (dir === "in") {
-      document
-        .getElementById(levelTitleId(nav.path))
-        ?.focus({ preventScroll: true });
-      if (card) revealInView(card);
-    } else if (from) {
-      const row = document.querySelector<HTMLElement>(
-        `[data-subcategory="${CSS.escape(JSON.stringify(from))}"]`,
-      );
-      if (row) {
-        row.focus({ preventScroll: true });
-        revealInView(row);
-      }
-    }
-  }, [nav]);
+    const path = justOpened.current;
+    justOpened.current = null;
+    if (!path) return;
+    // el bloque de la categoría: su encabezado y lo que se abrió
+    const block = document.getElementById(panelId(path))?.parentElement;
+    if (block) revealInView(block);
+  }, [openPath]);
 
   if (services.length === 0)
     return (
@@ -206,56 +128,49 @@ export function ServicePicker({
       </>
     );
 
-  // Lo que se ve en la tarjeta abierta: el nivel donde está el cliente, con sus
-  // servicios y después sus subcategorías, que llevan a su propio nivel (no se
-  // abren adentro: así no se acumulan sangrías). Al entrar o volver se desliza
-  // desde el lado que corresponde (sin movimiento si se pidió menos)
-  const levelContent = (node: CategoryNode<PublicService>) => (
-    <div
-      key={node.path.join("\u0000")}
-      className={`divide-y divide-gray-100 ${
-        nav.dir === "in"
-          ? "motion-safe:animate-[level-in_200ms_ease-out]"
-          : nav.dir === "out"
-            ? "motion-safe:animate-[level-back_200ms_ease-out]"
-            : ""
-      }`}
-    >
+  // Lo que hay dentro de una categoría: sus servicios y después sus
+  // subcategorías, cada una con su propio encabezado que se abre
+  const content = (node: CategoryNode<PublicService>) => (
+    <div className="divide-y divide-gray-100">
       {node.services.length > 0 && rows(node.services)}
-      {node.children.map((child) => (
-        <SubcategoryRow
-          key={child.name}
-          node={child}
-          selectedIds={selectedIds}
-          onOpen={() => enter(child.path)}
-        />
-      ))}
+      {node.children.map((child) => {
+        const open = isOpen(child.path);
+        return (
+          <div key={child.name}>
+            <CategoryHeader
+              node={child}
+              nested
+              open={open}
+              selectedIds={selectedIds}
+              onToggle={() => toggle(child.path)}
+            />
+            {open && (
+              // con sangría y una línea a la izquierda: se ve qué queda
+              // dentro de la subcategoría
+              <div
+                id={panelId(child.path)}
+                className="border-t border-gray-100 pl-4"
+              >
+                <div className="border-l border-gray-200">{content(child)}</div>
+              </div>
+            )}
+          </div>
+        );
+      })}
     </div>
   );
 
   // Con una sola categoría (o ninguna) no tiene sentido pedir un clic extra:
-  // se ve su contenido directo (sus subcategorías igual llevan a su nivel)
-  if (single) {
-    const node = level ?? tree[0];
+  // se ve su contenido directo (sus subcategorías igual se abren)
+  if (tree.length === 1)
     return (
       <>
         {title}
         <div className="overflow-hidden rounded-card border border-gray-200 bg-white">
-          {/* dentro de una subcategoría, la barra de arriba dice dónde se
-            está y deja volver un nivel */}
-          {node.path.length > 1 && (
-            <LevelBar node={node} single onBack={back} />
-          )}
-          <div
-            id={panelId(tree[0].path)}
-            className={node.path.length > 1 ? "border-t border-gray-100" : ""}
-          >
-            {levelContent(node)}
-          </div>
+          {content(tree[0])}
         </div>
       </>
     );
-  }
 
   return (
     <div
@@ -264,34 +179,25 @@ export function ServicePicker({
     >
       {title}
       <div className="flex flex-col gap-3 lg:grid lg:grid-cols-[repeat(var(--cols),minmax(0,1fr))] lg:items-start">
-        {tree.map((top) => {
-          const open = path[0] === top.name && level;
+        {tree.map((node) => {
+          const open = isOpen(node.path);
           return (
             <div
-              key={top.name}
+              key={node.name}
               className="overflow-hidden rounded-card border border-gray-200 bg-white"
             >
-              {open && level.path.length > 1 ? (
-                <LevelBar
-                  node={level}
-                  single={false}
-                  onBack={back}
-                  onClose={() => toggleTop(top.name)}
-                />
-              ) : (
-                <CategoryHeader
-                  node={top}
-                  open={Boolean(open)}
-                  selectedIds={selectedIds}
-                  onToggle={() => toggleTop(top.name)}
-                />
-              )}
+              <CategoryHeader
+                node={node}
+                open={open}
+                selectedIds={selectedIds}
+                onToggle={() => toggle(node.path)}
+              />
               {open && (
                 <div
-                  id={panelId(top.path)}
+                  id={panelId(node.path)}
                   className="border-t border-gray-100"
                 >
-                  {levelContent(level)}
+                  {content(node)}
                 </div>
               )}
             </div>
@@ -302,227 +208,76 @@ export function ServicePicker({
   );
 }
 
-// Dónde está el cliente y cómo llegó: abrió una categoría, entró a un nivel o
-// volvió de `from`
-type Nav = {
-  path: string[];
-  dir: "open" | "in" | "out" | null;
-  from?: string[];
-};
-
-// El nivel de un camino, o null si ya no existe (el negocio cambió sus
-// categorías)
-function nodeAt<T>(tree: CategoryNode<T>[], path: string[]) {
-  let nodes = tree;
-  let node: CategoryNode<T> | null = null;
-  for (const name of path) {
-    node = nodes.find((n) => n.name === name) ?? null;
-    if (!node) return null;
-    nodes = node.children;
-  }
-  return node;
-}
-
-const sameName = (a: unknown, b: string[]) =>
-  Array.isArray(a) && a.length === b.length && a.every((n, i) => n === b[i]);
-
-// El nivel donde estaba el cliente antes de volver a cargar la página (o de
-// volver a ella con atrás), si sigue existiendo. Al entrar de nuevo con el
-// enlace parte con todo cerrado, aunque el navegador conserve el estado de
-// esa entrada del historial (lo hace al abrir la misma dirección)
-function savedPath<T>(tree: CategoryNode<T>[]): string[] | null {
-  if (typeof window === "undefined") return null;
-  const entry = performance.getEntriesByType("navigation")[0] as
-    | PerformanceNavigationTiming
-    | undefined;
-  if (entry?.type !== "reload" && entry?.type !== "back_forward") return null;
-  const saved: unknown = window.history.state?.servicePath;
-  return Array.isArray(saved) && nodeAt(tree, saved as string[])
-    ? (saved as string[])
-    : null;
-}
-
 const panelId = (path: string[]) =>
   `category-${path.join("-").replace(/\W+/g, "-")}`;
-// el título de un nivel, que recibe el foco al entrar
-const levelTitleId = (path: string[]) => `${panelId(path)}-title`;
 
-const chevron =
-  "M5.23 7.21a.75.75 0 0 1 1.06.02L10 11.17l3.71-3.94a.75.75 0 1 1 1.08 1.04l-4.25 4.5a.75.75 0 0 1-1.08 0l-4.25-4.5a.75.75 0 0 1 .02-1.06Z";
-
-function Chevron({ className }: { className: string }) {
-  return (
-    <svg
-      aria-hidden
-      viewBox="0 0 20 20"
-      fill="currentColor"
-      className={`h-5 w-5 shrink-0 ${className}`}
-    >
-      <path fillRule="evenodd" d={chevron} clipRule="evenodd" />
-    </svg>
-  );
-}
-
-// Nombre de una categoría (en la letra angosta, más grande que el de un
-// servicio: se lee como el título de lo que trae), si hay algo elegido adentro
-// y, debajo, los nombres que quepan en una línea (sus servicios y después sus
-// subcategorías): dicen qué hay adentro mejor que "4 servicios"
-function CategorySummary({
-  node,
-  nested,
-  showChosen,
-  selectedIds,
-}: {
-  node: CategoryNode<PublicService>;
-  nested: boolean;
-  showChosen: boolean;
-  selectedIds: string[];
-}) {
-  const chosen = allServices(node).filter((s) =>
-    selectedIds.includes(s.id),
-  ).length;
-  return (
-    <span className="min-w-0 flex-1">
-      <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
-        <span
-          className={`font-bold tracking-[-0.01em] text-gray-900 [font-stretch:80%] ${nested ? "text-base" : "text-lg leading-snug"}`}
-        >
-          {node.name}
-        </span>
-        {chosen > 0 && showChosen && (
-          <span className="rounded-full bg-brand px-2 py-0.5 text-xs font-medium text-brand-fg">
-            {chosen} {chosen === 1 ? "elegido" : "elegidos"}
-          </span>
-        )}
-      </span>
-      <span className="block truncate text-sm text-gray-500">
-        {[
-          ...node.services.map((s) => s.name),
-          ...node.children.map((c) => c.name),
-        ].join(", ")}
-      </span>
-    </span>
-  );
-}
-
-// Encabezado de una categoría de arriba (una tarjeta), que la abre y la cierra
+// Encabezado de una categoría, que la abre y la cierra. El nombre va en la
+// letra angosta y más grande que el de un servicio (como el nombre del negocio
+// arriba): se lee como el título de lo que trae. Una subcategoría (`nested`)
+// va además sobre un fondo gris
 function CategoryHeader({
   node,
+  nested = false,
   open,
   selectedIds,
   onToggle,
 }: {
   node: CategoryNode<PublicService>;
+  nested?: boolean;
   open: boolean;
   selectedIds: string[];
   onToggle: () => void;
 }) {
+  const chosen = allServices(node).filter((s) =>
+    selectedIds.includes(s.id),
+  ).length;
   return (
     <button
       type="button"
       aria-expanded={open}
       aria-controls={panelId(node.path)}
       onClick={onToggle}
-      className={`flex w-full items-center justify-between gap-3 px-4 py-3 text-left transition hover:bg-gray-50 ${focusRing}`}
+      className={`flex w-full items-center justify-between gap-3 px-4 text-left transition ${
+        nested ? "bg-gray-50 py-2.5 hover:bg-gray-100" : "py-3 hover:bg-gray-50"
+      } ${focusRing}`}
     >
-      {/* cerrada, deja ver que adentro hay algo elegido */}
-      <CategorySummary
-        node={node}
-        nested={false}
-        showChosen={!open}
-        selectedIds={selectedIds}
-      />
-      <Chevron
-        className={`text-gray-400 transition-transform ${open ? "rotate-180" : ""}`}
-      />
-    </button>
-  );
-}
-
-// Una subcategoría dentro de una tarjeta: lleva a su nivel. Sobre un fondo gris
-// y con la flecha hacia la derecha (va a otra parte, no se abre aquí abajo)
-function SubcategoryRow({
-  node,
-  selectedIds,
-  onOpen,
-}: {
-  node: CategoryNode<PublicService>;
-  selectedIds: string[];
-  onOpen: () => void;
-}) {
-  return (
-    <button
-      type="button"
-      // para volver a ella (foco y pantalla) al salir de su nivel
-      data-subcategory={JSON.stringify(node.path)}
-      onClick={onOpen}
-      className={`flex w-full items-center justify-between gap-3 bg-gray-50 px-4 py-2.5 text-left transition hover:bg-gray-100 ${focusRing}`}
-    >
-      <CategorySummary
-        node={node}
-        nested
-        showChosen
-        selectedIds={selectedIds}
-      />
-      <Chevron className="-rotate-90 text-gray-400" />
-    </button>
-  );
-}
-
-// Barra de arriba de una tarjeta dentro de una subcategoría: la flecha para
-// volver al nivel de antes, el camino desde la categoría (en chico) y el
-// nombre del nivel, y a la derecha (si hay varias categorías) la flecha que
-// cierra la categoría entera, como su encabezado
-function LevelBar({
-  node,
-  single,
-  onBack,
-  onClose,
-}: {
-  node: CategoryNode<PublicService>;
-  single: boolean;
-  onBack: () => void;
-  onClose?: () => void;
-}) {
-  const parent = node.path[node.path.length - 2];
-  // con una sola categoría, su nombre no se muestra en ninguna otra parte
-  const trail = node.path.slice(single ? 1 : 0, -1);
-  return (
-    <div className="flex items-center gap-1 py-1.5 pl-1.5 pr-1">
-      <button
-        type="button"
-        aria-label={`Volver a ${parent}`}
-        onClick={onBack}
-        className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-control text-[var(--brand-ring,#4f39f6)] transition hover:bg-gray-100 ${focusRing}`}
+      <span className="min-w-0 flex-1">
+        <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
+          <span
+            className={`font-bold tracking-[-0.01em] text-gray-900 [font-stretch:80%] ${nested ? "text-base" : "text-lg leading-snug"}`}
+          >
+            {node.name}
+          </span>
+          {/* cerrada, deja ver que adentro hay algo elegido */}
+          {chosen > 0 && !open && (
+            <span className="rounded-full bg-brand px-2 py-0.5 text-xs font-medium text-brand-fg">
+              {chosen} {chosen === 1 ? "elegido" : "elegidos"}
+            </span>
+          )}
+        </span>
+        {/* los nombres que quepan en una línea (sus servicios y después sus
+          subcategorías) dicen qué hay adentro mejor que "4 servicios"; el
+          resto se corta con "…" */}
+        <span className="block truncate text-sm text-gray-500">
+          {[
+            ...node.services.map((s) => s.name),
+            ...node.children.map((c) => c.name),
+          ].join(", ")}
+        </span>
+      </span>
+      <svg
+        aria-hidden
+        viewBox="0 0 20 20"
+        fill="currentColor"
+        className={`h-5 w-5 shrink-0 text-gray-400 transition-transform ${open ? "rotate-180" : ""}`}
       >
-        <Chevron className="rotate-90" />
-      </button>
-      <div className="min-w-0 flex-1 py-1">
-        {trail.length > 0 && (
-          <p className="truncate text-sm text-gray-500">{trail.join(" › ")}</p>
-        )}
-        <h3
-          id={levelTitleId(node.path)}
-          tabIndex={-1}
-          className="text-lg leading-snug font-bold tracking-[-0.01em] break-words text-gray-900 outline-none [font-stretch:80%]"
-        >
-          {node.name}
-        </h3>
-      </div>
-      {onClose && (
-        <button
-          type="button"
-          // el mismo encabezado de la categoría (abierta): la cierra
-          aria-label={node.path[0]}
-          aria-expanded
-          aria-controls={panelId(node.path.slice(0, 1))}
-          onClick={onClose}
-          className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-control text-gray-400 transition hover:bg-gray-100 ${focusRing}`}
-        >
-          <Chevron className="rotate-180" />
-        </button>
-      )}
-    </div>
+        <path
+          fillRule="evenodd"
+          d="M5.23 7.21a.75.75 0 0 1 1.06.02L10 11.17l3.71-3.94a.75.75 0 1 1 1.08 1.04l-4.25 4.5a.75.75 0 0 1-1.08 0l-4.25-4.5a.75.75 0 0 1 .02-1.06Z"
+          clipRule="evenodd"
+        />
+      </svg>
+    </button>
   );
 }
 
