@@ -13,12 +13,21 @@ import type { PublicBusiness } from "@/lib/types";
 
 type PublicService = PublicBusiness["services"][number];
 
-// Columnas de la grilla de categorías en una pantalla grande: hasta tres, o
-// las que haya; 0 si no hay grilla (una sola categoría o ninguna)
+// Columnas de la sección en una pantalla grande: hasta tres, según lo que trae
+// la categoría más grande (una tarjeta con sus servicios directos y una por
+// subcategoría) o las categorías que haya; 0 si no hay botones de categorías
+// (una sola o ninguna)
 export function serviceColumns(services: PublicService[]) {
-  const count = categoryTree(services, "Otros").length;
-  return count > 1 ? Math.min(count, 3) : 0;
+  const tree = categoryTree(services, "Otros");
+  if (tree.length < 2) return 0;
+  const cards = Math.max(...tree.map(categoryCards));
+  return Math.min(Math.max(tree.length, cards), 3);
 }
+
+// Tarjetas del contenido de una categoría: sus servicios directos (si tiene)
+// y una por subcategoría
+const categoryCards = (node: CategoryNode<PublicService>) =>
+  (node.services.length > 0 ? 1 : 0) + node.children.length;
 
 // Desde lg, lo que va con el ancho de la grilla de categorías (ella y lo que
 // se alinea con su borde) sale de la columna angosta de la página. Necesita
@@ -33,21 +42,24 @@ export const WIDE_SECTION =
 const focusRing =
   "focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand-ring";
 
-// Servicios de la página pública: una tarjeta por categoría (una sola, sin
-// título, si no hay categorías) con los servicios como filas y, debajo, sus
-// subcategorías, que se abren dentro de la tarjeta (a cualquier profundidad).
-// Una categoría y un servicio no se parecen: la flecha es solo de las
-// categorías (se abren), con el nombre en la letra angosta, como un título; un
-// servicio termina siempre en el "+" que lo elige (o el check que lo quita).
+// Servicios de la página pública. Las categorías principales son botones (en
+// filas que se acomodan al ancho); al tocar uno, su contenido aparece debajo de
+// los botones y el botón queda marcado con el color del negocio (tocarlo de
+// nuevo lo cierra). El contenido son tarjetas: una con los servicios directos
+// de la categoría y una por subcategoría, que se abre dentro de la tarjeta (sus
+// subcategorías, a cualquier profundidad, también). Una subcategoría y un
+// servicio no se parecen: la flecha es solo de las subcategorías (se abren),
+// con el nombre en la letra angosta, como un título; un servicio termina
+// siempre en el "+" que lo elige (o el check que lo quita).
 // Tocar una fila con foto o descripción abre su detalle (la miniatura o la
 // primera línea de la descripción dicen que hay más); una sin nada más que ver
 // no hace nada al tocarla.
-// En una pantalla grande (desde lg), con varias categorías, la sección (título
-// incluido) se sale de la columna angosta de la página y las tarjetas van una
-// al lado de otra, hasta tres por fila (con más, siguen en otra fila). Cada
-// columna mide como mucho lo que la página en el celular, así una tarjeta se
-// ve igual por dentro; al abrirse crece hacia abajo y las de al lado se quedan
-// donde estaban
+// En una pantalla grande (desde lg) la sección (título incluido) se sale de la
+// columna angosta de la página y las tarjetas van una al lado de otra, hasta
+// tres por fila (con más, siguen en otra fila). Cada columna mide como mucho lo
+// que la página en el celular, así una tarjeta se ve igual por dentro; al
+// abrirse crece hacia abajo y las de al lado se quedan donde estaban.
+// Con una sola categoría no hay botones: se ve su contenido directo
 export function ServicePicker({
   services,
   selectedIds,
@@ -93,15 +105,18 @@ export function ServicePicker({
   const [openId, setOpenId] = useState<string | null>(null);
 
   const tree = categoryTree(services, "Otros");
-  // Todas parten cerradas: se ven las categorías y lo que trae cada una, y el
-  // cliente abre la que busca. En cada nivel hay una sola abierta: se guarda el
-  // camino de la abierta más adentro (ej. ["Cortes", "Hombre"])
+  // Todas parten cerradas: se ven los botones de las categorías y el cliente
+  // abre la que busca. En cada nivel hay una sola abierta: se guarda el camino
+  // de la abierta más adentro (ej. ["Cortes", "Hombre"])
   const [openPath, setOpenPath] = useState<string[]>([]);
   const isOpen = (path: string[]) =>
     path.every((name, i) => openPath[i] === name);
   // La categoría que se acaba de abrir, para mostrar lo que trae (null si se
   // cerró una)
   const justOpened = useRef<string[] | null>(null);
+  // la sección (botones y contenido): al abrir una categoría principal se
+  // muestra su contenido sin que los botones salgan por arriba
+  const sectionRef = useRef<HTMLDivElement>(null);
   // cerrar una categoría cierra también las de adentro
   const toggle = (path: string[]) => {
     const closing = isOpen(path);
@@ -115,8 +130,12 @@ export function ServicePicker({
     const path = justOpened.current;
     justOpened.current = null;
     if (!path) return;
-    // el bloque de la categoría: su encabezado y lo que se abrió
-    const block = document.getElementById(panelId(path))?.parentElement;
+    // el bloque de la categoría: su encabezado (o los botones, en una
+    // principal) y lo que se abrió
+    const block =
+      path.length === 1
+        ? sectionRef.current
+        : document.getElementById(panelId(path))?.parentElement;
     if (block) revealInView(block);
   }, [openPath]);
 
@@ -172,39 +191,109 @@ export function ServicePicker({
       </>
     );
 
+  const top = tree.find((node) => isOpen(node.path));
   return (
     <div
+      ref={sectionRef}
       style={{ "--cols": serviceColumns(services) } as React.CSSProperties}
       className={WIDE_SECTION}
     >
       {title}
-      <div className="flex flex-col gap-3 lg:grid lg:grid-cols-[repeat(var(--cols),minmax(0,1fr))] lg:items-start">
-        {tree.map((node) => {
-          const open = isOpen(node.path);
-          return (
-            <div
-              key={node.name}
-              className="overflow-hidden rounded-card border border-gray-200 bg-white"
-            >
-              <CategoryHeader
-                node={node}
-                open={open}
-                selectedIds={selectedIds}
-                onToggle={() => toggle(node.path)}
-              />
-              {open && (
-                <div
-                  id={panelId(node.path)}
-                  className="border-t border-gray-100"
-                >
-                  {content(node)}
-                </div>
-              )}
-            </div>
-          );
-        })}
+      <div className="flex flex-wrap gap-2">
+        {tree.map((node) => (
+          <CategoryButton
+            key={node.name}
+            node={node}
+            open={isOpen(node.path)}
+            selectedIds={selectedIds}
+            onToggle={() => toggle(node.path)}
+          />
+        ))}
       </div>
+      {top && (
+        <div
+          id={panelId(top.path)}
+          className="mt-3 flex flex-col gap-3 lg:grid lg:grid-cols-[repeat(var(--cols),minmax(0,1fr))] lg:items-start"
+        >
+          {/* los servicios directos van en su tarjeta, sin encabezado: el
+            botón marcado ya dice de qué categoría son */}
+          {top.services.length > 0 && (
+            <div className="overflow-hidden rounded-card border border-gray-200 bg-white">
+              {rows(top.services)}
+            </div>
+          )}
+          {top.children.map((child) => {
+            const open = isOpen(child.path);
+            return (
+              <div
+                key={child.name}
+                className="overflow-hidden rounded-card border border-gray-200 bg-white"
+              >
+                <CategoryHeader
+                  node={child}
+                  open={open}
+                  selectedIds={selectedIds}
+                  onToggle={() => toggle(child.path)}
+                />
+                {open && (
+                  <div
+                    id={panelId(child.path)}
+                    className="border-t border-gray-100"
+                  >
+                    {content(child)}
+                  </div>
+                )}
+              </div>
+            );
+          })}
+        </div>
+      )}
     </div>
+  );
+}
+
+// Botón de una categoría principal: abre su contenido debajo de los botones.
+// Abierto va con el color del negocio; con algo elegido adentro muestra cuántos
+function CategoryButton({
+  node,
+  open,
+  selectedIds,
+  onToggle,
+}: {
+  node: CategoryNode<PublicService>;
+  open: boolean;
+  selectedIds: string[];
+  onToggle: () => void;
+}) {
+  const chosen = allServices(node).filter((s) =>
+    selectedIds.includes(s.id),
+  ).length;
+  return (
+    <button
+      type="button"
+      aria-expanded={open}
+      aria-controls={panelId(node.path)}
+      onClick={onToggle}
+      className={`inline-flex h-10 max-w-full min-w-0 items-center gap-2 rounded-control border px-4 text-base font-bold tracking-[-0.01em] [font-stretch:80%] transition focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-ring ${
+        open
+          ? "border-brand bg-brand text-brand-fg"
+          : "border-gray-200 bg-white text-gray-900 hover:border-gray-300 hover:bg-gray-50"
+      }`}
+    >
+      <span className="min-w-0 truncate">{node.name}</span>
+      {chosen > 0 && (
+        <span
+          className={`shrink-0 rounded-full px-1.5 py-0.5 text-xs font-semibold leading-none tabular-nums [font-stretch:100%] ${
+            open ? "bg-brand-fg text-brand" : "bg-brand text-brand-fg"
+          }`}
+        >
+          {chosen}
+          <span className="sr-only">
+            {chosen === 1 ? " elegido" : " elegidos"}
+          </span>
+        </span>
+      )}
+    </button>
   );
 }
 

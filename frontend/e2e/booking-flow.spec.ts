@@ -95,14 +95,21 @@ test("las categorías parten cerradas", async ({ page }) => {
   );
 });
 
-// Las subcategorías (Cortes › Hombre y Mujer en el seed) se abren dentro de su
-// categoría, una a la vez, y cerrada la categoría dice cuántos hay elegidos
+// Las categorías principales son botones: al tocar uno su contenido aparece
+// debajo (sus servicios y sus subcategorías, Cortes › Hombre y Mujer en el
+// seed), las subcategorías se abren dentro de su tarjeta, una a la vez, y
+// cerrada la categoría dice cuántos hay elegidos
 test("las subcategorías se abren dentro de su categoría", async ({ page }) => {
   await page.goto(`/${DEMO.slug}`);
   const cortes = page.getByRole("button", { name: /^Cortes/ });
-  // dice qué trae: sus servicios y después sus subcategorías
-  await expect(cortes).toContainText("Corte de pelo, Hombre, Mujer");
+  const pelo = page.getByRole("button", { name: /^Pelo/ });
   await cortes.click();
+  await expect(cortes).toHaveAttribute("aria-expanded", "true");
+  // el contenido va debajo de los botones (no entre ellos)
+  const panel = page.locator("#category-Cortes");
+  expect((await panel.boundingBox())!.y).toBeGreaterThan(
+    (await pelo.boundingBox())!.y,
+  );
 
   const hombre = page.getByRole("button", { name: /^Hombre/ });
   const mujer = page.getByRole("button", { name: /^Mujer/ });
@@ -126,11 +133,20 @@ test("las subcategorías se abren dentro de su categoría", async ({ page }) => 
   await cortes.click();
   await expect(mujer).toHaveAttribute("aria-expanded", "false");
   await expect(mujer).toContainText("1 elegido");
+
+  // abrir otra categoría cierra la anterior y muestra solo lo suyo
+  await pelo.click();
+  await expect(cortes).toHaveAttribute("aria-expanded", "false");
+  await expect(panel).toHaveCount(0);
+  await expect(page.locator("#category-Pelo")).toContainText("Color completo");
+  // tocar la abierta la cierra
+  await pelo.click();
+  await expect(page.locator("#category-Pelo")).toHaveCount(0);
 });
 
-// La categoría muestra los nombres de sus servicios. Las miniaturas van por
-// categoría: donde algún servicio tiene foto, los demás dejan el espacio vacío
-// (sin inicial ni ícono); una categoría sin fotos va sin ese espacio
+// Las miniaturas van por categoría: donde algún servicio tiene foto, los demás
+// dejan el espacio vacío (sin inicial ni ícono); una categoría sin fotos va sin
+// ese espacio
 test("las categorías muestran sus servicios y las miniaturas solo donde hay fotos", async ({
   page,
 }) => {
@@ -148,17 +164,12 @@ test("las categorías muestran sus servicios y las miniaturas solo donde hay fot
   );
   await openPelo(page);
 
-  await expect(page.getByRole("button", { name: /^Barba/ })).toContainText(
-    "Perfilado de barba",
-  );
-
   // Pelo tiene una foto: "Lavado y peinado" deja el espacio vacío, así su
   // nombre queda alineado con el de "Color completo"
   const pelo = page.locator("#category-Pelo");
   await expect(pelo.locator(`img[src="${photo}"]`)).toBeVisible();
   await expect(pelo.getByText("L", { exact: true })).toHaveCount(0);
-  // desde el borde de su tarjeta: en una pantalla grande las categorías van
-  // una al lado de otra
+  // desde el borde de su contenido
   const left = async (panel: typeof pelo, name: string) =>
     (await panel.getByText(name, { exact: true }).boundingBox())!.x -
     (await panel.boundingBox())!.x;
@@ -174,7 +185,7 @@ test("las categorías muestran sus servicios y las miniaturas solo donde hay fot
 });
 
 // Al abrir una categoría la página baja para mostrar lo que trae, sin que su
-// encabezado salga por arriba; al cerrarla no se mueve
+// botón salga por arriba; al cerrarla no se mueve
 test("abrir una categoría desplaza la página hasta su contenido", async ({
   page,
 }) => {
@@ -207,7 +218,7 @@ test("abrir una categoría desplaza la página hasta su contenido", async ({
   await expect
     .poll(async () => (await cortes.boundingBox())!.y)
     .toBeGreaterThanOrEqual(15);
-  // y su encabezado se sigue viendo
+  // y su botón se sigue viendo
   await expect(cortes).toBeInViewport();
 
   // una subcategoría también: su contenido queda a la vista
@@ -223,27 +234,40 @@ test("abrir una categoría desplaza la página hasta su contenido", async ({
   expect(await settledScrollY()).toBeLessThanOrEqual(before);
 });
 
-// En una pantalla grande las categorías van una al lado de otra (y abrir una
-// no mueve a las demás); en el celular, una debajo de otra
+// Los botones de las categorías van en una fila en el computador. Lo que trae
+// la abierta (sus servicios y una tarjeta por subcategoría) va lado a lado en
+// el computador y una debajo de otra en el celular
 test("las categorías van lado a lado en el computador y apiladas en el celular", async ({
   page,
 }) => {
-  const cards = () =>
+  const buttons = () =>
     Promise.all(
-      ["Cortes", "Pelo", "Barba"].map(async (name) => {
-        const header = page.getByRole("button", {
-          name: new RegExp(`^${name}`),
-        });
-        return (await header.boundingBox())!;
-      }),
+      ["Cortes", "Pelo", "Barba"].map(
+        async (name) =>
+          (await page
+            .getByRole("button", { name: new RegExp(`^${name}`) })
+            .boundingBox())!,
+      ),
     );
+  // las tarjetas de Cortes: la de sus servicios, Hombre y Mujer
+  const cards = () =>
+    page
+      .locator("#category-Cortes > div")
+      .evaluateAll((els) => els.map((el) => el.getBoundingClientRect()));
   await page.setViewportSize({ width: 1280, height: 800 });
   await page.goto(`/${DEMO.slug}`);
-  await page.getByRole("button", { name: /^Pelo/ }).click();
+  await page.getByRole("button", { name: /^Cortes/ }).click();
+  const row = await buttons();
+  expect(new Set(row.map((b) => Math.round(b.y))).size).toBe(1);
   const wide = await cards();
+  expect(wide).toHaveLength(3);
   expect(new Set(wide.map((b) => Math.round(b.y))).size).toBe(1);
   expect(wide[0].x).toBeLessThan(wide[1].x);
   expect(wide[1].x).toBeLessThan(wide[2].x);
+  // abrir una subcategoría no mueve a las de al lado
+  await page.getByRole("button", { name: /^Hombre/ }).click();
+  await expect(page.getByText("Degradado", { exact: true })).toBeVisible();
+  expect((await cards())[2].y).toBeCloseTo(wide[2].y, 0);
   expect(
     await page.evaluate(
       () => document.documentElement.scrollWidth - innerWidth,
@@ -265,20 +289,14 @@ test("en el clásico, la franja del negocio toma el ancho de la grilla", async (
   const band = page.locator("header").filter({ hasText: "Peluquería Demo" });
   const name = page.getByRole("heading", { name: "Peluquería Demo" });
   const address = band.getByRole("link", { name: /Providencia/ });
-  // las tarjetas (no sus encabezados, que van dentro del borde de 1 px)
-  const card = (category: string) =>
-    page
-      .getByRole("button", { name: new RegExp(`^${category}`) })
-      .locator("..")
-      .boundingBox();
-
   await page.setViewportSize({ width: 1280, height: 800 });
   await page.goto(`/${DEMO.slug}`);
+  // la grilla: lo que trae Cortes, en tres tarjetas
+  await page.getByRole("button", { name: /^Cortes/ }).click();
   const box = (await band.boundingBox())!;
-  const first = (await card("Cortes"))!;
-  const last = (await card("Barba"))!;
-  expect(Math.abs(box.x - first.x)).toBeLessThanOrEqual(1);
-  expect(Math.abs(box.x + box.width - (last.x + last.width))).toBeLessThanOrEqual(1);
+  const grid = (await page.locator("#category-Cortes").boundingBox())!;
+  expect(Math.abs(box.x - grid.x)).toBeLessThanOrEqual(1);
+  expect(Math.abs(box.x + box.width - (grid.x + grid.width))).toBeLessThanOrEqual(1);
   // el contacto a la derecha del nombre, no debajo
   const nameBox = (await name.boundingBox())!;
   const addressBox = (await address.boundingBox())!;
@@ -312,8 +330,7 @@ test("en la Vitrina sin logo, el nombre se alinea con la grilla de categorías",
   const name = (await page
     .getByRole("heading", { name: "Peluquería Demo" })
     .boundingBox())!.x;
-  // el de la primera tarjeta (su encabezado va dentro del borde de 1 px), no
-  // el de la columna angosta
+  // el del primer botón de categoría, no el de la columna angosta
   const card = (await page
     .getByRole("button", { name: /^Cortes/ })
     .boundingBox())!.x;

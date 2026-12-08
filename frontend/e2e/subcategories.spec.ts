@@ -36,12 +36,14 @@ test("un servicio en subcategorías del panel aparece anidado en la página púb
       }),
     ).toBeVisible();
 
-    // Página pública: la categoría muestra su subcategoría y adentro la otra
+    // Página pública: el botón de la categoría muestra su subcategoría, que
+    // dice qué trae, y adentro la otra
     await page.goto("/demo-peluqueria");
     const top = page.getByRole("button", { name: new RegExp(`^${category}`) });
-    await expect(top).toContainText("Nivel dos");
     await top.click();
-    await page.getByRole("button", { name: /^Nivel dos/ }).click();
+    const second = page.getByRole("button", { name: /^Nivel dos/ });
+    await expect(second).toContainText("Nivel tres");
+    await second.click();
     await expect(
       page.getByRole("button", { name: /^Nivel tres/ }),
     ).toContainText(service);
