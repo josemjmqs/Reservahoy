@@ -95,9 +95,13 @@ test("las categorías parten cerradas", async ({ page }) => {
   );
 });
 
-// Las subcategorías (Cortes › Hombre y Mujer en el seed) se abren dentro de su
-// categoría, una a la vez, y cerrada la categoría dice cuántos hay elegidos
-test("las subcategorías se abren dentro de su categoría", async ({ page }) => {
+// Las subcategorías (Cortes › Hombre y Mujer en el seed) no se abren adentro:
+// llevan a su nivel, que reemplaza el contenido de la tarjeta, con una barra
+// para volver. El "atrás" del navegador vuelve un nivel sin salir de la página,
+// al recargar se queda en el nivel, y la subcategoría dice cuántos hay elegidos
+test("las subcategorías llevan a su nivel y se vuelve con la flecha o con atrás", async ({
+  page,
+}) => {
   await page.goto(`/${DEMO.slug}`);
   const cortes = page.getByRole("button", { name: /^Cortes/ });
   // dice qué trae: sus servicios y después sus subcategorías
@@ -106,26 +110,54 @@ test("las subcategorías se abren dentro de su categoría", async ({ page }) => 
 
   const hombre = page.getByRole("button", { name: /^Hombre/ });
   const mujer = page.getByRole("button", { name: /^Mujer/ });
+  const back = page.getByRole("button", { name: "Volver a Cortes" });
+  const title = page.getByRole("heading", { level: 3 });
   await expect(page.getByText("Corte de pelo", { exact: true })).toBeVisible();
-  await expect(hombre).toHaveAttribute("aria-expanded", "false");
   await expect(hombre).toContainText("Degradado, Pompadour, Rapado");
   await expect(page.getByText("Degradado", { exact: true })).toHaveCount(0);
 
+  // entrar a Hombre: se ven sus servicios y no los de Cortes; el foco pasa al
+  // título del nivel
   await hombre.click();
+  await expect(title).toHaveText("Hombre");
+  await expect(title).toBeFocused();
   await expect(page.getByText("Degradado", { exact: true })).toBeVisible();
-  // abrir otra subcategoría cierra la anterior
+  await expect(page.getByText("Corte de pelo", { exact: true })).toHaveCount(0);
+  await expect(mujer).toHaveCount(0);
+
+  // la flecha vuelve a Cortes, con el foco en la subcategoría de donde salió
+  await back.click();
+  await expect(title).toHaveCount(0);
+  await expect(hombre).toBeFocused();
+  await expect(page.getByText("Corte de pelo", { exact: true })).toBeVisible();
+
+  // el "atrás" del navegador vuelve un nivel, sin salir de la página
   await mujer.click();
-  await expect(hombre).toHaveAttribute("aria-expanded", "false");
-  await expect(page.getByText("Degradado", { exact: true })).toHaveCount(0);
+  await expect(title).toHaveText("Mujer");
+  await page.goBack();
+  await expect(title).toHaveCount(0);
+  await expect(mujer).toBeVisible();
+  expect(new URL(page.url()).pathname).toBe(`/${DEMO.slug}`);
+
+  // al recargar se queda en el nivel donde estaba
+  await mujer.click();
+  await page.reload();
+  await expect(title).toHaveText("Mujer");
   await page.getByRole("button", { name: /^Corte bob/ }).click();
   await page.getByRole("button", { name: "Seleccionar Corte bob" }).click();
 
-  // cerrar la categoría cierra también sus subcategorías; el elegido se cuenta
-  await cortes.click();
+  // la flecha de la derecha cierra la categoría entera; cerrada dice cuántos
+  // hay elegidos, y al abrirla de nuevo parte en su comienzo
+  await page.getByRole("button", { name: "Cortes", exact: true }).click();
+  await expect(cortes).toHaveAttribute("aria-expanded", "false");
   await expect(cortes).toContainText("1 elegido");
   await cortes.click();
-  await expect(mujer).toHaveAttribute("aria-expanded", "false");
+  await expect(title).toHaveCount(0);
   await expect(mujer).toContainText("1 elegido");
+  // cerrar desde un nivel deshace sus entradas del historial: atrás sale de
+  // la página y no vuelve a Mujer
+  await page.goBack();
+  await expect(page).not.toHaveURL(new RegExp(`/${DEMO.slug}$`));
 });
 
 // La categoría muestra los nombres de sus servicios. Las miniaturas van por
@@ -174,7 +206,7 @@ test("las categorías muestran sus servicios y las miniaturas solo donde hay fot
 });
 
 // Al abrir una categoría la página baja para mostrar lo que trae, sin que su
-// encabezado salga por arriba; al cerrarla no se mueve
+// encabezado salga por arriba; lo mismo al entrar a una subcategoría
 test("abrir una categoría desplaza la página hasta su contenido", async ({
   page,
 }) => {
@@ -210,17 +242,21 @@ test("abrir una categoría desplaza la página hasta su contenido", async ({
   // y su encabezado se sigue viendo
   await expect(cortes).toBeInViewport();
 
-  // una subcategoría también: su contenido queda a la vista
-  await page.getByRole("button", { name: /^Mujer/ }).click();
+  // entrar a una subcategoría también: su contenido y la barra para volver
+  // quedan a la vista
+  const mujer = page.getByRole("button", { name: /^Mujer/ });
+  await mujer.click();
   await expect(
     page.getByText("Corte en capas", { exact: true }),
   ).toBeInViewport();
+  await expect(
+    page.getByRole("button", { name: "Volver a Cortes" }),
+  ).toBeInViewport();
 
-  // cerrar no baja la página (puede subir sola si la página queda más corta).
-  // Se mide cuando terminó de deslizarse al abrir Mujer
-  const before = await settledScrollY();
-  await page.getByRole("button", { name: /^Mujer/ }).click();
-  expect(await settledScrollY()).toBeLessThanOrEqual(before);
+  // al volver, la subcategoría de donde se salió queda a la vista
+  await settledScrollY();
+  await page.getByRole("button", { name: "Volver a Cortes" }).click();
+  await expect(mujer).toBeInViewport();
 });
 
 // En una pantalla grande las categorías van una al lado de otra (y abrir una
