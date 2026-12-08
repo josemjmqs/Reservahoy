@@ -181,7 +181,7 @@ export function ServicePicker({
                 {path.slice(1).join(" › ")}
               </p>
             )}
-            <div className="flex flex-wrap gap-2">
+            <div className={depth === 0 ? TOP_ROW : "flex flex-wrap gap-2"}>
               {children.map((child) => (
                 <CategoryButton
                   key={child.name}
@@ -231,12 +231,38 @@ export function ServicePicker({
   );
 }
 
+// Fila de las categorías principales. En una pantalla táctil es una sola fila
+// que se desliza de lado, así muchas categorías no ocupan media pantalla: va de
+// borde a borde (anula el relleno del <main>) y el último botón que cabe queda
+// cortado en el borde, lo que dice que hay más. No ensancha la página: lo que
+// no cabe se desliza dentro de ella. Con mouse se acomodan en varias filas
+// (deslizar de lado no se descubre)
+const TOP_ROW =
+  "flex flex-wrap gap-2 pointer-coarse:-mx-6 pointer-coarse:flex-nowrap pointer-coarse:overflow-x-auto pointer-coarse:px-6 pointer-coarse:[scrollbar-width:none] pointer-coarse:*:shrink-0 pointer-coarse:[&::-webkit-scrollbar]:hidden";
+
 // Panel con el contenido de la categoría principal abierta: en el celular, una
 // franja de borde a borde (como la del encabezado, anulando el relleno del
 // <main>), así los servicios no pierden ancho; desde sm, una tarjeta que se sale
 // un poco de la columna, y desde lg, del ancho de la sección
 const TOP_PANEL =
   "-mx-6 mt-4 border-y border-brand/15 bg-brand/[0.07] px-6 py-5 sm:-mx-4 sm:rounded-sheet sm:border sm:px-4 lg:mx-0 lg:p-5";
+
+// En la fila que se desliza, el botón tocado queda entero a la vista (con el
+// mismo aire que el borde de la página)
+function showInRow(button: HTMLElement) {
+  const row = button.parentElement;
+  if (!row || row.scrollWidth <= row.clientWidth) return;
+  const gap = 24;
+  const b = button.getBoundingClientRect();
+  const r = row.getBoundingClientRect();
+  const left =
+    b.left < r.left + gap
+      ? b.left - r.left - gap
+      : b.right > r.right - gap
+        ? b.right - r.right + gap
+        : 0;
+  if (left !== 0) row.scrollBy({ left, behavior: "smooth" });
+}
 
 const servicesCount = (n: number) =>
   `${n} ${n === 1 ? "servicio" : "servicios"}`;
@@ -270,7 +296,10 @@ function CategoryButton({
       type="button"
       aria-expanded={open}
       aria-controls={panelId(node.path)}
-      onClick={onToggle}
+      onClick={(e) => {
+        showInRow(e.currentTarget);
+        onToggle();
+      }}
       className={`inline-flex h-10 max-w-full min-w-0 items-center gap-2 rounded-control border px-4 font-bold tracking-[-0.01em] [font-stretch:80%] transition focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-ring ${
         sub ? "text-[0.9375rem]" : "text-base"
       } ${

@@ -306,6 +306,66 @@ test("las categorías van lado a lado en el computador y apiladas en el celular"
   expect(narrow[0].y).toBeLessThan(narrow[1].y);
 });
 
+// En un teléfono, muchas categorías no ocupan media pantalla: van en una sola
+// fila que se desliza de lado (sin ensanchar la página), y tocar una que quedó
+// en la orilla la deja entera a la vista
+test.describe("en un teléfono", () => {
+  test.use({
+    viewport: { width: 375, height: 812 },
+    hasTouch: true,
+    isMobile: true,
+  });
+
+  test("muchas categorías van en una fila que se desliza", async ({ page }) => {
+    const extra = [
+      "Uñas",
+      "Depilación",
+      "Cejas",
+      "Faciales",
+      "Masajes",
+      "Maquillaje",
+    ];
+    await patchPublicServices(page, (services) => [
+      ...services,
+      ...extra.map((category, i) => ({
+        ...services[0],
+        id: `e2e-extra-${i}`,
+        name: `Servicio de ${category}`,
+        category,
+        subcategories: [],
+      })),
+    ]);
+    await page.goto(`/${DEMO.slug}`);
+    const names = ["Cortes", "Pelo", "Barba", ...extra];
+    const button = (name: string) =>
+      page.getByRole("button", { name: new RegExp(`^${name}`) });
+    await expect(button("Maquillaje")).toBeAttached();
+    const ys = await Promise.all(
+      names.map(async (name) => (await button(name).boundingBox())!.y),
+    );
+    expect(new Set(ys.map(Math.round)).size).toBe(1);
+    const row = button("Cortes").locator("..");
+    expect(await row.evaluate((el) => el.scrollWidth > el.clientWidth)).toBe(
+      true,
+    );
+    expect(
+      await page.evaluate(
+        () => document.documentElement.scrollWidth - innerWidth,
+      ),
+    ).toBeLessThanOrEqual(0);
+
+    await button("Maquillaje").click();
+    await expect(page.getByText("Servicio de Maquillaje")).toBeVisible();
+    // entera, con aire hasta el borde
+    await expect
+      .poll(async () => {
+        const box = (await button("Maquillaje").boundingBox())!;
+        return box.x >= 16 && box.x + box.width <= 375 - 16;
+      })
+      .toBe(true);
+  });
+});
+
 // En el estilo clásico, en una pantalla grande la franja del negocio va de un
 // borde de la grilla de categorías al otro, con el contacto a la derecha del
 // nombre; en el celular sigue de borde a borde de la pantalla
