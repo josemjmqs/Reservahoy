@@ -158,10 +158,12 @@ export function ServicePicker({
     );
 
   // Un nivel: sus servicios y después los botones de sus subcategorías, con el
-  // contenido de la abierta debajo de ellos (que es otro nivel). `path`: el
-  // camino de la categoría abierta, que va sobre los botones de sus
-  // subcategorías ("Peluquería › Cortes"): los niveles se ven parecidos y así se
-  // lee dónde se está
+  // contenido de la abierta debajo de ellos (que es otro nivel). El contenido
+  // de una categoría principal va en un panel con fondo propio y su nombre de
+  // título: así los botones principales quedan afuera, separados de los de
+  // las subcategorías. `path`: el camino de la categoría abierta; desde el
+  // segundo nivel va sin la principal (ya es el título del panel) sobre los
+  // botones de sus subcategorías ("Cortes › Mujer"), así se lee dónde se está
   const level = (
     items: PublicService[],
     children: Node[],
@@ -174,8 +176,10 @@ export function ServicePicker({
         {items.length > 0 && rows(items)}
         {children.length > 0 && (
           <div>
-            {path.length > 0 && (
-              <p className="mb-2 text-sm text-gray-500">{path.join(" › ")}</p>
+            {path.length > 1 && (
+              <p className="mb-2 text-sm text-gray-500">
+                {path.slice(1).join(" › ")}
+              </p>
             )}
             <div className="flex flex-wrap gap-2">
               {children.map((child) => (
@@ -190,7 +194,20 @@ export function ServicePicker({
               ))}
             </div>
             {open && (
-              <div id={panelId(open.path)} className="mt-3">
+              <div
+                id={panelId(open.path)}
+                className={depth === 0 ? TOP_PANEL : "mt-3"}
+              >
+                {depth === 0 && (
+                  <div className="mb-3 flex flex-wrap items-baseline justify-between gap-x-3">
+                    <h3 className="text-xl font-bold tracking-[-0.01em] text-gray-900 [font-stretch:80%]">
+                      {open.name}
+                    </h3>
+                    <span className="text-sm text-gray-500">
+                      {servicesCount(allServices(open).length)}
+                    </span>
+                  </div>
+                )}
                 {level(open.services, open.children, depth + 1, open.path)}
               </div>
             )}
@@ -213,6 +230,16 @@ export function ServicePicker({
     </div>
   );
 }
+
+// Panel con el contenido de la categoría principal abierta: en el celular, una
+// franja de borde a borde (como la del encabezado, anulando el relleno del
+// <main>), así los servicios no pierden ancho; desde sm, una tarjeta que se sale
+// un poco de la columna, y desde lg, del ancho de la sección
+const TOP_PANEL =
+  "-mx-6 mt-4 border-y border-brand/15 bg-brand/[0.07] px-6 py-5 sm:-mx-4 sm:rounded-sheet sm:border sm:px-4 lg:mx-0 lg:p-5";
+
+const servicesCount = (n: number) =>
+  `${n} ${n === 1 ? "servicio" : "servicios"}`;
 
 const panelId = (path: string[]) =>
   `category-${path.join("-").replace(/\W+/g, "-")}`;

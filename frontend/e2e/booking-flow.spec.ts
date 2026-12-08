@@ -116,8 +116,13 @@ test("las subcategorías se abren dentro de su categoría", async ({ page }) => 
   await expect(page.getByText("Corte de pelo", { exact: true })).toBeVisible();
   await expect(hombre).toHaveAttribute("aria-expanded", "false");
   await expect(page.getByText("Degradado", { exact: true })).toHaveCount(0);
-  // sobre los botones de las subcategorías, el camino de la abierta
-  await expect(panel.getByText("Cortes", { exact: true })).toBeVisible();
+  // el contenido va en un panel con el nombre de la categoría de título,
+  // aparte de los botones principales
+  await expect(
+    panel.getByRole("heading", { name: "Cortes", exact: true }),
+  ).toBeVisible();
+  // y cuántos servicios trae (Corte de pelo, 3 de Hombre y 2 de Mujer)
+  await expect(panel).toContainText("6 servicios");
 
   await hombre.click();
   await expect(page.getByText("Degradado", { exact: true })).toBeVisible();
