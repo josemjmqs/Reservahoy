@@ -256,6 +256,45 @@ test("las categorías van lado a lado en el computador y apiladas en el celular"
   expect(narrow[0].y).toBeLessThan(narrow[1].y);
 });
 
+// En el estilo clásico, en una pantalla grande la franja del negocio va de un
+// borde de la grilla de categorías al otro, con el contacto a la derecha del
+// nombre; en el celular sigue de borde a borde de la pantalla
+test("en el clásico, la franja del negocio toma el ancho de la grilla", async ({
+  page,
+}) => {
+  const band = page.locator("header").filter({ hasText: "Peluquería Demo" });
+  const name = page.getByRole("heading", { name: "Peluquería Demo" });
+  const address = band.getByRole("link", { name: /Providencia/ });
+  // las tarjetas (no sus encabezados, que van dentro del borde de 1 px)
+  const card = (category: string) =>
+    page
+      .getByRole("button", { name: new RegExp(`^${category}`) })
+      .locator("..")
+      .boundingBox();
+
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.goto(`/${DEMO.slug}`);
+  const box = (await band.boundingBox())!;
+  const first = (await card("Cortes"))!;
+  const last = (await card("Barba"))!;
+  expect(Math.abs(box.x - first.x)).toBeLessThanOrEqual(1);
+  expect(Math.abs(box.x + box.width - (last.x + last.width))).toBeLessThanOrEqual(1);
+  // el contacto a la derecha del nombre, no debajo
+  const nameBox = (await name.boundingBox())!;
+  const addressBox = (await address.boundingBox())!;
+  expect(addressBox.x).toBeGreaterThan(nameBox.x + nameBox.width);
+
+  await page.setViewportSize({ width: 375, height: 812 });
+  const mobile = (await band.boundingBox())!;
+  expect(mobile.x).toBe(0);
+  // todo el ancho de la página (el Chrome de escritorio deja el espacio de su
+  // barra de desplazamiento)
+  expect(mobile.width).toBe((await page.locator("main").boundingBox())!.width);
+  expect((await address.boundingBox())!.y).toBeGreaterThan(
+    (await name.boundingBox())!.y,
+  );
+});
+
 // En la Vitrina sin logo el nombre va a la izquierda: en una pantalla grande
 // parte en el mismo borde que la grilla de categorías
 test("en la Vitrina sin logo, el nombre se alinea con la grilla de categorías", async ({
