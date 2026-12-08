@@ -256,6 +256,45 @@ test("las categorías van lado a lado en el computador y apiladas en el celular"
   expect(narrow[0].y).toBeLessThan(narrow[1].y);
 });
 
+// En el estilo clásico, en una pantalla grande la franja del negocio va de un
+// borde de la grilla de categorías al otro, con el contacto a la derecha del
+// nombre; en el celular sigue de borde a borde de la pantalla
+test("en el clásico, la franja del negocio toma el ancho de la grilla", async ({
+  page,
+}) => {
+  const band = page.locator("header").filter({ hasText: "Peluquería Demo" });
+  const name = page.getByRole("heading", { name: "Peluquería Demo" });
+  const address = band.getByRole("link", { name: /Providencia/ });
+  // las tarjetas (no sus encabezados, que van dentro del borde de 1 px)
+  const card = (category: string) =>
+    page
+      .getByRole("button", { name: new RegExp(`^${category}`) })
+      .locator("..")
+      .boundingBox();
+
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.goto(`/${DEMO.slug}`);
+  const box = (await band.boundingBox())!;
+  const first = (await card("Cortes"))!;
+  const last = (await card("Barba"))!;
+  expect(Math.abs(box.x - first.x)).toBeLessThanOrEqual(1);
+  expect(Math.abs(box.x + box.width - (last.x + last.width))).toBeLessThanOrEqual(1);
+  // el contacto a la derecha del nombre, no debajo
+  const nameBox = (await name.boundingBox())!;
+  const addressBox = (await address.boundingBox())!;
+  expect(addressBox.x).toBeGreaterThan(nameBox.x + nameBox.width);
+
+  await page.setViewportSize({ width: 375, height: 812 });
+  const mobile = (await band.boundingBox())!;
+  expect(mobile.x).toBe(0);
+  // todo el ancho de la página (el Chrome de escritorio deja el espacio de su
+  // barra de desplazamiento)
+  expect(mobile.width).toBe((await page.locator("main").boundingBox())!.width);
+  expect((await address.boundingBox())!.y).toBeGreaterThan(
+    (await name.boundingBox())!.y,
+  );
+});
+
 // En la Vitrina sin logo el nombre va a la izquierda: en una pantalla grande
 // parte en el mismo borde que la grilla de categorías
 test("en la Vitrina sin logo, el nombre se alinea con la grilla de categorías", async ({
@@ -348,8 +387,8 @@ test("un servicio sin detalle se elige y se quita con el +", async ({
   await expect(seeTimes).toHaveCount(0);
 });
 
-// Con el máximo elegido, el "+" de un servicio sin detalle explica por qué no
-// se suma
+// Con el máximo elegido, el "+" de otro servicio (con o sin detalle) explica
+// por qué no se suma
 test("con el máximo elegido, otro servicio explica por qué no se suma", async ({
   page,
 }) => {
@@ -387,11 +426,23 @@ test("con el máximo elegido, otro servicio explica por qué no se suma", async 
   await expect(
     page.getByRole("button", { name: "Desmarcar Perfilado de barba" }),
   ).toHaveCount(0);
+
+  // el "+" de uno con descripción (Corte de pelo) abre su detalle con el aviso
+  await page.getByRole("button", { name: /^Cortes/ }).click();
+  await page.getByRole("button", { name: "Seleccionar Corte de pelo" }).click();
+  await expect(
+    page.getByRole("button", { name: /^Corte de pelo/ }),
+  ).toHaveAttribute("aria-expanded", "true");
+  await expect(page.getByText("Ya elegiste el máximo")).toBeVisible();
+  await expect(
+    page.getByRole("button", { name: "Desmarcar Corte de pelo" }),
+  ).toHaveCount(0);
 });
 
-// Con foto o descripción, tocar la fila abre su detalle sin elegirlo. Abierto,
-// el "+" reemplaza a la flecha y elige el servicio; se quita con el check de
-// la fila. El detalle no tiene botones
+// Con foto o descripción, tocar la fila abre su detalle sin elegirlo. El "+"
+// está siempre (la flecha es solo de las categorías): elige el servicio con el
+// detalle abierto o cerrado. Se quita con el check de la fila. El detalle no
+// tiene botones
 test("tocar un servicio con detalle lo muestra y se elige con el +", async ({
   page,
 }) => {
@@ -408,8 +459,15 @@ test("tocar un servicio con detalle lo muestra y se elige con el +", async ({
   const add = page.getByRole("button", { name: "Seleccionar Color completo" });
   const seeTimes = page.getByRole("link", { name: "Ver horas" });
 
-  // cerrado, sin "+" (va la flecha)
-  await expect(add).toHaveCount(0);
+  // cerrado, la primera línea de la descripción dice que hay más que ver
+  await expect(row).toContainText("Incluye lavado y secado.");
+  // el "+" elige sin abrir el detalle, y el check lo quita
+  await add.click();
+  await expect(seeTimes).toBeVisible();
+  await expect(row).toHaveAttribute("aria-expanded", "false");
+  await page.getByRole("button", { name: "Desmarcar Color completo" }).click();
+  await expect(seeTimes).toHaveCount(0);
+
   await row.click();
   await expect(row).toHaveAttribute("aria-expanded", "true");
   await expect(add).toBeVisible();
@@ -421,7 +479,6 @@ test("tocar un servicio con detalle lo muestra y se elige con el +", async ({
   // abrir otro servicio cierra el anterior: un solo detalle a la vez
   await page.getByRole("button", { name: /^Lavado y peinado/ }).click();
   await expect(row).toHaveAttribute("aria-expanded", "false");
-  await expect(add).toHaveCount(0);
 
   // tocar el detalle fuera de sus botones lo cierra sin elegir
   await row.click();

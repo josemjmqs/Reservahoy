@@ -104,7 +104,7 @@ function ShowcaseHeader({
   address,
   logoUrl,
   todayHours,
-}: Parameters<typeof BusinessHeader>[0]) {
+}: Omit<Parameters<typeof BusinessHeader>[0], "wide">) {
   const contact =
     // 20 px de radio: píldora con una línea y sin volverse óvalo si la
     // dirección ocupa dos
@@ -158,6 +158,7 @@ function BusinessHeader({
   address,
   logoUrl,
   todayHours,
+  wide = false,
 }: {
   name: string;
   phone?: string | null;
@@ -165,14 +166,22 @@ function BusinessHeader({
   logoUrl?: string | null;
   // Sin pasarlo no se muestra la línea del horario (negocio que no recibe reservas)
   todayHours?: PublicBusiness["todayHours"];
+  // Desde lg va del ancho de la grilla de categorías (la pone WIDE_SECTION):
+  // el nombre a la izquierda y el contacto a la derecha, para no dejar la
+  // franja con un hueco a la derecha
+  wide?: boolean;
 }) {
   // Contacto: enlaces de texto sobre la franja, no botones, para no competir
   // con los pasos de la reserva (40 px de alto igual, para tocarlos fácil)
   const contact =
     "inline-flex min-h-10 max-w-full items-center gap-2 text-sm font-medium underline decoration-current/30 underline-offset-4 transition hover:decoration-current";
   return (
-    <header className={`${headerBand} bg-brand text-brand-fg`}>
-      <div className="flex items-center gap-4">
+    <header
+      className={`${headerBand} bg-brand text-brand-fg ${
+        wide ? "lg:flex lg:items-end lg:justify-between lg:gap-8 lg:px-8 lg:py-7" : ""
+      }`}
+    >
+      <div className="flex min-w-0 items-center gap-4">
         {/* Circular, como la foto de perfil de Instagram, para que el negocio
             use la misma imagen: recortada al círculo (object-cover). Sin logo
             no hay nada en su lugar: el nombre queda solo */}
@@ -185,7 +194,9 @@ function BusinessHeader({
           />
         )}
         <div className="min-w-0">
-          <h1 className="text-[1.75rem] leading-tight font-semibold tracking-tight text-balance">
+          <h1
+            className={`text-[1.75rem] leading-tight font-semibold tracking-tight text-balance ${wide ? "lg:text-[2.25rem]" : ""}`}
+          >
             {name}
           </h1>
           {todayHours !== undefined && (
@@ -209,7 +220,12 @@ function BusinessHeader({
         </div>
       </div>
       {(phone || address) && (
-        <div className="mt-4 flex flex-wrap gap-x-5">
+        <div
+          className={`mt-4 flex flex-wrap gap-x-5 ${
+            // a la derecha, uno bajo el otro y alineados al borde
+            wide ? "lg:mt-0 lg:max-w-[50%] lg:shrink-0 lg:flex-col lg:items-end" : ""
+          }`}
+        >
           {phone && <PhoneLink phone={phone} className={contact} />}
           {address && (
             <a
@@ -583,6 +599,9 @@ export default function PublicPage({
   const withThumbs = business.services.some((s) => s.imageUrl);
   // Columnas de categorías en una pantalla grande (0: sin grilla)
   const columns = serviceColumns(business.services);
+  // con grilla, el encabezado va de su ancho (salvo la Vitrina con logo, centrada)
+  const wideHeader =
+    columns > 0 && !(isShowcase(business) && business.logoUrl);
 
   return (
     // El color de marca del negocio reemplaza al índigo en lo elegido y en
@@ -591,24 +610,32 @@ export default function PublicPage({
       <main
         className={`mx-auto w-full max-w-md px-6 py-10 ${showBar ? "pb-[calc(8rem+var(--safe-bottom-max))]" : ""}`}
       >
-        {/* En la Vitrina sin logo el nombre va a la izquierda: en una pantalla
-          grande parte en el borde de la grilla de categorías, no en la columna
-          angosta (con logo va centrado; el clásico es una tarjeta al centro) */}
+        {/* En una pantalla grande con grilla de categorías, el encabezado
+          toma su ancho: la franja del clásico va de un borde de la grilla al
+          otro y, en la Vitrina sin logo, el nombre parte en su borde izquierdo
+          (con logo va centrado) */}
         <div
           style={{ "--cols": columns } as React.CSSProperties}
-          className={
-            isShowcase(business) && !business.logoUrl && columns > 0
-              ? WIDE_SECTION
-              : undefined
-          }
+          className={wideHeader ? WIDE_SECTION : undefined}
         >
-          <Header
-            name={business.name}
-            phone={business.phone}
-            address={business.address}
-            logoUrl={business.logoUrl}
-            todayHours={business.todayHours}
-          />
+          {isShowcase(business) ? (
+            <ShowcaseHeader
+              name={business.name}
+              phone={business.phone}
+              address={business.address}
+              logoUrl={business.logoUrl}
+              todayHours={business.todayHours}
+            />
+          ) : (
+            <BusinessHeader
+              name={business.name}
+              phone={business.phone}
+              address={business.address}
+              logoUrl={business.logoUrl}
+              todayHours={business.todayHours}
+              wide={wideHeader}
+            />
+          )}
         </div>
 
         {/* Negocio de demostración: el backend no guarda la reserva y responde

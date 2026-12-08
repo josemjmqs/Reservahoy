@@ -35,12 +35,13 @@ const focusRing =
 
 // Servicios de la página pública: una tarjeta por categoría (una sola, sin
 // título, si no hay categorías) con los servicios como filas y, debajo, sus
-// subcategorías, que se abren dentro de la tarjeta (a cualquier profundidad). Tocar una fila
-// con foto o descripción abre su detalle y ahí se elige con el "+" que
-// reemplaza a la flecha mientras está abierto: la flecha deja claro que hay
-// más información. Una fila sin nada más que ver se
-// elige con el "+" de la derecha (en vez de la flecha); tocar el resto de la
-// fila no hace nada. El check de un servicio elegido lo quita.
+// subcategorías, que se abren dentro de la tarjeta (a cualquier profundidad).
+// Una categoría y un servicio no se parecen: la flecha es solo de las
+// categorías (se abren), con el nombre en la letra angosta, como un título; un
+// servicio termina siempre en el "+" que lo elige (o el check que lo quita).
+// Tocar una fila con foto o descripción abre su detalle (la miniatura o la
+// primera línea de la descripción dicen que hay más); una sin nada más que ver
+// no hace nada al tocarla.
 // En una pantalla grande (desde lg), con varias categorías, la sección (título
 // incluido) se sale de la columna angosta de la página y las tarjetas van una
 // al lado de otra, hasta tres por fila (con más, siguen en otra fila). Cada
@@ -208,10 +209,12 @@ export function ServicePicker({
 }
 
 const panelId = (path: string[]) =>
-  `category-${path.join("-").replace(/W+/g, "-")}`;
+  `category-${path.join("-").replace(/\W+/g, "-")}`;
 
-// Encabezado de una categoría, que la abre y la cierra. Una subcategorías
-// (`nested`) va sobre un fondo gris: así no se confunde con un servicio
+// Encabezado de una categoría, que la abre y la cierra. El nombre va en la
+// letra angosta y más grande que el de un servicio (como el nombre del negocio
+// arriba): se lee como el título de lo que trae. Una subcategoría (`nested`)
+// va además sobre un fondo gris
 function CategoryHeader({
   node,
   nested = false,
@@ -241,7 +244,7 @@ function CategoryHeader({
       <span className="min-w-0 flex-1">
         <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
           <span
-            className={`font-semibold text-gray-900 ${nested ? "text-sm" : ""}`}
+            className={`font-bold tracking-[-0.01em] text-gray-900 [font-stretch:80%] ${nested ? "text-base" : "text-lg leading-snug"}`}
           >
             {node.name}
           </span>
@@ -386,6 +389,13 @@ function ServiceRow({
             </span>
           )}
         </span>
+        {/* cerrado, la primera línea de la descripción dice que hay más que
+          ver (abierto se lee completa abajo) */}
+        {s.description && !open && (
+          <span className="block truncate text-sm text-gray-500">
+            {s.description}
+          </span>
+        )}
       </span>
     </>
   );
@@ -435,7 +445,7 @@ function ServiceRow({
         </div>
       ) : (
         <div className="flex">
-          {/* tocar la fila solo abre el detalle; elegir es el botón de adentro */}
+          {/* tocar la fila solo abre (o cierra) el detalle; elegir es el "+" */}
           <button
             ref={headerRef}
             type="button"
@@ -444,41 +454,11 @@ function ServiceRow({
             onClick={() => (open ? closeHere() : onOpenChange(true))}
             className={`flex min-w-0 flex-1 items-center gap-3 py-3 pl-4 text-left transition ${focusRing} ${
               selected ? "" : "hover:bg-gray-50"
-            } ${selected || open ? "" : "pr-4"}`}
+            }`}
           >
             {info}
-            {/* cerrado, la flecha dice que hay más información; abierto, en su
-              lugar va el "+" (botón aparte, abajo) */}
-            {!selected && !open && (
-              <svg
-                aria-hidden
-                viewBox="0 0 20 20"
-                fill="currentColor"
-                className="h-5 w-5 shrink-0 text-gray-400"
-              >
-                <path
-                  fillRule="evenodd"
-                  d="M5.23 7.21a.75.75 0 0 1 1.06.02L10 11.17l3.71-3.94a.75.75 0 1 1 1.08 1.04l-4.25 4.5a.75.75 0 0 1-1.08 0l-4.25-4.5a.75.75 0 0 1 .02-1.06Z"
-                  clipRule="evenodd"
-                />
-              </svg>
-            )}
           </button>
-          {!selected && open && (
-            // abierto, el "+" elige el servicio y cierra el detalle. Con el
-            // máximo elegido va atenuado y deshabilitado: el detalle ya
-            // explica por qué
-            <button
-              type="button"
-              aria-label={`Seleccionar ${s.name}`}
-              onClick={choose}
-              disabled={disabled}
-              className={`flex shrink-0 items-center pl-3 pr-4 disabled:cursor-not-allowed ${focusRing}`}
-            >
-              <CircleMark selected={false} muted={disabled} />
-            </button>
-          )}
-          {selected && (
+          {selected ? (
             // el check es un botón aparte (no se anida en la fila): tocarlo
             // quita el servicio sin abrir el detalle. Ocupa todo el alto de la
             // fila para que sea fácil de tocar en el celular
@@ -489,6 +469,26 @@ function ServiceRow({
               className={`flex shrink-0 items-center pl-3 pr-4 ${focusRing}`}
             >
               <CircleMark selected />
+            </button>
+          ) : (
+            // el "+" elige el servicio con el detalle abierto o cerrado (abierto,
+            // también lo cierra). Con el máximo elegido va atenuado y abre el
+            // detalle, que explica por qué no se puede sumar
+            <button
+              type="button"
+              aria-label={`Seleccionar ${s.name}`}
+              onClick={() =>
+                disabled
+                  ? open
+                    ? closeHere()
+                    : onOpenChange(true)
+                  : open
+                    ? choose()
+                    : onToggle(s.id)
+              }
+              className={`flex shrink-0 items-center pl-3 pr-4 ${disabled ? "cursor-not-allowed" : ""} ${focusRing}`}
+            >
+              <CircleMark selected={false} muted={disabled} />
             </button>
           )}
         </div>
@@ -537,8 +537,8 @@ function ServiceRow({
   );
 }
 
-// Círculo de la derecha: check si el servicio está elegido; si no, "+" (una
-// fila sin detalle, que se elige con él). Atenuado, con el máximo ya elegido
+// Círculo de la derecha de todo servicio: check si está elegido; si no, "+".
+// Atenuado, con el máximo ya elegido
 function CircleMark({
   selected,
   muted = false,
