@@ -122,10 +122,14 @@ export function ServicePicker({
   const tree = categoryTree(services, "Otros");
   const columns = serviceColumns(services);
   const wide = columns > 0;
-  // Todas parten cerradas: se ven los botones de las categorías y el cliente
-  // abre la que busca. En cada nivel hay una sola abierta: se guarda el camino
-  // de la abierta más adentro (ej. ["Cortes", "Hombre"])
-  const [openPath, setOpenPath] = useState<string[]>([]);
+  // La primera categoría parte abierta: al entrar ya se ven servicios, y los
+  // botones de las demás dicen qué más hay (sus subcategorías parten cerradas).
+  // No mueve la página: solo abrir una tocándola la desplaza. En cada nivel hay
+  // una sola abierta: se guarda el camino de la abierta más adentro (ej.
+  // ["Cortes", "Hombre"])
+  const [openPath, setOpenPath] = useState<string[]>(() =>
+    tree.length > 1 ? tree[0].path : [],
+  );
   const isOpen = (path: string[]) =>
     path.every((name, i) => openPath[i] === name);
   // La categoría que se acaba de abrir, para mostrar lo que trae (null si se

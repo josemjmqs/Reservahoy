@@ -107,7 +107,8 @@ export async function openSlots(
   },
 ): Promise<string[]> {
   await page.goto(`/${slug}`);
-  // las categorías parten cerradas; si ya está abierta, un clic más la cerraría
+  // la primera categoría parte abierta y las demás cerradas; si ya está
+  // abierta, un clic más la cerraría
   for (const name of [category].flat()) {
     const categoryButton = page.getByRole("button", {
       name: new RegExp(`^${name}`),
@@ -170,8 +171,12 @@ export async function bookFirstSlot(
 export async function pickTime(page: Page, field: Locator, hhmm: string) {
   await field.click();
   const panel = page.getByRole("dialog");
-  await panel.getByRole("button", { name: hhmm.slice(0, 2), exact: true }).click();
-  await panel.getByRole("button", { name: `:${hhmm.slice(3)}`, exact: true }).click();
+  await panel
+    .getByRole("button", { name: hhmm.slice(0, 2), exact: true })
+    .click();
+  await panel
+    .getByRole("button", { name: `:${hhmm.slice(3)}`, exact: true })
+    .click();
   await panel.getByRole("button", { name: "Listo" }).click();
   await expect(panel).toBeHidden();
   await expect(field).toHaveText(hhmm);
