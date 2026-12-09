@@ -18,7 +18,7 @@ test("un cliente reserva desde la página pública y el dueño la ve en su agend
 
   // 1. Cliente: elige servicio, día y hora, y reserva sin cuenta
   const time = await bookFirstSlot(page, {
-    category: "Cortes",
+    category: ["Cortes", "Otros"],
     service: "Corte de pelo",
     date,
     customer,
@@ -40,7 +40,7 @@ test("el cliente elige con qué profesional reserva", async ({ page }) => {
   const customer = `Con Diego E2E ${Date.now().toString(36)}`;
 
   await bookFirstSlot(page, {
-    category: "Cortes",
+    category: ["Cortes", "Otros"],
     service: "Corte de pelo",
     date,
     customer,
@@ -82,19 +82,28 @@ async function openPelo(page: Page) {
     await category.click();
 }
 
-// Al entrar, la primera categoría está abierta (ya se ven servicios) y las
-// demás cerradas, con sus subcategorías también cerradas
+// Al entrar, la primera categoría está abierta y las demás cerradas, con sus
+// subcategorías también cerradas. Cortes tiene un servicio propio (Corte de
+// pelo) y subcategorías: el suyo va en "Otros", al final de sus botones
 test("la primera categoría parte abierta", async ({ page }) => {
   await page.goto(`/${DEMO.slug}`);
   await expect(page.getByRole("button", { name: /^Cortes/ })).toHaveAttribute(
     "aria-expanded",
     "true",
   );
-  for (const name of [/^Pelo/, /^Barba/, /^Hombre/, /^Mujer/])
+  const panel = page.locator("#category-Cortes");
+  for (const name of [/^Pelo/, /^Barba/, /^Hombre/, /^Mujer/, /^Otros/])
     await expect(page.getByRole("button", { name })).toHaveAttribute(
       "aria-expanded",
       "false",
     );
+  await expect(
+    panel.getByRole("button", { name: /^(Hombre|Mujer|Otros)/ }),
+  ).toHaveText([/^Hombre/, /^Mujer/, /^Otros/]);
+  await expect(
+    page.getByRole("button", { name: "Seleccionar Corte de pelo" }),
+  ).toHaveCount(0);
+  await panel.getByRole("button", { name: /^Otros/ }).click();
   await expect(
     page.getByRole("button", { name: "Seleccionar Corte de pelo" }),
   ).toBeVisible();
@@ -105,8 +114,8 @@ test("la primera categoría parte abierta", async ({ page }) => {
 });
 
 // Las categorías son botones: al tocar uno su contenido aparece debajo (sus
-// servicios y sus subcategorías, Cortes › Hombre y Mujer en el seed, que
-// también son botones), una abierta por nivel, y cerrada una categoría dice
+// servicios o sus subcategorías, Cortes › Hombre, Mujer y Otros en el seed,
+// que también son botones), una abierta por nivel, y cerrada una categoría dice
 // cuántos hay elegidos
 test("las subcategorías se abren dentro de su categoría", async ({ page }) => {
   await page.goto(`/${DEMO.slug}`);
@@ -122,7 +131,8 @@ test("las subcategorías se abren dentro de su categoría", async ({ page }) => 
 
   const hombre = page.getByRole("button", { name: /^Hombre/ });
   const mujer = page.getByRole("button", { name: /^Mujer/ });
-  await expect(page.getByText("Corte de pelo", { exact: true })).toBeVisible();
+  // el servicio propio de Cortes va en Otros, no suelto junto a los botones
+  await expect(page.getByText("Corte de pelo", { exact: true })).toHaveCount(0);
   await expect(hombre).toHaveAttribute("aria-expanded", "false");
   await expect(page.getByText("Degradado", { exact: true })).toHaveCount(0);
   // el contenido va en un panel con el nombre de la categoría de título,
@@ -130,7 +140,7 @@ test("las subcategorías se abren dentro de su categoría", async ({ page }) => 
   await expect(
     panel.getByRole("heading", { name: "Cortes", exact: true }),
   ).toBeVisible();
-  // y cuántos servicios trae (Corte de pelo, 3 de Hombre y 2 de Mujer)
+  // y cuántos servicios trae (3 de Hombre, 2 de Mujer y Corte de pelo)
   await expect(panel).toContainText("6 servicios");
 
   await hombre.click();
@@ -556,6 +566,10 @@ test("con el máximo elegido, otro servicio explica por qué no se suma", async 
 
   // el "+" de uno con descripción (Corte de pelo) abre su detalle con el aviso
   await page.getByRole("button", { name: /^Cortes/ }).click();
+  await page
+    .locator("#category-Cortes")
+    .getByRole("button", { name: /^Otros/ })
+    .click();
   await page.getByRole("button", { name: "Seleccionar Corte de pelo" }).click();
   await expect(
     page.getByRole("button", { name: /^Corte de pelo/ }),
@@ -642,7 +656,7 @@ test("tocar un servicio con detalle lo muestra y se elige con el +", async ({
 test("elegir una hora lleva a Tus datos", async ({ page }) => {
   await page.setViewportSize({ width: 375, height: 812 });
   const [time] = await openSlots(page, {
-    category: "Cortes",
+    category: ["Cortes", "Otros"],
     service: "Corte de pelo",
     date: workdayFrom(10),
   });

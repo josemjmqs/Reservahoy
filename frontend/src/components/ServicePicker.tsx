@@ -14,11 +14,38 @@ import type { PublicBusiness } from "@/lib/types";
 type PublicService = PublicBusiness["services"][number];
 type Node = CategoryNode<PublicService>;
 
+// Los servicios sin categoría van en "Otros", al final de las categorías. En
+// cualquier nivel pasa lo mismo: si una categoría tiene servicios propios y
+// además subcategorías, los suyos van en una subcategoría "Otros", al final
+// de sus botones (así un nivel muestra servicios o botones, no las dos cosas).
+// Una que se llame "Otros" se junta con ella, como arriba
+const OTHERS = "Otros";
+function publicTree(services: PublicService[]): Node[] {
+  const fold = (node: Node): Node => {
+    if (!node.services.length || !node.children.length)
+      return { ...node, children: node.children.map(fold) };
+    const own = node.children.find((c) => c.name === OTHERS);
+    const others: Node = own
+      ? { ...own, services: [...node.services, ...own.services] }
+      : {
+          name: OTHERS,
+          path: [...node.path, OTHERS],
+          services: node.services,
+          children: [],
+        };
+    const children = own
+      ? node.children.map((c) => (c === own ? others : c))
+      : [...node.children, others];
+    return { ...node, services: [], children: children.map(fold) };
+  };
+  return categoryTree(services, OTHERS).map(fold);
+}
+
 // Columnas de los servicios en una pantalla grande: hasta tres, según la lista
 // más larga (como mínimo dos); 0 si no hay botones de categorías (una sola
 // categoría sin subcategorías, o ninguna): ahí va en la columna angosta
 export function serviceColumns(services: PublicService[]) {
-  const tree = categoryTree(services, "Otros");
+  const tree = publicTree(services);
   if (tree.length < 2 && !tree.some((node) => node.children.length > 0))
     return 0;
   const longest = (nodes: Node[]): number =>
@@ -45,7 +72,8 @@ const focusRing =
 // Servicios de la página pública. Las categorías son botones (en filas que se
 // acomodan al ancho); al tocar uno, su contenido aparece debajo de los botones
 // y el botón queda marcado (tocarlo de nuevo lo cierra). El contenido repite la
-// idea: sus servicios y, debajo, sus subcategorías como botones, y así a
+// idea: sus servicios o sus subcategorías como botones (los servicios propios
+// de una categoría con subcategorías van en su "Otros": publicTree), y así a
 // cualquier profundidad. Los botones de las categorías principales, ya
 // elegidos, van rellenos con el color del negocio; los de las subcategorías,
 // con un tinte, así se ve qué nivel es cuál. Un servicio no se parece a una
@@ -119,7 +147,7 @@ export function ServicePicker({
   // la foto, la descripción y el botón para elegirlo
   const [openId, setOpenId] = useState<string | null>(null);
 
-  const tree = categoryTree(services, "Otros");
+  const tree = publicTree(services);
   const columns = serviceColumns(services);
   const wide = columns > 0;
   // La primera categoría parte abierta: al entrar ya se ven servicios, y los
@@ -161,7 +189,7 @@ export function ServicePicker({
       </>
     );
 
-  // Un nivel: sus servicios y después los botones de sus subcategorías, con el
+  // Un nivel: sus servicios o los botones de sus subcategorías, con el
   // contenido de la abierta debajo de ellos (que es otro nivel). El contenido
   // de una categoría principal va en un panel con fondo propio y su nombre de
   // título: así los botones principales quedan afuera, separados de los de

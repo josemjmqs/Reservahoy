@@ -31,7 +31,7 @@ test("a medio reservar, la privacidad se abre aparte sin perder la reserva", asy
   context,
 }) => {
   const [time] = await openSlots(page, {
-    category: "Cortes",
+    category: ["Cortes", "Otros"],
     service: "Corte de pelo",
     date: workdayFrom(10),
   });

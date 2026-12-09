@@ -109,8 +109,16 @@ export async function openSlots(
   await page.goto(`/${slug}`);
   // la primera categoría parte abierta y las demás cerradas; si ya está
   // abierta, un clic más la cerraría
-  for (const name of [category].flat()) {
-    const categoryButton = page.getByRole("button", {
+  // cada subcategoría se busca dentro de la abierta: puede haber un "Otros"
+  // arriba (los sin categoría) y otro adentro (los propios de una categoría)
+  const path = [category].flat();
+  for (const [i, name] of path.entries()) {
+    const scope = i
+      ? page.locator(
+          `#category-${path.slice(0, i).join("-").replace(/\W+/g, "-")}`,
+        )
+      : page;
+    const categoryButton = scope.getByRole("button", {
       name: new RegExp(`^${name}`),
     });
     if ((await categoryButton.getAttribute("aria-expanded")) === "false")
