@@ -2,6 +2,8 @@ import Link from "next/link";
 import { Logo, LogoMark } from "@/components/Logo";
 import { WhatsAppLink, WhatsAppNumber } from "@/components/WhatsAppLink";
 import { CONTACT_EMAIL } from "@/lib/contact";
+import { formatPrice } from "@/lib/payments";
+import { FOUNDERS_UNTIL, FUTURE_MONTHLY_PRICE } from "@/lib/pricing";
 
 // Sin display: `hidden` e `inline-flex` en la misma clase chocan
 const primaryLook =
@@ -234,7 +236,7 @@ export default function Home() {
         <section className="mx-auto flex max-w-[1120px] items-center gap-12 px-5 pt-8 pb-10 sm:px-6 md:pt-14 md:pb-12">
           <div className="min-w-0 flex-1">
             <p className="inline-block rounded-full bg-indigo-50 px-3 py-1 text-sm font-semibold text-indigo-700">
-              Gratis para siempre si te sumas ahora
+              Hoy es gratis
             </p>
             <h1 className="mt-4 text-[clamp(32px,5vw,54px)] leading-[1.05] font-bold tracking-tight">
               Reservas online para tu negocio, en minutos.
@@ -369,17 +371,21 @@ export default function Home() {
               <h2 className="text-[28px] font-bold tracking-tight md:text-[32px]">Precio</h2>
               <p className="mt-2 max-w-[30em] text-[17px] leading-relaxed text-gray-600">
                 Estamos empezando y queremos hacer Reservahoy junto a los
-                primeros negocios. Si te sumas ahora, nunca te cobraremos. Solo
-                te pedimos que nos cuentes qué te gusta y qué mejorarías.
+                primeros negocios. Por ahora es gratis: solo te pedimos que nos
+                cuentes qué te gusta y qué mejorarías.
               </p>
             </div>
             <div className="min-w-0 flex-[1_1_380px] rounded-[22px] border-2 border-indigo-600 bg-white p-6">
               <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
                 <p className="text-[44px] leading-none font-bold tracking-tight">$0</p>
-                <p className="text-lg font-semibold">Gratis para siempre</p>
+                <p className="text-lg font-semibold">Gratis por ahora</p>
               </div>
               <p className="mt-1.5 text-[15px] text-gray-600">
-                Para los negocios que se suman mientras estamos empezando
+                Más adelante costará{" "}
+                <span className="font-semibold text-gray-900">
+                  {formatPrice(FUTURE_MONTHLY_PRICE)} al mes
+                </span>{" "}
+                con IVA incluido
               </p>
               <ul className="mt-4 flex flex-col gap-2">
                 {PRICE_POINTS.map((point) => (
@@ -390,10 +396,10 @@ export default function Home() {
                 ))}
               </ul>
               <p className="mt-4 border-t border-gray-200 pt-3 text-sm leading-normal text-gray-600">
-                Cuando empecemos a cobrar, será solo a los negocios nuevos, y lo
-                avisaremos con 30 días de anticipación. Tu negocio sigue gratis
-                para siempre con todo lo que Reservahoy tenga ese día; si después
-                sumamos algo de pago, tú decides si lo quieres.{" "}
+                Antes de empezar a cobrar te avisaremos por correo con 30 días
+                de anticipación. Los negocios creados hasta el {FOUNDERS_UNTIL}{" "}
+                siguen gratis para siempre con todo lo que Reservahoy tenga
+                cuando empecemos a cobrar.{" "}
                 <Link href="/terminos#precio" className="underline hover:text-gray-900">
                   Ver los términos
                 </Link>
