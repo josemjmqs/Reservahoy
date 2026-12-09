@@ -10,6 +10,7 @@ import {
 } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
 import { Prisma } from '@prisma/client';
+import * as Sentry from '@sentry/nestjs';
 import * as bcrypt from 'bcrypt';
 import { createHash, randomBytes } from 'crypto';
 import { NotificationsService } from '../notifications/notifications.service';
@@ -207,17 +208,47 @@ export class AuthService {
     }
 
     const now = new Date();
-    await this.prisma.$transaction([
-      this.prisma.user.update({
-        where: { id: record.userId },
+    // Solo quien pasa la cuenta de sin verificar a verificada avisa: abrir el
+    // enlace dos veces a la vez no manda dos avisos de negocio nuevo
+    const verified = await this.prisma.$transaction(async (tx) => {
+      const { count } = await tx.user.updateMany({
+        where: { id: record.userId, emailVerifiedAt: null },
         data: { emailVerifiedAt: now },
-      }),
-      this.prisma.emailVerificationToken.updateMany({
+      });
+      await tx.emailVerificationToken.updateMany({
         where: { userId: record.userId, usedAt: null },
         data: { usedAt: now },
-      }),
-    ]);
+      });
+      return count === 1;
+    });
+    // sin await: confirmar el correo no espera al aviso
+    if (verified) void this.announceNewBusiness(record.userId, now);
     return { ok: true };
+  }
+
+  // Avisa al equipo de Reservahoy (SUPPORT_EMAIL) que un negocio quedó listo
+  // para recibir reservas. Nunca lanza: la cuenta ya quedó verificada
+  private async announceNewBusiness(userId: string, verifiedAt: Date) {
+    try {
+      const owner = await this.prisma.member.findFirst({
+        where: { userId, role: 'OWNER', active: true, business: { demo: false } },
+        select: {
+          user: { select: { name: true, email: true } },
+          business: { select: { name: true, slug: true, createdAt: true } },
+        },
+      });
+      if (!owner?.user) return;
+      await this.notifications.newBusiness({
+        businessName: owner.business.name,
+        businessSlug: owner.business.slug,
+        createdAt: owner.business.createdAt,
+        verifiedAt,
+        ownerName: owner.user.name,
+        ownerEmail: owner.user.email,
+      });
+    } catch (e) {
+      Sentry.captureException(e);
+    }
   }
 
   async resendVerification(userId: string) {

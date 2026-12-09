@@ -263,6 +263,41 @@ describe('NotificationsService: ayuda y sugerencias', () => {
   });
 });
 
+describe('NotificationsService: negocio nuevo', () => {
+  const data = {
+    businessName: 'Peluquería & Co',
+    businessSlug: 'peluqueria-co',
+    createdAt: new Date('2032-01-20T15:00:00Z'),
+    verifiedAt: new Date('2032-01-20T15:05:00Z'),
+    ownerName: 'Ana <b>',
+    ownerEmail: 'ana@test.local',
+  };
+
+  it('llega al buzón del equipo, con el correo del dueño para responder', async () => {
+    const { service, calls } = setup([], {
+      FRONTEND_URL: 'https://reservahoy.cl',
+    });
+    Object.assign(service, { supportEmail: 'equipo@test.local' });
+    await service.newBusiness(data);
+    expect(calls).toHaveLength(1);
+    expect(calls[0].to).toBe('equipo@test.local');
+    expect(calls[0].replyTo).toBe('ana@test.local');
+    expect(calls[0].subject).toBe('Nuevo negocio: Peluquería & Co');
+    expect(calls[0].html).toContain('Peluquería &amp; Co');
+    expect(calls[0].html).toContain('https://reservahoy.cl/peluqueria-co');
+    expect(calls[0].html).toContain('Ana &lt;b&gt; (ana@test.local)');
+    // En hora de Chile (verano: UTC-3)
+    expect(calls[0].html).toContain('Se registró: 20 de enero 2032, 12:00');
+    expect(calls[0].html).toContain('Confirmó el correo: 20 de enero 2032, 12:05');
+  });
+
+  it('sin SUPPORT_EMAIL no envía', async () => {
+    const { service, calls } = setup([]);
+    await service.newBusiness(data);
+    expect(calls).toHaveLength(0);
+  });
+});
+
 describe('NotificationsService: cancelación por el negocio', () => {
   const data = {
     to: 'cliente@test.local',

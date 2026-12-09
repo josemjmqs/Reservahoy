@@ -4,7 +4,10 @@ import { PrismaClient } from '@prisma/client';
 import { createHash } from 'crypto';
 import { AvailabilityService } from '../availability/availability.service';
 import { BookingsService } from '../bookings/bookings.service';
-import type { NotificationsService } from '../notifications/notifications.service';
+import type {
+  NewBusinessEmailData,
+  NotificationsService,
+} from '../notifications/notifications.service';
 import type { PrismaService } from '../prisma/prisma.service';
 import type { StorageService } from '../storage/storage.service';
 import { AuthService } from './auth.service';
@@ -14,9 +17,14 @@ import { noPush } from '../push/testing';
 const prisma = new PrismaClient();
 const db = prisma as unknown as PrismaService;
 const sent: { to: string; token: string }[] = [];
+const newBusinesses: NewBusinessEmailData[] = [];
 const notifications = {
   emailVerification: (to: string, _name: string, token: string) => {
     sent.push({ to, token });
+    return Promise.resolve();
+  },
+  newBusiness: (data: NewBusinessEmailData) => {
+    newBusinesses.push(data);
     return Promise.resolve();
   },
   bookingConfirmed: () => Promise.resolve(),
@@ -37,6 +45,14 @@ const slug = `int-verify-${run}`;
 let userId: string;
 
 const lastToken = () => sent.filter((m) => m.to === email).at(-1)!.token;
+const noticesFor = (slug: string) =>
+  newBusinesses.filter((n) => n.businessSlug === slug);
+// El aviso de negocio nuevo sale sin await: se espera a que llegue
+async function settle(check: () => boolean) {
+  for (let i = 0; i < 40 && !check(); i++) {
+    await new Promise((r) => setTimeout(r, 25));
+  }
+}
 
 beforeAll(async () => {
   await auth.register({
@@ -117,9 +133,21 @@ describe('verificación de correo', () => {
 
   it('un token válido verifica la cuenta y habilita las reservas', async () => {
     const token = lastToken();
+    expect(noticesFor(slug)).toHaveLength(0);
     await expect(auth.verifyEmail(token)).resolves.toEqual({ ok: true });
     expect((await auth.me(userId)).emailVerifiedAt).toBeInstanceOf(Date);
     expect((await availability.getBusiness(slug)).acceptsBookings).toBe(true);
+
+    // avisa al equipo de Reservahoy que hay un negocio nuevo
+    await settle(() => noticesFor(slug).length > 0);
+    expect(noticesFor(slug)).toEqual([
+      expect.objectContaining({
+        businessName: 'Verificación',
+        businessSlug: slug,
+        ownerName: 'Dueña',
+        ownerEmail: email,
+      }),
+    ]);
 
     // abrir el enlace de nuevo no es un error, y los demás enlaces quedan usados
     await expect(auth.verifyEmail(token)).resolves.toEqual({ ok: true });
@@ -127,6 +155,37 @@ describe('verificación de correo', () => {
       where: { userId, usedAt: null },
     });
     expect(pending).toBe(0);
+    // y no vuelve a avisar
+    await new Promise((r) => setTimeout(r, 200));
+    expect(noticesFor(slug)).toHaveLength(1);
+  });
+
+  it('abrir el enlace dos veces a la vez avisa una sola vez', async () => {
+    const email2 = `verify-twice-${run}@test.local`;
+    const slug2 = `int-verify-twice-${run}`;
+    await auth.register({
+      name: 'Otra Dueña',
+      email: email2,
+      password: 'password123',
+      businessName: 'Dos veces',
+      slug: slug2,
+    });
+    try {
+      const token = sent.filter((m) => m.to === email2).at(-1)!.token;
+      await expect(
+        Promise.all([auth.verifyEmail(token), auth.verifyEmail(token)]),
+      ).resolves.toEqual([{ ok: true }, { ok: true }]);
+      await settle(() => noticesFor(slug2).length > 0);
+      await new Promise((r) => setTimeout(r, 200));
+      expect(noticesFor(slug2)).toHaveLength(1);
+    } finally {
+      const business = await prisma.business.findUniqueOrThrow({
+        where: { slug: slug2 },
+      });
+      await prisma.member.deleteMany({ where: { businessId: business.id } });
+      await prisma.business.delete({ where: { id: business.id } });
+      await prisma.user.deleteMany({ where: { email: email2 } });
+    }
   });
 
   it('reenviar a una cuenta verificada no envía nada', async () => {

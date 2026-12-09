@@ -242,6 +242,15 @@ export interface SupportRequestEmailData {
   businessSlug: string;
 }
 
+export interface NewBusinessEmailData {
+  businessName: string;
+  businessSlug: string;
+  createdAt: Date;
+  verifiedAt: Date;
+  ownerName: string;
+  ownerEmail: string;
+}
+
 const SUPPORT_KIND_LABEL: Record<SupportRequestEmailData['kind'], string> = {
   PROBLEM: 'Problema',
   SUGGESTION: 'Sugerencia',
@@ -650,6 +659,40 @@ export class NotificationsService {
             ${data.page ? `<li>Pantalla: ${escapeHtml(data.page)}</li>` : ''}
             ${data.userAgent ? `<li>Navegador: ${escapeHtml(data.userAgent)}</li>` : ''}
             <li>Id: ${data.id}</li>
+          </ul>
+          <p style="color:#6b7280;font-size:12px">Responde este correo para escribirle directo.</p>
+        `,
+    });
+  }
+
+  // Al equipo de Reservahoy, cuando el dueño de un negocio nuevo confirma su
+  // correo (desde ahí el negocio recibe reservas)
+  async newBusiness(data: NewBusinessEmailData): Promise<void> {
+    if (!this.supportEmail) {
+      this.logger.warn(
+        'SUPPORT_EMAIL no configurado: aviso de negocio nuevo omitido',
+      );
+      return;
+    }
+    const format = (d: Date) =>
+      DateTime.fromJSDate(d, { zone: 'America/Santiago' })
+        .setLocale('es')
+        .toFormat("d 'de' LLLL yyyy, HH:mm");
+    const page = `${this.frontendUrl}/${data.businessSlug}`;
+
+    await this.send('negocio nuevo', {
+      from: this.from,
+      to: this.supportEmail,
+      replyTo: data.ownerEmail,
+      subject: `Nuevo negocio: ${data.businessName}`,
+      html: `
+          <p><strong>${escapeHtml(data.businessName)}</strong> confirmó su correo
+          y ya puede recibir reservas.</p>
+          <ul>
+            <li>Página: <a href="${escapeHtml(page)}">${escapeHtml(page)}</a></li>
+            <li>Dueño: ${escapeHtml(data.ownerName)} (${escapeHtml(data.ownerEmail)})</li>
+            <li>Se registró: ${format(data.createdAt)}</li>
+            <li>Confirmó el correo: ${format(data.verifiedAt)}</li>
           </ul>
           <p style="color:#6b7280;font-size:12px">Responde este correo para escribirle directo.</p>
         `,
