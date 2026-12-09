@@ -295,6 +295,8 @@ test("las categorías van lado a lado en el computador y apiladas en el celular"
     ),
   );
   expect(new Set(row.map((b) => Math.round(b.y))).size).toBe(1);
+  // caben todos: ningún borde se desvanece
+  await expect(page.locator("[data-fade]")).toHaveCount(0);
 
   // Cortes, la primera, parte abierta
   await page.getByRole("button", { name: /^Hombre/ }).click();
@@ -372,6 +374,8 @@ test.describe("en un teléfono", () => {
     expect(await row.evaluate((el) => el.scrollWidth > el.clientWidth)).toBe(
       true,
     );
+    // se desvanece a la derecha, donde hay más
+    await expect(row).toHaveAttribute("data-fade", "end");
     expect(
       await page.evaluate(
         () => document.documentElement.scrollWidth - innerWidth,
@@ -380,6 +384,8 @@ test.describe("en un teléfono", () => {
 
     await button("Maquillaje").click();
     await expect(page.getByText("Servicio de Maquillaje")).toBeVisible();
+    // al final de la fila ya no hay más a la derecha: solo a la izquierda
+    await expect(row).toHaveAttribute("data-fade", "start");
     // entera, con aire hasta el borde
     await expect
       .poll(async () => {
@@ -415,11 +421,11 @@ test.describe("en un teléfono", () => {
       names.map(async (name) => (await button(name).boundingBox())!.y),
     );
     expect(new Set(ys.map(Math.round)).size).toBe(1);
-    expect(
-      await button("Hombre")
-        .locator("..")
-        .evaluate((el) => el.scrollWidth > el.clientWidth),
-    ).toBe(true);
+    const row = button("Hombre").locator("..");
+    expect(await row.evaluate((el) => el.scrollWidth > el.clientWidth)).toBe(
+      true,
+    );
+    await expect(row).toHaveAttribute("data-fade", "end");
     expect(
       await page.evaluate(
         () => document.documentElement.scrollWidth - innerWidth,

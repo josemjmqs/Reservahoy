@@ -214,7 +214,7 @@ export function ServicePicker({
                 {path.slice(1).join(" › ")}
               </p>
             )}
-            <div className={inPanel ? PANEL_ROW : TOP_ROW}>
+            <ChipRow className={inPanel ? PANEL_ROW : TOP_ROW}>
               {children.map((child) => (
                 <CategoryButton
                   key={child.name}
@@ -225,7 +225,7 @@ export function ServicePicker({
                   onToggle={() => toggle(child.path)}
                 />
               ))}
-            </div>
+            </ChipRow>
             {open && (
               <div
                 id={panelId(open.path)}
@@ -272,12 +272,59 @@ export function ServicePicker({
 
 // Fila de botones de categorías (en cualquier nivel). En una pantalla táctil es
 // una sola fila que se desliza de lado, así muchas categorías no ocupan media
-// pantalla: va de borde a borde (anula el relleno de lo que la contiene) y el
-// último botón que cabe queda cortado en el borde, lo que dice que hay más. No
-// ensancha la página: lo que no cabe se desliza dentro de ella. Con mouse se
-// acomodan en varias filas (deslizar de lado no se descubre)
+// pantalla: va de borde a borde (anula el relleno de lo que la contiene) y se
+// desvanece en el borde del lado donde hay más botones (`ChipRow`), lo que dice
+// que se puede deslizar aunque el borde caiga entre dos botones. No ensancha la
+// página: lo que no cabe se desliza dentro de ella. Con mouse se acomodan en
+// varias filas (deslizar de lado no se descubre)
 const ROW =
-  "flex flex-wrap gap-2 pointer-coarse:flex-nowrap pointer-coarse:overflow-x-auto pointer-coarse:[scrollbar-width:none] pointer-coarse:*:shrink-0 pointer-coarse:[&::-webkit-scrollbar]:hidden";
+  "flex flex-wrap gap-2 pointer-coarse:flex-nowrap pointer-coarse:overflow-x-auto pointer-coarse:[scrollbar-width:none] pointer-coarse:*:shrink-0 pointer-coarse:[&::-webkit-scrollbar]:hidden data-[fade=end]:[mask-image:linear-gradient(to_right,#000_calc(100%-3rem),transparent)] data-[fade=start]:[mask-image:linear-gradient(to_left,#000_calc(100%-3rem),transparent)] data-[fade=both]:[mask-image:linear-gradient(to_right,transparent,#000_3rem,#000_calc(100%-3rem),transparent)]";
+
+// Marca en `data-fade` de qué lado de la fila hay botones fuera de la vista
+// (start, end, both; nada si caben todos, como con mouse, que se acomodan en
+// varias filas). Escribe en el DOM, sin estado: cambia con cada deslizamiento
+function markFade(row: HTMLElement) {
+  const start = row.scrollLeft > 1;
+  const end = row.scrollLeft + row.clientWidth < row.scrollWidth - 1;
+  const fade = start && end ? "both" : start ? "start" : end ? "end" : "";
+  if (fade) row.dataset.fade = fade;
+  else delete row.dataset.fade;
+}
+
+function ChipRow({
+  className,
+  children,
+}: {
+  className: string;
+  children: React.ReactNode;
+}) {
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const row = ref.current;
+    if (!row) return;
+    const update = () => markFade(row);
+    update();
+    row.addEventListener("scroll", update, { passive: true });
+    // al girar el teléfono o cargar la letra cambia lo que cabe
+    const resize = new ResizeObserver(update);
+    resize.observe(row);
+    // con la letra ya cargada los botones cambian de ancho
+    void document.fonts?.ready.then(update);
+    return () => {
+      row.removeEventListener("scroll", update);
+      resize.disconnect();
+    };
+  }, []);
+  // un botón cambia de ancho al elegir algo adentro (el número)
+  useEffect(() => {
+    if (ref.current) markFade(ref.current);
+  });
+  return (
+    <div ref={ref} className={className}>
+      {children}
+    </div>
+  );
+}
 // En el <main> (las principales, o las subcategorías de un negocio con una
 // sola categoría)
 const TOP_ROW = `${ROW} pointer-coarse:-mx-6 pointer-coarse:px-6`;
