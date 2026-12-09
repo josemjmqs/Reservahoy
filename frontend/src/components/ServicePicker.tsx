@@ -201,6 +201,7 @@ export function ServicePicker({
     children: Node[],
     depth: number,
     path: string[],
+    inPanel: boolean, // dentro del panel de la principal abierta
   ) => {
     const open = children.find((child) => isOpen(child.path));
     return (
@@ -213,7 +214,7 @@ export function ServicePicker({
                 {path.slice(1).join(" › ")}
               </p>
             )}
-            <div className={depth === 0 ? TOP_ROW : "flex flex-wrap gap-2"}>
+            <div className={inPanel ? PANEL_ROW : TOP_ROW}>
               {children.map((child) => (
                 <CategoryButton
                   key={child.name}
@@ -240,7 +241,13 @@ export function ServicePicker({
                     </span>
                   </div>
                 )}
-                {level(open.services, open.children, depth + 1, open.path)}
+                {level(
+                  open.services,
+                  open.children,
+                  depth + 1,
+                  open.path,
+                  inPanel || depth === 0,
+                )}
               </div>
             )}
           </div>
@@ -257,20 +264,25 @@ export function ServicePicker({
       {title}
       {/* con una sola categoría no hace falta un botón para ella */}
       {tree.length === 1
-        ? level(tree[0].services, tree[0].children, 1, [])
-        : level([], tree, 0, [])}
+        ? level(tree[0].services, tree[0].children, 1, [], false)
+        : level([], tree, 0, [], false)}
     </div>
   );
 }
 
-// Fila de las categorías principales. En una pantalla táctil es una sola fila
-// que se desliza de lado, así muchas categorías no ocupan media pantalla: va de
-// borde a borde (anula el relleno del <main>) y el último botón que cabe queda
-// cortado en el borde, lo que dice que hay más. No ensancha la página: lo que
-// no cabe se desliza dentro de ella. Con mouse se acomodan en varias filas
-// (deslizar de lado no se descubre)
-const TOP_ROW =
-  "flex flex-wrap gap-2 pointer-coarse:-mx-6 pointer-coarse:flex-nowrap pointer-coarse:overflow-x-auto pointer-coarse:px-6 pointer-coarse:[scrollbar-width:none] pointer-coarse:*:shrink-0 pointer-coarse:[&::-webkit-scrollbar]:hidden";
+// Fila de botones de categorías (en cualquier nivel). En una pantalla táctil es
+// una sola fila que se desliza de lado, así muchas categorías no ocupan media
+// pantalla: va de borde a borde (anula el relleno de lo que la contiene) y el
+// último botón que cabe queda cortado en el borde, lo que dice que hay más. No
+// ensancha la página: lo que no cabe se desliza dentro de ella. Con mouse se
+// acomodan en varias filas (deslizar de lado no se descubre)
+const ROW =
+  "flex flex-wrap gap-2 pointer-coarse:flex-nowrap pointer-coarse:overflow-x-auto pointer-coarse:[scrollbar-width:none] pointer-coarse:*:shrink-0 pointer-coarse:[&::-webkit-scrollbar]:hidden";
+// En el <main> (las principales, o las subcategorías de un negocio con una
+// sola categoría)
+const TOP_ROW = `${ROW} pointer-coarse:-mx-6 pointer-coarse:px-6`;
+// Dentro del panel de la principal abierta (TOP_PANEL), con su mismo relleno
+const PANEL_ROW = `${ROW} pointer-coarse:-mx-6 pointer-coarse:px-6 sm:pointer-coarse:-mx-4 sm:pointer-coarse:px-4 lg:pointer-coarse:-mx-5 lg:pointer-coarse:px-5`;
 
 // Panel con el contenido de la categoría principal abierta: en el celular, una
 // franja de borde a borde (como la del encabezado, anulando el relleno del
@@ -280,11 +292,11 @@ const TOP_PANEL =
   "-mx-6 mt-4 border-y border-brand/15 bg-brand/[0.07] px-6 py-5 sm:-mx-4 sm:rounded-sheet sm:border sm:px-4 lg:mx-0 lg:p-5";
 
 // En la fila que se desliza, el botón tocado queda entero a la vista (con el
-// mismo aire que el borde de la página)
+// mismo aire que el borde de lo que la contiene: su relleno)
 function showInRow(button: HTMLElement) {
   const row = button.parentElement;
   if (!row || row.scrollWidth <= row.clientWidth) return;
-  const gap = 24;
+  const gap = parseFloat(getComputedStyle(row).paddingLeft) || 24;
   const b = button.getBoundingClientRect();
   const r = row.getBoundingClientRect();
   const left =

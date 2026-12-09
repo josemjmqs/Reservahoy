@@ -388,6 +388,55 @@ test.describe("en un teléfono", () => {
       })
       .toBe(true);
   });
+
+  // Las subcategorías también: dentro del panel de la principal, una fila que
+  // se desliza (de borde a borde del panel) en vez de saltar a otra línea
+  test("muchas subcategorías van en una fila que se desliza", async ({
+    page,
+  }) => {
+    const extra = ["Clásicos", "Modernos", "Infantiles", "Novias", "Express"];
+    await patchPublicServices(page, (services) => [
+      ...services,
+      ...extra.map((sub, i) => ({
+        ...services[0],
+        id: `e2e-sub-${i}`,
+        name: `Corte ${sub}`,
+        category: "Cortes",
+        subcategories: [sub],
+      })),
+    ]);
+    await page.goto(`/${DEMO.slug}`);
+    const panel = page.locator("#category-Cortes");
+    const button = (name: string) =>
+      panel.getByRole("button", { name: new RegExp(`^${name}`) });
+    const names = ["Hombre", "Mujer", ...extra, "Otros"];
+    await expect(button("Otros")).toBeAttached();
+    const ys = await Promise.all(
+      names.map(async (name) => (await button(name).boundingBox())!.y),
+    );
+    expect(new Set(ys.map(Math.round)).size).toBe(1);
+    expect(
+      await button("Hombre")
+        .locator("..")
+        .evaluate((el) => el.scrollWidth > el.clientWidth),
+    ).toBe(true);
+    expect(
+      await page.evaluate(
+        () => document.documentElement.scrollWidth - innerWidth,
+      ),
+    ).toBeLessThanOrEqual(0);
+
+    await button("Otros").click();
+    await expect(
+      page.getByText("Corte de pelo", { exact: true }),
+    ).toBeVisible();
+    await expect
+      .poll(async () => {
+        const box = (await button("Otros").boundingBox())!;
+        return box.x >= 16 && box.x + box.width <= 375 - 16;
+      })
+      .toBe(true);
+  });
 });
 
 // En el estilo clásico, en una pantalla grande la franja del negocio va de un
