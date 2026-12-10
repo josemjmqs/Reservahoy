@@ -221,7 +221,9 @@ test("las categorías muestran sus servicios y las miniaturas solo donde hay fot
 test("abrir una categoría desplaza la página hasta su contenido", async ({
   page,
 }) => {
-  await page.setViewportSize({ width: 375, height: 480 });
+  // bajo: lo que trae Cortes (el título y los botones de sus subcategorías)
+  // no cabe bajo el encabezado del negocio
+  await page.setViewportSize({ width: 375, height: 360 });
   await page.goto(`/${DEMO.slug}`);
   const cortes = page.getByRole("button", { name: /^Cortes/ });
   await expect(cortes).toBeVisible();
@@ -250,8 +252,14 @@ test("abrir una categoría desplaza la página hasta su contenido", async ({
   await cortes.click();
   await expect(cortes).toHaveAttribute("aria-expanded", "false");
   await cortes.click();
-  // Cortes trae más de lo que cabe bajo el encabezado del negocio
   await expect.poll(scrollY).toBeGreaterThan(30);
+  // lo que trae queda entero a la vista
+  await expect
+    .poll(async () => {
+      const box = (await page.locator("#category-Cortes").boundingBox())!;
+      return box.y + box.height;
+    })
+    .toBeLessThanOrEqual(360);
   await expect
     .poll(async () => (await cortes.boundingBox())!.y)
     .toBeGreaterThanOrEqual(15);
