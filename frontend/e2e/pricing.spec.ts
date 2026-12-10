@@ -11,9 +11,11 @@ test("la portada dice que hoy es gratis y lo que costará", async ({ page }) => 
   await expect(price).toContainText("Más adelante costará $3.000 al mes con IVA incluido");
   await expect(price).toContainText("Los negocios creados hasta el 9 de diciembre de 2026");
   await expect(price).not.toContainText("Gratis para siempre");
-  // La etiqueta de arriba también ofrece ayuda para dejar la página lista
   await expect(page.getByText("Hoy es gratis", { exact: true })).toBeVisible();
-  await expect(page.getByText("Te ayudo a configurarla", { exact: true })).toBeVisible();
+  // La presentación ofrece ayuda para dejar la página lista
+  await expect(
+    page.getByText("Si quieres, te ayudo a configurar tu página."),
+  ).toBeVisible();
 });
 
 test("los términos dicen el precio futuro y quiénes son fundadores", async ({ page }) => {

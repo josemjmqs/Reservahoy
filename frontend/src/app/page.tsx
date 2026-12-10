@@ -235,11 +235,8 @@ export default function Home() {
       <main>
         <section className="mx-auto flex max-w-[1120px] items-center gap-12 px-5 pt-8 pb-10 sm:px-6 md:pt-14 md:pb-12">
           <div className="min-w-0 flex-1">
-            {/* En pantallas angostas se parte en el punto, nunca a mitad de frase */}
-            <p className="inline-block max-w-full rounded-2xl bg-indigo-50 px-3 py-1 text-sm font-semibold text-indigo-700">
-              <span className="whitespace-nowrap">Hoy es gratis</span>
-              <span> · </span>
-              <span className="whitespace-nowrap">Te ayudo a configurarla</span>
+            <p className="inline-block rounded-full bg-indigo-50 px-3 py-1 text-sm font-semibold text-indigo-700">
+              Hoy es gratis
             </p>
             <h1 className="mt-4 text-[clamp(32px,5vw,54px)] leading-[1.05] font-bold tracking-tight">
               Reservas online para tu negocio, en minutos.
@@ -247,7 +244,8 @@ export default function Home() {
             <p className="mt-4 max-w-[34em] text-[17px] leading-relaxed text-gray-600 md:text-lg">
               Comparte un link y tus clientes eligen servicio, día y hora, sin
               crear cuenta ni descargar nada. La reserva aparece en tu agenda y
-              te avisamos por correo.
+              te avisamos por correo. Si quieres, te ayudo a configurar tu
+              página.
             </p>
             <div className="mt-6 flex flex-wrap gap-3">
               <Link href="/register" className={`${primaryLink} min-h-12 px-6 text-[17px]`}>
