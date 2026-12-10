@@ -74,7 +74,10 @@ jobs:
       # queda y las pruebas fallan con "did not initialize yet"
       - run: npx prisma generate
       - run: npx prisma migrate deploy
-      - run: npm run test:integration
+      # Las de integración y también las unitarias, para medir la cobertura de
+      # la lógica con las dos juntas: falla si baja del piso de
+      # jest.coverage.config.ts
+      - run: npm run test:cov
   # App completa con el seed: aislamiento entre negocios en toda la API y el
   # flujo de reserva en el navegador (frontend/e2e)
   e2e:
