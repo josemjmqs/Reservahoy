@@ -84,3 +84,71 @@ test("el dueño edita nombre, teléfono y dirección y se ven en el panel y en s
     await page.request.patch("/api/business", { data: ORIGINAL });
   }
 });
+
+// El dueño pone el Instagram del negocio en Ajustes (pegando el enlace de su
+// perfil, como lo copia la app) y sus clientes lo ven en la página pública, en
+// los dos estilos, con un enlace a su perfil
+test("el dueño pone su Instagram y se ve en su página, en los dos estilos", async ({
+  page,
+}) => {
+  await loginAsDemo(page);
+  await page.request.patch("/api/business", {
+    data: { instagram: null, publicStyle: "CLASSIC" },
+  });
+  await page.goto("/dashboard/settings");
+  const instagram = page.getByLabel("Instagram");
+  await expect(instagram).toHaveValue("");
+
+  try {
+    await instagram.fill(
+      "https://www.instagram.com/Peluqueria.Demo.Providencia_CL/?igsh=abc123",
+    );
+    await page.getByRole("button", { name: "Guardar", exact: true }).click();
+    await expect(
+      page.getByRole("status").filter({ hasText: "Guardado." }),
+    ).toBeVisible();
+    // Queda solo el usuario, en minúsculas
+    await expect(instagram).toHaveValue("@peluqueria.demo.providencia_cl");
+
+    // Algo que no es un usuario se rechaza con un mensaje claro
+    await instagram.fill("peluquería demo");
+    await page.getByRole("button", { name: "Guardar", exact: true }).click();
+    await expect(
+      page.getByText("Escribe tu usuario de Instagram"),
+    ).toBeVisible();
+
+    for (const style of ["CLASSIC", "SHOWCASE"]) {
+      await page.request.patch("/api/business", { data: { publicStyle: style } });
+      await page.goto(`/${DEMO.slug}`);
+      const link = page.getByRole("link", {
+        name: "Instagram @peluqueria.demo.providencia_cl",
+      });
+      await expect(link).toBeVisible();
+      await expect(link).toHaveAttribute(
+        "href",
+        "https://www.instagram.com/peluqueria.demo.providencia_cl/",
+      );
+      await expect(link).toHaveAttribute("target", "_blank");
+      // Un usuario largo (30, el máximo de Instagram) cabe en la pantalla más
+      // angosta sin desplazamiento lateral
+      await page.setViewportSize({ width: 280, height: 640 });
+      await expect(link).toBeVisible();
+      expect(
+        await page.evaluate(() => document.documentElement.scrollWidth),
+      ).toBeLessThanOrEqual(280);
+      await page.setViewportSize({ width: 1280, height: 720 });
+    }
+
+    // Sin Instagram, la página no muestra el enlace
+    await page.request.patch("/api/business", { data: { instagram: "" } });
+    await page.reload();
+    await expect(
+      page.getByRole("heading", { name: ORIGINAL.name }),
+    ).toBeVisible();
+    await expect(page.locator('a[href*="instagram.com"]')).toHaveCount(0);
+  } finally {
+    await page.request.patch("/api/business", {
+      data: { instagram: null, publicStyle: "CLASSIC" },
+    });
+  }
+});

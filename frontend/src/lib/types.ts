@@ -27,6 +27,8 @@ export interface PublicBusiness {
   timezone: string;
   phone: string | null;
   address: string | null;
+  // Usuario de Instagram, sin @; sin el campo (backend anterior), ninguno
+  instagram?: string | null;
   brandColor: string | null;
   // Sin el campo (backend anterior), el clásico
   publicStyle?: PublicStyle;
@@ -231,6 +233,7 @@ export interface BusinessInfo {
   slug: string;
   phone: string | null;
   address: string | null;
+  instagram?: string | null; // sin @; sin el campo (backend anterior), ninguno
   brandColor: string | null;
   publicStyle?: PublicStyle; // sin el campo (backend anterior), el clásico
   logoUrl: string | null; // el recorte circular (estilo clásico)

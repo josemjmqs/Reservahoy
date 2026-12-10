@@ -306,6 +306,7 @@ export async function createCatalogBusiness(prisma: PrismaClient) {
       slug: CATALOG.slug,
       phone: '+56 9 8765 1234',
       address: 'Av. Apoquindo 4500, Las Condes',
+      instagram: 'centro.estetico.demo',
     },
   });
   const businessId = business.id;
