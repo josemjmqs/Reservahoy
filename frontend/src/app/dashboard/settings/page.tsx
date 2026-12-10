@@ -30,6 +30,7 @@ type BusinessForm = {
   name: string;
   phone: string;
   address: string;
+  instagram: string;
   brandColor: string;
   publicStyle: PublicStyle;
 };
@@ -38,6 +39,7 @@ const toForm = (b: BusinessInfo): BusinessForm => ({
   name: b.name,
   phone: b.phone ?? "",
   address: b.address ?? "",
+  instagram: b.instagram ? `@${b.instagram}` : "",
   brandColor: b.brandColor ?? "",
   publicStyle: b.publicStyle ?? "CLASSIC",
 });
@@ -294,14 +296,15 @@ function PublicStyleField({
   );
 }
 
-// Nombre, teléfono, dirección, logo y color del negocio: los ven los clientes
-// en la página pública (nombre, teléfono y dirección también en su reserva y
-// en los correos)
+// Nombre, teléfono, Instagram, dirección, logo y color del negocio: los ven los
+// clientes en la página pública (nombre, teléfono y dirección también en su
+// reserva y en los correos)
 function BusinessSection() {
   const [form, setForm] = useState<BusinessForm | null>(null);
-  // Estilo guardado: se manda solo si cambió, así un backend anterior al campo
-  // (mientras se despliega) no rechaza el formulario
-  const [savedStyle, setSavedStyle] = useState<PublicStyle>("CLASSIC");
+  // Lo guardado: el estilo y el Instagram se mandan solo si cambiaron, así un
+  // backend anterior a esos campos (mientras se despliega) no rechaza el
+  // formulario
+  const [savedForm, setSavedForm] = useState<BusinessForm | null>(null);
   // Las dos versiones del logo: el recorte circular y el original (null en un
   // logo subido antes de guardarlo: se usa el recorte)
   const [logo, setLogo] = useState<{ url: string | null; full: string | null }>(
@@ -319,7 +322,7 @@ function BusinessSection() {
     api<BusinessInfo>("/business")
       .then((b) => {
         setForm(toForm(b));
-        setSavedStyle(toForm(b).publicStyle);
+        setSavedForm(toForm(b));
         setLogo({ url: b.logoUrl, full: b.logoFullUrl ?? null });
       })
       .catch((e) =>
@@ -360,13 +363,16 @@ function BusinessSection() {
           phone: form.phone,
           address: form.address,
           brandColor: form.brandColor,
-          ...(form.publicStyle !== savedStyle && {
+          ...(form.publicStyle !== savedForm?.publicStyle && {
             publicStyle: form.publicStyle,
+          }),
+          ...(form.instagram.trim() !== savedForm?.instagram && {
+            instagram: form.instagram,
           }),
         }),
       });
       setForm(toForm(b));
-      setSavedStyle(toForm(b).publicStyle);
+      setSavedForm(toForm(b));
       setSaved(true);
       window.dispatchEvent(new Event("business-updated"));
     } catch (e) {
@@ -409,6 +415,22 @@ function BusinessSection() {
                 onChange={(e) => setForm({ ...form, phone: e.target.value })}
                 placeholder="+56 9 1234 5678"
                 maxLength={20}
+              />
+            </Field>
+            <Field
+              label="Instagram"
+              hint="Tus clientes lo ven en tu página, con un enlace a tu perfil. Escribe tu usuario o pega el enlace de tu perfil; déjalo vacío para no mostrarlo."
+            >
+              <Input
+                value={form.instagram}
+                onChange={(e) =>
+                  setForm({ ...form, instagram: e.target.value })
+                }
+                placeholder="@tunegocio"
+                maxLength={200}
+                autoCapitalize="none"
+                autoCorrect="off"
+                spellCheck={false}
               />
             </Field>
             <Field

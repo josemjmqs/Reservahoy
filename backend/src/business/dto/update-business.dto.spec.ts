@@ -53,6 +53,43 @@ describe('UpdateBusinessDto', () => {
     expect(dto.address).toBeNull();
   });
 
+  it.each([
+    ['peluqueria.demo', 'peluqueria.demo'],
+    ['@Peluqueria_Demo', 'peluqueria_demo'],
+    [' @barberia.sur ', 'barberia.sur'],
+    ['https://www.instagram.com/Barberia.Sur/', 'barberia.sur'],
+    ['https://www.instagram.com/barberia.sur?igsh=MTN4dGZ1', 'barberia.sur'],
+    ['instagram.com/barberia_sur', 'barberia_sur'],
+    ['http://m.instagram.com/barberia', 'barberia'],
+  ])('acepta el Instagram %p y guarda solo el usuario', async (value, handle) => {
+    const { dto, errors } = await parse({ instagram: value });
+    expect(errors).toEqual([]);
+    expect(dto.instagram).toBe(handle);
+  });
+
+  it.each([
+    'barbería',
+    'barberia sur',
+    '.barberia',
+    'barberia.',
+    'barberia..sur',
+    'a'.repeat(31),
+    '@',
+    'https://www.instagram.com/p/C1abc/',
+    'https://www.facebook.com/barberia',
+    '<b>barberia</b>',
+    42,
+  ])('rechaza el Instagram %p', async (instagram) => {
+    expect((await parse({ instagram })).errors).toEqual(['instagram']);
+  });
+
+  it('un Instagram vacío o null se guarda como null (lo borra)', async () => {
+    expect((await parse({ instagram: ' ' })).dto.instagram).toBeNull();
+    const { dto, errors } = await parse({ instagram: null });
+    expect(errors).toEqual([]);
+    expect(dto.instagram).toBeNull();
+  });
+
   it('acepta un color #RRGGBB y lo guarda en minúsculas', async () => {
     const { dto, errors } = await parse({ brandColor: ' #0F766E ' });
     expect(errors).toEqual([]);

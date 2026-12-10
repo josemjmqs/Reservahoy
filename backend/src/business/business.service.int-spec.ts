@@ -109,6 +109,7 @@ describe('BusinessService', () => {
       slug: `int-business-a-${run}`,
       phone: null,
       address: null,
+      instagram: null,
       brandColor: null,
       publicStyle: 'CLASSIC',
       depositPercent: null,
@@ -145,6 +146,15 @@ describe('BusinessService', () => {
     expect((await service.get(userIds.other)).address).toBeNull();
     await service.update(userIds.owner, { address: null });
     expect((await service.get(userIds.owner)).address).toBeNull();
+  });
+
+  it('el dueño guarda su Instagram sin tocar lo demás, y null lo borra', async () => {
+    expect(
+      await service.update(userIds.owner, { instagram: 'taller.perez' }),
+    ).toMatchObject({ name: 'Taller Pérez', instagram: 'taller.perez' });
+    expect((await service.get(userIds.other)).instagram).toBeNull();
+    await service.update(userIds.owner, { instagram: null });
+    expect((await service.get(userIds.owner)).instagram).toBeNull();
   });
 
   it('un miembro que no es dueño no puede cambiarlos', async () => {

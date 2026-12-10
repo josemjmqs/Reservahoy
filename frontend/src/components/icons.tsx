@@ -43,6 +43,15 @@ export const MapPinIcon = (p: IconProps) => (
   </Svg>
 );
 
+// Cámara de esquinas redondeadas: el enlace al Instagram del negocio
+export const InstagramIcon = (p: IconProps) => (
+  <Svg {...p}>
+    <rect x="3.5" y="3.5" width="17" height="17" rx="5" />
+    <circle cx="12" cy="12" r="4" />
+    <circle cx="17.2" cy="6.8" r="0.6" fill="currentColor" stroke="none" />
+  </Svg>
+);
+
 export const CheckIcon = (p: IconProps) => (
   <Svg {...p}>
     <path d="m5 12.5 4.5 4.5L19 7.5" />

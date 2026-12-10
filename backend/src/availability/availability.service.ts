@@ -149,6 +149,7 @@ export class AvailabilityService {
         timezone: true,
         phone: true,
         address: true,
+        instagram: true,
         brandColor: true,
         publicStyle: true,
         logoKey: true,
