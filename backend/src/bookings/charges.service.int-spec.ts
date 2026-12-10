@@ -879,6 +879,103 @@ describe('confirmar sin pago desde la agenda', () => {
     expect((await paymentOf(r.id)).status).toBe('CANCELLED');
     expect((await bookingOf(r.id)).status).toBe('CANCELLED');
   });
+
+  // Lo que pasa en otro camino (el aviso de Mercado Pago, el vencimiento)
+  // entre que se lee el pago y se confirma: `before` corre justo antes de
+  // cada transacción de ChargesService, las primeras `times` veces
+  async function racing(
+    times: number,
+    before: (call: number) => Promise<void>,
+    run: () => Promise<unknown>,
+  ) {
+    const original = prisma.$transaction.bind(prisma);
+    let call = 0;
+    const patched = (async (...args: Parameters<typeof original>) => {
+      if (call < times) {
+        call++;
+        if (call === times) prisma.$transaction = original;
+        await before(call);
+      }
+      return original(...args);
+    }) as typeof original;
+    prisma.$transaction = patched;
+    try {
+      return await run();
+    } finally {
+      prisma.$transaction = original;
+    }
+  }
+
+  it('si el pago llega mientras se confirma sin pago, queda pagada (no WAIVED) y avisa una vez', async () => {
+    const r = await book('13:00');
+    // Mercado Pago no responde al cancelar la order, y el pago llega por
+    // otro camino antes de marcarla sin pago
+    mp.down = true;
+    await racing(
+      1,
+      async () => {
+        mp.down = false;
+        (await orderOf(r.id)).status = 'processed';
+        expect((await manage.syncPayment(r.manageToken)).status).toBe(
+          'CONFIRMED',
+        );
+      },
+      () => agenda.updateStatus(ownerUserId, r.id, 'CONFIRMED'),
+    );
+    expect((await paymentOf(r.id)).status).toBe('APPROVED');
+    expect((await bookingOf(r.id)).status).toBe('CONFIRMED');
+    await until(() => confirmed.length > 0);
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    expect(confirmed).toHaveLength(1);
+  });
+
+  it('si la reserva cambia mientras se confirma, vuelve a mirarla y la confirma con lo nuevo', async () => {
+    const r = await book('13:30');
+    // Venció justo antes de confirmarla: el reintento la reactiva sin pago
+    await racing(
+      1,
+      async () => {
+        await prisma.payment.update({
+          where: { bookingId: r.id },
+          data: { status: 'EXPIRED' },
+        });
+        await prisma.booking.update({
+          where: { id: r.id },
+          data: { status: 'CANCELLED' },
+        });
+      },
+      () => agenda.updateStatus(ownerUserId, r.id, 'CONFIRMED'),
+    );
+    expect((await paymentOf(r.id)).status).toBe('WAIVED');
+    expect((await bookingOf(r.id)).status).toBe('CONFIRMED');
+  });
+
+  it('si cambia otra vez en el reintento, responde 409 y no la toca', async () => {
+    const r = await book('14:00');
+    const next = ['EXPIRED', 'CANCELLED'] as const;
+    await expect(
+      racing(
+        2,
+        async (call) => {
+          await prisma.payment.update({
+            where: { bookingId: r.id },
+            data: { status: next[call - 1] },
+          });
+          await prisma.booking.update({
+            where: { id: r.id },
+            data: { status: 'CANCELLED' },
+          });
+        },
+        () => agenda.updateStatus(ownerUserId, r.id, 'CONFIRMED'),
+      ),
+    ).rejects.toThrow(
+      new ConflictException('La reserva cambió; vuelve a intentarlo'),
+    );
+    expect((await paymentOf(r.id)).status).toBe('CANCELLED');
+    expect((await bookingOf(r.id)).status).toBe('CANCELLED');
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    expect(confirmed).toHaveLength(0);
+  });
 });
 
 // Un profesional sin servicios ni horario (así las otras pruebas no le
