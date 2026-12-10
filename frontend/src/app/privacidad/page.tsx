@@ -7,7 +7,7 @@ export const metadata = { title: 'Política de privacidad' };
 export default function PrivacyPage() {
   const contact = <a href={`mailto:${CONTACT_EMAIL}`}>{CONTACT_EMAIL}</a>;
   return (
-    <LegalPage title="Política de privacidad" updated="5 de diciembre de 2026">
+    <LegalPage title="Política de privacidad" updated="10 de diciembre de 2026">
       <p>
         Reservahoy es una plataforma que permite a negocios recibir reservas
         online. Esta política explica qué datos personales se tratan, para qué,
@@ -59,8 +59,8 @@ export default function PrivacyPage() {
           <strong>Negocios y su equipo:</strong> nombre, correo, contraseña
           (guardada con un cifrado irreversible), el nombre con que cada
           profesional aparece en la página pública, sus horarios y bloqueos, y
-          los datos del negocio: nombre, teléfono, dirección, color, logo y
-          fotos de los servicios. El logo y las fotos de los servicios son
+          los datos del negocio: nombre, teléfono, dirección, usuario de
+          Instagram, color, logo y fotos de los servicios. El logo y las fotos de los servicios son
           públicos, porque se muestran en la página del negocio.
         </li>
         <li>

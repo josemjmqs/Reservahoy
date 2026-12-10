@@ -30,6 +30,7 @@ beforeAll(async () => {
         slug,
         phone: '+56 9 1234 5678',
         address: 'Av. Irarrázaval 742, Ñuñoa',
+        instagram: 'barberia.publica',
         brandColor: '#0f766e',
         logoKey: `logos/${run}.png`,
       },
@@ -96,6 +97,14 @@ describe('AvailabilityService.getBusiness (página pública)', () => {
     expect(page.services[0]).not.toHaveProperty('imageKey');
   });
 
+  it('muestra el contacto del negocio, también su Instagram', async () => {
+    expect(await availability.getBusiness(slug)).toMatchObject({
+      phone: '+56 9 1234 5678',
+      address: 'Av. Irarrázaval 742, Ñuñoa',
+      instagram: 'barberia.publica',
+    });
+  });
+
   it('muestra los servicios en el orden que eligió el dueño', async () => {
     const extra = await prisma.service.create({
       data: { name: 'Barba', durationMin: 20, position: -1, businessId },
@@ -130,6 +139,7 @@ describe('AvailabilityService.getBusiness (página pública)', () => {
         'closedDays',
         'demo',
         'deposit',
+        'instagram',
         'logoFullUrl',
         'logoUrl',
         'members',

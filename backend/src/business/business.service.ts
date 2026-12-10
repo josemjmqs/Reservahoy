@@ -17,6 +17,7 @@ const SELECT = {
   slug: true,
   phone: true,
   address: true,
+  instagram: true,
   brandColor: true,
   publicStyle: true,
   logoKey: true,
@@ -70,6 +71,7 @@ export class BusinessService {
           ...(dto.name !== undefined && { name: dto.name }),
           ...(dto.phone !== undefined && { phone: dto.phone }),
           ...(dto.address !== undefined && { address: dto.address }),
+          ...(dto.instagram !== undefined && { instagram: dto.instagram }),
           ...(dto.brandColor !== undefined && { brandColor: dto.brandColor }),
           ...(dto.publicStyle !== undefined && {
             publicStyle: dto.publicStyle,
