@@ -75,6 +75,17 @@ export async function createAccountToken(
   return token;
 }
 
+// Cuántos enlaces de confirmar el correo se le crearon a una cuenta (cada
+// "Reenviar correo" crea uno nuevo; en la base solo queda el hash)
+export async function verificationTokenCount(email: string): Promise<number> {
+  const { rows } = await db().query<{ count: string }>(
+    `SELECT count(*) FROM "EmailVerificationToken" t
+       JOIN "User" u ON u.id = t."userId" WHERE u.email = $1`,
+    [email.trim().toLowerCase()],
+  );
+  return Number(rows[0].count);
+}
+
 // Activa o desactiva un miembro directo en la base, sin pasar por la API (que
 // además cierra sus sesiones): simula una sesión que quedó abierta sin acceso
 export async function setMemberActive(memberId: string, active: boolean) {
