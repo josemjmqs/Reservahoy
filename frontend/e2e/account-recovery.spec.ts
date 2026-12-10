@@ -1,5 +1,10 @@
 import { expect, request, test, type Page } from "@playwright/test";
-import { closeDb, createAccountToken } from "./db";
+import {
+  closeDb,
+  createAccountToken,
+  deleteBusinessBySlug,
+  verificationTokenCount,
+} from "./db";
 
 // Los enlaces que llegan por correo: restablecer la contraseña y confirmar el
 // correo. El token del correo no se puede leer, así que la prueba crea uno
@@ -155,4 +160,76 @@ test("confirmar el correo con el enlace quita el aviso del panel y habilita las 
     page.getByRole("heading", { name: account.business }),
   ).toBeVisible();
   await expect(page.getByText("todavía no recibe reservas")).toHaveCount(0);
+});
+
+test("reenviar el correo de confirmación desde el aviso del panel", async ({
+  page,
+}) => {
+  const account = await register("203.0.113.33");
+  await page.context().addCookies((await account.api.storageState()).cookies);
+  await account.api.dispose();
+  // Reenviar tiene un límite de 3 por minuto por IP (lo usa también
+  // api-isolation.spec.ts): cada petición de esta prueba va directo al
+  // backend con su propia IP, así lo que se prueba es el máximo por hora de
+  // la cuenta y no ese límite
+  let call = 0;
+  await page.route("**/api/auth/resend-verification", async (route) => {
+    call++;
+    const response = await route.fetch({
+      url: `${process.env.E2E_API_URL ?? "http://localhost:3000"}/auth/resend-verification`,
+      headers: {
+        ...route.request().headers(),
+        "x-forwarded-for": `203.0.113.${40 + call}`,
+      },
+    });
+    await route.fulfill({ response });
+  });
+
+  try {
+    await page.goto("/dashboard/agenda");
+    const banner = page
+      .getByText("Confirma tu correo")
+      .locator("..")
+      .locator("..");
+    await expect(banner).toContainText(account.email);
+    const resend = banner.getByRole("button", { name: "Reenviar correo" });
+
+    // El registro mandó el primero: reenviar crea un enlace nuevo
+    expect(await verificationTokenCount(account.email)).toBe(1);
+    await resend.click();
+    await expect(banner.getByText("Te enviamos un correo nuevo")).toBeVisible();
+    await expect(resend).toHaveCount(0);
+    expect(await verificationTokenCount(account.email)).toBe(2);
+
+    // Máximo 3 por hora con el del registro: el que pasa el máximo muestra
+    // el error y deja el botón para intentar después
+    await page.reload();
+    await resend.click();
+    await expect(banner.getByText("Te enviamos un correo nuevo")).toBeVisible();
+    await page.reload();
+    await resend.click();
+    await expect(
+      banner.getByText(
+        "Ya enviamos varios correos, revisa tu bandeja o intenta en una hora",
+      ),
+    ).toBeVisible();
+    await expect(resend).toBeEnabled();
+    expect(await verificationTokenCount(account.email)).toBe(3);
+
+    // Confirmó el correo en otra pestaña con el panel abierto: reenviar
+    // recarga el panel, que ya no muestra el aviso
+    const token = await createAccountToken("verify-email", account.email);
+    const other = await page.context().newPage();
+    await other.goto(`/verify-email?token=${token}`);
+    await expect(
+      other.getByText("Listo, tu correo quedó confirmado"),
+    ).toBeVisible();
+    await other.close();
+    await resend.click();
+    await expect(page.getByText("Confirma tu correo")).toHaveCount(0);
+    await expect(page.getByRole("heading", { name: "Agenda" })).toBeVisible();
+    expect(call).toBe(4);
+  } finally {
+    await deleteBusinessBySlug(account.slug);
+  }
 });
