@@ -60,3 +60,59 @@ test("un negocio nuevo se registra y queda esperando confirmar su correo", async
   expect((await duplicate.json()).message).toBe("Ese slug ya está en uso");
   await api.dispose();
 });
+
+// La ayuda del link (el "i" dentro del campo) se abre y se cierra sin tapar el
+// link en vivo: con Escape, al tocar fuera o el campo y con el mismo botón;
+// tocar dentro de ella no la cierra. Sin crear la cuenta
+test("la ayuda del link al registrarse se abre y se cierra", async ({
+  page,
+}) => {
+  await page.goto("/register");
+  const info = page.getByRole("button", { name: "Información sobre el link" });
+  const note = page.getByRole("note");
+  const slugField = page.getByPlaceholder("Link de tu negocio");
+  const link = page.locator("#slug-link");
+
+  // Mientras el campo está vacío, el link de ejemplo
+  await expect(link).toHaveText("reservahoy.cl/tu-negocio");
+  await expect(note).toBeHidden();
+  await expect(info).toHaveAttribute("aria-expanded", "false");
+
+  await info.click();
+  await expect(info).toHaveAttribute("aria-expanded", "true");
+  await expect(note).toBeVisible();
+  await expect(note).toHaveAttribute("id", "slug-info");
+  await expect(note).toContainText("Crea el link de tu negocio.");
+  await expect(note).toContainText(
+    "Usa solo letras minúsculas, números y guiones.",
+  );
+  await expect(note).toContainText("reservahoy.cl/taller-perez");
+
+  // Escape la cierra
+  await page.keyboard.press("Escape");
+  await expect(note).toBeHidden();
+  await expect(info).toHaveAttribute("aria-expanded", "false");
+
+  // Tocar el campo la cierra, para escribir viendo el link
+  await info.click();
+  await expect(note).toBeVisible();
+  await slugField.click();
+  await expect(note).toBeHidden();
+
+  // Tocar dentro de ella no la cierra; el mismo botón sí
+  await info.click();
+  await note.getByText("Crea el link de tu negocio.").click();
+  await expect(note).toBeVisible();
+  await info.click();
+  await expect(note).toBeHidden();
+
+  // Tocar otra parte de la página también la cierra
+  await info.click();
+  await page.getByPlaceholder("Nombre del negocio").click();
+  await expect(note).toBeHidden();
+
+  // El link se escribe en minúsculas y con guiones en vez de espacios
+  await slugField.fill("Mi Taller");
+  await expect(slugField).toHaveValue("mi-taller");
+  await expect(link).toHaveText("reservahoy.cl/mi-taller");
+});
