@@ -429,6 +429,105 @@ describe('NotificationsService: cancelación de una reserva pagada, a los dueño
   });
 });
 
+describe('NotificationsService: pago sin reserva', () => {
+  const base = {
+    businessName: 'Taller & Cía',
+    customerName: 'Clienta <b>',
+    serviceName: 'Corte <i>',
+    startsAt: new Date('2026-12-01T15:00:00Z'),
+    timezone: 'America/Santiago',
+    amount: 6000,
+    reason: 'taken' as const,
+  };
+  const customer = {
+    ...base,
+    to: 'clienta@test.local',
+    businessPhone: '+56 9 1234 5678',
+  };
+  const owner = {
+    ...base,
+    to: 'duena@test.local',
+    recipientName: 'Ana',
+    memberName: 'Diego',
+    customerEmail: 'clienta@test.local',
+    customerPhone: '+56 9 8765 4321',
+  };
+
+  it('al cliente: su pago llegó pero la hora no, y que el negocio le devuelve o le da otra hora, escapado', async () => {
+    const { service, calls } = setup([]);
+    await service.unmatchedPaymentForCustomer(customer);
+    const html = calls[0].html ?? '';
+    expect(calls[0].to).toBe('clienta@test.local');
+    expect(calls[0].subject).toBe(
+      'Tu pago en Taller & Cía: la reserva no quedó confirmada',
+    );
+    expect(html).toContain('Hola Clienta &lt;b&gt;');
+    expect(html).toContain('Recibimos tu pago de <strong>$6.000</strong>');
+    expect(html).toContain('<strong>Corte &lt;i&gt;</strong>');
+    expect(html).toContain('<strong>Taller &amp; Cía</strong>');
+    expect(html).toContain('martes 1 de diciembre a las 12:00');
+    expect(html).toContain('la hora la tomó otra reserva');
+    expect(html).toMatch(
+      /para que te devuelva el\s+pago o te ofrezca otra hora/,
+    );
+    expect(html).toContain(
+      'escribir por WhatsApp al <a href="https://wa.me/56912345678">+56 9 1234 5678</a>',
+    );
+    expect(html).not.toContain('<b>');
+    expect(html).not.toContain('<i>');
+  });
+
+  it('al cliente: si la reserva se canceló lo dice, y sin teléfono no muestra la línea', async () => {
+    const { service, calls } = setup([]);
+    await service.unmatchedPaymentForCustomer({
+      ...customer,
+      reason: 'cancelled',
+      businessPhone: null,
+    });
+    const html = calls[0].html ?? '';
+    expect(html).toContain(
+      'la reserva se canceló antes de que llegara el pago',
+    );
+    expect(html).not.toContain('Si tienes dudas');
+  });
+
+  it('a los dueños: lo pagado, los datos del cliente para devolverle y la agenda de ese día, escapado', async () => {
+    const { service, calls } = setup([]);
+    await service.unmatchedPaymentForOwner(owner);
+    const html = calls[0].html ?? '';
+    expect(calls[0].to).toBe('duena@test.local');
+    expect(calls[0].subject).toBe('Pago sin reserva: Clienta <b> pagó $6.000');
+    expect(html).toContain('Hola Ana');
+    expect(html).toContain('Clienta &lt;b&gt; pagó <strong>$6.000</strong>');
+    expect(html).toContain('la hora la tomó otra reserva');
+    expect(html).toContain('<strong>Corte &lt;i&gt;</strong>');
+    expect(html).toContain('martes 1 de diciembre a las 12:00, con Diego');
+    expect(html).toContain(
+      'Clienta &lt;b&gt; · clienta@test.local · +56 9 8765 4321',
+    );
+    expect(html).toContain('devuélvele el pago desde Mercado Pago');
+    expect(html).toContain(
+      'href="http://localhost:3001/dashboard/agenda?date=2026-12-01"',
+    );
+    expect(html).not.toContain('<b>');
+    expect(html).not.toContain('<i>');
+  });
+
+  it('a los dueños: sin teléfono del cliente queda solo el correo', async () => {
+    const { service, calls } = setup([]);
+    await service.unmatchedPaymentForOwner({
+      ...owner,
+      reason: 'cancelled',
+      customerPhone: null,
+    });
+    const html = calls[0].html ?? '';
+    expect(html).toContain('Clienta &lt;b&gt; · clienta@test.local</li>');
+    expect(html).toContain(
+      'la reserva se canceló antes de que llegara el pago',
+    );
+  });
+});
+
 describe('NotificationsService: Mercado Pago rechazó la conexión', () => {
   const data = {
     to: 'duena@test.local',
