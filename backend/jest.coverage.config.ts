@@ -29,7 +29,7 @@ const config: Config = {
   // Un poco bajo lo que hay hoy: si una regla nueva llega sin pruebas, baja
   // y el CI falla. Al sumar pruebas, subirlo
   coverageThreshold: {
-    global: { statements: 94, branches: 88, functions: 96, lines: 95 },
+    global: { statements: 95, branches: 89, functions: 96, lines: 96 },
   },
 };
 

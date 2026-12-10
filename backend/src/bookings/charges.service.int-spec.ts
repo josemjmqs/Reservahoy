@@ -1503,3 +1503,105 @@ describe('aviso de Mercado Pago (webhook)', () => {
     expect((await bookingOf(r.id)).status).toBe('CONFIRMED');
   });
 });
+
+describe('cuando Mercado Pago falla', () => {
+  // rejectAccount corre sin esperar y termina con el correo a los dueños: se
+  // espera para que no siga durante la prueba siguiente
+  const disconnectedAfterReject = async () => {
+    await until(() => disconnected.length === 1);
+    expect(disconnected).toHaveLength(1);
+    const account = await prisma.paymentAccount.findUniqueOrThrow({
+      where: { businessId },
+    });
+    expect(account.disconnectedAt).not.toBeNull();
+    expect(account.accessToken).toBeNull();
+  };
+
+  it('el cliente vuelve y Mercado Pago no responde: sigue por pagar, sin error', async () => {
+    const r = await book('09:00');
+    (await orderOf(r.id)).status = 'processed';
+    mp.down = true;
+    const view = await manage.syncPayment(r.manageToken);
+    expect(view.status).toBe('PENDING');
+    expect(view.payment?.status).toBe('PENDING');
+    expect(confirmed).toHaveLength(0);
+    // Al volver a responder, la confirma como siempre
+    mp.down = false;
+    expect((await manage.syncPayment(r.manageToken)).status).toBe('CONFIRMED');
+  });
+
+  it('el cliente cancela y no se puede anular la order: la reserva se cancela igual', async () => {
+    const r = await book('09:30');
+    mp.down = true;
+    await manage.cancel(r.manageToken);
+    expect((await bookingOf(r.id)).status).toBe('CANCELLED');
+    expect((await paymentOf(r.id)).status).toBe('CANCELLED');
+    expect(await free('09:30')).toBe(true);
+    // La order sigue abierta (vence sola): si se paga, queda sin reserva
+    mp.down = false;
+    expect((await orderOf(r.id)).status).toBe('created');
+    (await orderOf(r.id)).status = 'processed';
+    expect((await manage.syncPayment(r.manageToken)).payment?.status).toBe(
+      'UNMATCHED',
+    );
+    await until(() => unmatched.owner.length > 0);
+  });
+
+  it('el cliente cancela y Mercado Pago rechaza el token: se cancela y la cuenta queda por reconectar', async () => {
+    const r = await book('10:00');
+    mp.unauthorized = true;
+    await manage.cancel(r.manageToken);
+    expect((await bookingOf(r.id)).status).toBe('CANCELLED');
+    expect((await paymentOf(r.id)).status).toBe('CANCELLED');
+    await disconnectedAfterReject();
+  });
+
+  it('confirmar sin pago con el token rechazado: se confirma y la cuenta queda por reconectar', async () => {
+    const r = await book('10:30');
+    mp.unauthorized = true;
+    await agenda.updateStatus(ownerUserId, r.id, 'CONFIRMED');
+    expect((await paymentOf(r.id)).status).toBe('WAIVED');
+    expect((await bookingOf(r.id)).status).toBe('CONFIRMED');
+    await disconnectedAfterReject();
+    await until(() => confirmed.length > 0);
+    expect(confirmed).toHaveLength(1);
+  });
+
+  it('al vencer con el token rechazado: libera la hora sin reintentar y la cuenta queda por reconectar', async () => {
+    const r = await book('11:00');
+    mp.unauthorized = true;
+    await charges.expire((await paymentOf(r.id)).id);
+    expect((await paymentOf(r.id)).status).toBe('EXPIRED');
+    expect((await bookingOf(r.id)).status).toBe('CANCELLED');
+    expect(await free('11:00')).toBe(true);
+    await disconnectedAfterReject();
+  });
+
+  it('al vencer, una order que Mercado Pago ya dio por vencida no se cancela: se libera la hora', async () => {
+    const r = await book('11:30');
+    const order = await orderOf(r.id);
+    order.status = 'expired';
+    mp.onCancel = () => {
+      throw new Error('no debería cancelar una order vencida');
+    };
+    await charges.expire((await paymentOf(r.id)).id);
+    expect(order.status).toBe('expired');
+    expect((await paymentOf(r.id)).status).toBe('EXPIRED');
+    expect((await bookingOf(r.id)).status).toBe('CANCELLED');
+  });
+
+  it('si Mercado Pago no deja cancelar una order que no está pagada, reintenta y después libera la hora', async () => {
+    const r = await book('12:00');
+    const { id } = await paymentOf(r.id);
+    // El cliente está en medio del pago (por ejemplo, validando con su banco)
+    mp.onCancel = (o) => {
+      o.status = 'action_required';
+    };
+    await charges.expire(id);
+    expect((await paymentOf(r.id)).status).toBe('PENDING');
+    expect((await bookingOf(r.id)).status).toBe('PENDING');
+    await charges.expire(id, 3);
+    expect((await paymentOf(r.id)).status).toBe('EXPIRED');
+    expect((await bookingOf(r.id)).status).toBe('CANCELLED');
+  });
+});
