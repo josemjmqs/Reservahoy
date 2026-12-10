@@ -74,12 +74,17 @@ jobs:
       # queda y las pruebas fallan con "did not initialize yet"
       - run: npx prisma generate
       - run: npx prisma migrate deploy
-      - run: npm run test:integration
+      # Las de integración y también las unitarias, para medir la cobertura de
+      # la lógica con las dos juntas: falla si baja del piso de
+      # jest.coverage.config.ts
+      - run: npm run test:cov
   # App completa con el seed: aislamiento entre negocios en toda la API y el
   # flujo de reserva en el navegador (frontend/e2e)
   e2e:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    # Unos 9 minutos normalmente; el resto deja lugar a los reintentos de los
+    # navegadores (paso Navegadores)
+    timeout-minutes: 25
     services:
       postgres:
         image: postgres:16
@@ -149,20 +154,34 @@ jobs:
             curl -sf "$url" > /dev/null || { cat backend.log frontend.log fake-mercadopago.log; exit 1; }
           done
 
-      - name: Playwright
+      - name: Navegadores
         working-directory: frontend
         run: |
           # Los navegadores desde el CDN de Playwright. Chromium sin --with-deps:
           # sus librerías ya vienen en el runner (trae Chrome). WebKit (el motor
           # de Safari, para mobile-viewports.spec.ts) sí necesita las suyas, que
-          # salen de los repositorios de Ubuntu: a veces no responden, por eso
-          # los reintentos
+          # salen de los repositorios de Ubuntu: a veces no responden o van tan
+          # lentos que se comían los 20 minutos del job sin llegar a las pruebas.
+          # Por eso cada intento tiene un tiempo máximo (normalmente tarda menos
+          # de un minuto) y hay reintentos con más espera entre ellos
+          echo 'Acquire::Retries "3"; Acquire::http::Timeout "30";' | sudo tee /etc/apt/apt.conf.d/99ci-retries > /dev/null
           for i in 1 2 3; do
-            npx playwright install chromium && npx playwright install --with-deps webkit && break
-            [ "$i" = 3 ] && exit 1
-            echo "Falló la descarga de los navegadores; reintento en 15 s"; sleep 15
+            timeout -k 20s 1m npx playwright install chromium &&
+              timeout -k 20s 3m npx playwright install --with-deps webkit && exit 0
+            [ "$i" = 3 ] && { echo "No se pudieron instalar los navegadores"; exit 1; }
+            # Un apt cortado por el tiempo máximo puede seguir vivo con el
+            # candado de dpkg o dejar paquetes a medio configurar
+            sudo pkill -x apt-get || true
+            sudo pkill -x dpkg || true
+            sleep 2
+            sudo dpkg --configure -a || true
+            echo "Falló la instalación de los navegadores; reintento en $((30 * i)) s"
+            sleep $((30 * i))
           done
-          npx playwright test
+
+      - name: Playwright
+        working-directory: frontend
+        run: npx playwright test
 
       - name: Informe si falla
         if: failure()
