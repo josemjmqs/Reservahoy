@@ -191,8 +191,8 @@ test("las categorías muestran sus servicios y las miniaturas solo donde hay fot
       s.name === "Color completo" ? { ...s, imageUrl: photo } : s,
     ),
   );
-  // en el celular los servicios van en una sola tarjeta (desde lg, cada uno
-  // en la suya): se mide desde su borde
+  // en el celular los servicios van uno debajo del otro (desde lg, lado a
+  // lado): se mide desde el borde de lo que trae la categoría
   await page.setViewportSize({ width: 375, height: 812 });
   await openPelo(page);
 
@@ -330,6 +330,20 @@ test("las categorías van lado a lado en el computador y apiladas en el celular"
   const narrow = await boxes(cuts.slice(1));
   expect(new Set(narrow.map((b) => Math.round(b.x))).size).toBe(1);
   expect(narrow[0].y).toBeLessThan(narrow[1].y);
+  // cada servicio es su propia tarjeta, separada de la siguiente (las dos
+  // medidas a la vez: Degradado quedó abierto y la página puede seguir
+  // deslizándose)
+  const gaps = await page
+    .locator("#category-Cortes-Hombre")
+    .getByRole("listitem")
+    .evaluateAll((cards) =>
+      cards.slice(1).map((card, i) => {
+        const prev = cards[i].getBoundingClientRect();
+        return card.getBoundingClientRect().top - prev.bottom;
+      }),
+    );
+  expect(gaps).toHaveLength(2);
+  for (const gap of gaps) expect(gap).toBeGreaterThanOrEqual(6);
 });
 
 // En un teléfono, muchas categorías no ocupan media pantalla: van en una sola
@@ -521,8 +535,8 @@ test("los servicios van sin título visible y el aviso del máximo no corre la l
       category: "Pelo",
     })),
   ]);
-  // en el celular los servicios van en una sola tarjeta (desde lg, cada uno
-  // en la suya): se mide desde su borde
+  // en el celular los servicios van uno debajo del otro (desde lg, lado a
+  // lado): se mide desde el borde de lo que trae la categoría
   await page.setViewportSize({ width: 375, height: 812 });
   await openPelo(page);
   await expect(page.getByRole("heading", { name: "Servicios" })).toHaveClass(
@@ -552,8 +566,8 @@ test("los servicios van sin título visible y el aviso del máximo no corre la l
 test("un servicio sin detalle se elige y se quita con el +", async ({
   page,
 }) => {
-  // en el celular los servicios van en una sola tarjeta (desde lg, cada uno
-  // en la suya): se mide desde su borde
+  // en el celular los servicios van uno debajo del otro (desde lg, lado a
+  // lado): se mide desde el borde de lo que trae la categoría
   await page.setViewportSize({ width: 375, height: 812 });
   await openPelo(page);
   const seeTimes = page.getByRole("link", { name: "Ver horas" });
@@ -594,8 +608,8 @@ test("con el máximo elegido, otro servicio explica por qué no se suma", async 
       category: "Pelo",
     })),
   ]);
-  // en el celular los servicios van en una sola tarjeta (desde lg, cada uno
-  // en la suya): se mide desde su borde
+  // en el celular los servicios van uno debajo del otro (desde lg, lado a
+  // lado): se mide desde el borde de lo que trae la categoría
   await page.setViewportSize({ width: 375, height: 812 });
   await openPelo(page);
   for (const name of [
@@ -649,8 +663,8 @@ test("tocar un servicio con detalle lo muestra y se elige con el +", async ({
         : s,
     ),
   );
-  // en el celular los servicios van en una sola tarjeta (desde lg, cada uno
-  // en la suya): se mide desde su borde
+  // en el celular los servicios van uno debajo del otro (desde lg, lado a
+  // lado): se mide desde el borde de lo que trae la categoría
   await page.setViewportSize({ width: 375, height: 812 });
   await openPelo(page);
 

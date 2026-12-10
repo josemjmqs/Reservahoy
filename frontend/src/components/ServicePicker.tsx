@@ -101,28 +101,23 @@ export function ServicePicker({
 }) {
   // Por lista: si alguno tiene foto, los que no la tienen dejan ese espacio
   // vacío, así el texto queda alineado. Una lista sin fotos va sin ese espacio
-  // (solo sería un margen). En el celular es una tarjeta con los servicios
-  // como filas; desde lg (con la sección ancha) cada servicio es su propia
-  // tarjeta en la grilla y al abrirse crece hacia abajo sin mover a los de al
-  // lado
+  // (solo sería un margen). Cada servicio es su propia tarjeta, separada de las
+  // demás; desde lg (con la sección ancha) van en una grilla y al abrirse una
+  // crece hacia abajo sin mover a las de al lado
   const rows = (items: PublicService[]) => {
     const withThumbs = items.some((s) => s.imageUrl);
     return (
-      <div
-        className={`divide-y divide-gray-100 overflow-hidden rounded-card border border-gray-200 bg-white ${
+      <ul
+        className={`flex flex-col gap-2 ${
           wide
-            ? "lg:grid lg:grid-cols-[repeat(var(--cols),minmax(0,1fr))] lg:items-start lg:gap-3 lg:divide-y-0 lg:overflow-visible lg:rounded-none lg:border-0 lg:bg-transparent"
+            ? "lg:grid lg:grid-cols-[repeat(var(--cols),minmax(0,1fr))] lg:items-start lg:gap-3"
             : ""
         }`}
       >
         {items.map((s) => (
-          <div
+          <li
             key={s.id}
-            className={
-              wide
-                ? "lg:overflow-hidden lg:rounded-card lg:border lg:border-gray-200 lg:bg-white"
-                : undefined
-            }
+            className="overflow-hidden rounded-card border border-gray-200 bg-white"
           >
             <ServiceRow
               service={s}
@@ -137,9 +132,9 @@ export function ServicePicker({
               }
               onToggle={onToggle}
             />
-          </div>
+          </li>
         ))}
-      </div>
+      </ul>
     );
   };
 
