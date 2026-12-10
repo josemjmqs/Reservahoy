@@ -107,9 +107,18 @@ export async function openSlots(
   },
 ): Promise<string[]> {
   await page.goto(`/${slug}`);
-  // las categorías parten cerradas; si ya está abierta, un clic más la cerraría
-  for (const name of [category].flat()) {
-    const categoryButton = page.getByRole("button", {
+  // la primera categoría parte abierta y las demás cerradas; si ya está
+  // abierta, un clic más la cerraría
+  // cada subcategoría se busca dentro de la abierta: puede haber un "Otros"
+  // arriba (los sin categoría) y otro adentro (los propios de una categoría)
+  const path = [category].flat();
+  for (const [i, name] of path.entries()) {
+    const scope = i
+      ? page.locator(
+          `#category-${path.slice(0, i).join("-").replace(/\W+/g, "-")}`,
+        )
+      : page;
+    const categoryButton = scope.getByRole("button", {
       name: new RegExp(`^${name}`),
     });
     if ((await categoryButton.getAttribute("aria-expanded")) === "false")
@@ -170,8 +179,12 @@ export async function bookFirstSlot(
 export async function pickTime(page: Page, field: Locator, hhmm: string) {
   await field.click();
   const panel = page.getByRole("dialog");
-  await panel.getByRole("button", { name: hhmm.slice(0, 2), exact: true }).click();
-  await panel.getByRole("button", { name: `:${hhmm.slice(3)}`, exact: true }).click();
+  await panel
+    .getByRole("button", { name: hhmm.slice(0, 2), exact: true })
+    .click();
+  await panel
+    .getByRole("button", { name: `:${hhmm.slice(3)}`, exact: true })
+    .click();
   await panel.getByRole("button", { name: "Listo" }).click();
   await expect(panel).toBeHidden();
   await expect(field).toHaveText(hhmm);

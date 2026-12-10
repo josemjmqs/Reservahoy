@@ -166,7 +166,7 @@ function BusinessHeader({
   logoUrl?: string | null;
   // Sin pasarlo no se muestra la línea del horario (negocio que no recibe reservas)
   todayHours?: PublicBusiness["todayHours"];
-  // Desde lg va del ancho de la grilla de categorías (la pone WIDE_SECTION):
+  // Desde lg va del ancho de la grilla de servicios (la pone WIDE_SECTION):
   // el nombre a la izquierda y el contacto a la derecha, para no dejar la
   // franja con un hueco a la derecha
   wide?: boolean;
@@ -610,7 +610,7 @@ export default function PublicPage({
       <main
         className={`mx-auto w-full max-w-md px-6 py-10 ${showBar ? "pb-[calc(8rem+var(--safe-bottom-max))]" : ""}`}
       >
-        {/* En una pantalla grande con grilla de categorías, el encabezado
+        {/* En una pantalla grande con la sección de servicios ancha, el encabezado
           toma su ancho: la franja del clásico va de un borde de la grilla al
           otro y, en la Vitrina sin logo, el nombre parte en su borde izquierdo
           (con logo va centrado) */}

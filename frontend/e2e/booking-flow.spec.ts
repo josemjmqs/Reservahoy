@@ -18,7 +18,7 @@ test("un cliente reserva desde la página pública y el dueño la ve en su agend
 
   // 1. Cliente: elige servicio, día y hora, y reserva sin cuenta
   const time = await bookFirstSlot(page, {
-    category: "Cortes",
+    category: ["Cortes", "Otros"],
     service: "Corte de pelo",
     date,
     customer,
@@ -40,7 +40,7 @@ test("el cliente elige con qué profesional reserva", async ({ page }) => {
   const customer = `Con Diego E2E ${Date.now().toString(36)}`;
 
   await bookFirstSlot(page, {
-    category: "Cortes",
+    category: ["Cortes", "Otros"],
     service: "Corte de pelo",
     date,
     customer,
@@ -82,37 +82,73 @@ async function openPelo(page: Page) {
     await category.click();
 }
 
-// Al entrar, todas las categorías están cerradas: el cliente abre la que busca
-test("las categorías parten cerradas", async ({ page }) => {
+// Al entrar, la primera categoría está abierta y las demás cerradas, con sus
+// subcategorías también cerradas. Cortes tiene un servicio propio (Corte de
+// pelo) y subcategorías: el suyo va en "Otros", al final de sus botones
+test("la primera categoría parte abierta", async ({ page }) => {
   await page.goto(`/${DEMO.slug}`);
-  for (const name of [/^Cortes/, /^Pelo/, /^Barba/])
+  await expect(page.getByRole("button", { name: /^Cortes/ })).toHaveAttribute(
+    "aria-expanded",
+    "true",
+  );
+  const panel = page.locator("#category-Cortes");
+  for (const name of [/^Pelo/, /^Barba/, /^Hombre/, /^Mujer/, /^Otros/])
     await expect(page.getByRole("button", { name })).toHaveAttribute(
       "aria-expanded",
       "false",
     );
-  await expect(page.getByRole("button", { name: /^Seleccionar / })).toHaveCount(
-    0,
-  );
+  await expect(
+    panel.getByRole("button", { name: /^(Hombre|Mujer|Otros)/ }),
+  ).toHaveText([/^Hombre/, /^Mujer/, /^Otros/]);
+  await expect(
+    page.getByRole("button", { name: "Seleccionar Corte de pelo" }),
+  ).toHaveCount(0);
+  await panel.getByRole("button", { name: /^Otros/ }).click();
+  await expect(
+    page.getByRole("button", { name: "Seleccionar Corte de pelo" }),
+  ).toBeVisible();
+  // solo los de Cortes: los de Pelo y Barba no están en la página
+  await expect(
+    page.getByRole("button", { name: "Seleccionar Color completo" }),
+  ).toHaveCount(0);
 });
 
-// Las subcategorías (Cortes › Hombre y Mujer en el seed) se abren dentro de su
-// categoría, una a la vez, y cerrada la categoría dice cuántos hay elegidos
+// Las categorías son botones: al tocar uno su contenido aparece debajo (sus
+// servicios o sus subcategorías, Cortes › Hombre, Mujer y Otros en el seed,
+// que también son botones), una abierta por nivel, y cerrada una categoría dice
+// cuántos hay elegidos
 test("las subcategorías se abren dentro de su categoría", async ({ page }) => {
   await page.goto(`/${DEMO.slug}`);
   const cortes = page.getByRole("button", { name: /^Cortes/ });
-  // dice qué trae: sus servicios y después sus subcategorías
-  await expect(cortes).toContainText("Corte de pelo, Hombre, Mujer");
-  await cortes.click();
+  const pelo = page.getByRole("button", { name: /^Pelo/ });
+  // es la primera: parte abierta
+  await expect(cortes).toHaveAttribute("aria-expanded", "true");
+  // el contenido va debajo de los botones (no entre ellos)
+  const panel = page.locator("#category-Cortes");
+  expect((await panel.boundingBox())!.y).toBeGreaterThan(
+    (await pelo.boundingBox())!.y,
+  );
 
   const hombre = page.getByRole("button", { name: /^Hombre/ });
   const mujer = page.getByRole("button", { name: /^Mujer/ });
-  await expect(page.getByText("Corte de pelo", { exact: true })).toBeVisible();
+  // el servicio propio de Cortes va en Otros, no suelto junto a los botones
+  await expect(page.getByText("Corte de pelo", { exact: true })).toHaveCount(0);
   await expect(hombre).toHaveAttribute("aria-expanded", "false");
-  await expect(hombre).toContainText("Degradado, Pompadour, Rapado");
   await expect(page.getByText("Degradado", { exact: true })).toHaveCount(0);
+  // el contenido va en un panel con el nombre de la categoría de título,
+  // aparte de los botones principales
+  await expect(
+    panel.getByRole("heading", { name: "Cortes", exact: true }),
+  ).toBeVisible();
+  // y cuántos servicios trae (3 de Hombre, 2 de Mujer y Corte de pelo)
+  await expect(panel).toContainText("6 servicios");
 
   await hombre.click();
   await expect(page.getByText("Degradado", { exact: true })).toBeVisible();
+  // debajo de los botones de las subcategorías
+  expect(
+    (await page.getByText("Degradado", { exact: true }).boundingBox())!.y,
+  ).toBeGreaterThan((await mujer.boundingBox())!.y);
   // abrir otra subcategoría cierra la anterior
   await mujer.click();
   await expect(hombre).toHaveAttribute("aria-expanded", "false");
@@ -126,11 +162,20 @@ test("las subcategorías se abren dentro de su categoría", async ({ page }) => 
   await cortes.click();
   await expect(mujer).toHaveAttribute("aria-expanded", "false");
   await expect(mujer).toContainText("1 elegido");
+
+  // abrir otra categoría cierra la anterior y muestra solo lo suyo
+  await pelo.click();
+  await expect(cortes).toHaveAttribute("aria-expanded", "false");
+  await expect(panel).toHaveCount(0);
+  await expect(page.locator("#category-Pelo")).toContainText("Color completo");
+  // tocar la abierta la cierra
+  await pelo.click();
+  await expect(page.locator("#category-Pelo")).toHaveCount(0);
 });
 
-// La categoría muestra los nombres de sus servicios. Las miniaturas van por
-// categoría: donde algún servicio tiene foto, los demás dejan el espacio vacío
-// (sin inicial ni ícono); una categoría sin fotos va sin ese espacio
+// Las miniaturas van por categoría: donde algún servicio tiene foto, los demás
+// dejan el espacio vacío (sin inicial ni ícono); una categoría sin fotos va sin
+// ese espacio
 test("las categorías muestran sus servicios y las miniaturas solo donde hay fotos", async ({
   page,
 }) => {
@@ -146,19 +191,17 @@ test("las categorías muestran sus servicios y las miniaturas solo donde hay fot
       s.name === "Color completo" ? { ...s, imageUrl: photo } : s,
     ),
   );
+  // en el celular los servicios van uno debajo del otro (desde lg, lado a
+  // lado): se mide desde el borde de lo que trae la categoría
+  await page.setViewportSize({ width: 375, height: 812 });
   await openPelo(page);
-
-  await expect(page.getByRole("button", { name: /^Barba/ })).toContainText(
-    "Perfilado de barba",
-  );
 
   // Pelo tiene una foto: "Lavado y peinado" deja el espacio vacío, así su
   // nombre queda alineado con el de "Color completo"
   const pelo = page.locator("#category-Pelo");
   await expect(pelo.locator(`img[src="${photo}"]`)).toBeVisible();
   await expect(pelo.getByText("L", { exact: true })).toHaveCount(0);
-  // desde el borde de su tarjeta: en una pantalla grande las categorías van
-  // una al lado de otra
+  // desde el borde de su contenido
   const left = async (panel: typeof pelo, name: string) =>
     (await panel.getByText(name, { exact: true }).boundingBox())!.x -
     (await panel.boundingBox())!.x;
@@ -174,11 +217,13 @@ test("las categorías muestran sus servicios y las miniaturas solo donde hay fot
 });
 
 // Al abrir una categoría la página baja para mostrar lo que trae, sin que su
-// encabezado salga por arriba; al cerrarla no se mueve
+// botón salga por arriba; al cerrarla no se mueve
 test("abrir una categoría desplaza la página hasta su contenido", async ({
   page,
 }) => {
-  await page.setViewportSize({ width: 375, height: 480 });
+  // bajo: lo que trae Cortes (el título y los botones de sus subcategorías)
+  // no cabe bajo el encabezado del negocio
+  await page.setViewportSize({ width: 375, height: 360 });
   await page.goto(`/${DEMO.slug}`);
   const cortes = page.getByRole("button", { name: /^Cortes/ });
   await expect(cortes).toBeVisible();
@@ -200,14 +245,25 @@ test("abrir una categoría desplaza la página hasta su contenido", async ({
       .toBe(true);
     return last;
   };
+  // Cortes, la primera, parte abierta sin mover la página
+  await expect(cortes).toHaveAttribute("aria-expanded", "true");
   expect(await scrollY()).toBe(0);
+  // se cierra y se vuelve a abrir tocándola
   await cortes.click();
-  // Cortes trae más de lo que cabe bajo el encabezado del negocio
+  await expect(cortes).toHaveAttribute("aria-expanded", "false");
+  await cortes.click();
   await expect.poll(scrollY).toBeGreaterThan(30);
+  // lo que trae queda entero a la vista
+  await expect
+    .poll(async () => {
+      const box = (await page.locator("#category-Cortes").boundingBox())!;
+      return box.y + box.height;
+    })
+    .toBeLessThanOrEqual(360);
   await expect
     .poll(async () => (await cortes.boundingBox())!.y)
     .toBeGreaterThanOrEqual(15);
-  // y su encabezado se sigue viendo
+  // y su botón se sigue viendo
   await expect(cortes).toBeInViewport();
 
   // una subcategoría también: su contenido queda a la vista
@@ -223,27 +279,54 @@ test("abrir una categoría desplaza la página hasta su contenido", async ({
   expect(await settledScrollY()).toBeLessThanOrEqual(before);
 });
 
-// En una pantalla grande las categorías van una al lado de otra (y abrir una
-// no mueve a las demás); en el celular, una debajo de otra
+// Los botones de las categorías van en una fila en el computador. Los
+// servicios van lado a lado en el computador (y abrir el detalle de uno no
+// mueve a los de al lado) y uno debajo de otro en el celular
 test("las categorías van lado a lado en el computador y apiladas en el celular", async ({
   page,
 }) => {
-  const cards = () =>
+  const boxes = (names: string[]) =>
     Promise.all(
-      ["Cortes", "Pelo", "Barba"].map(async (name) => {
-        const header = page.getByRole("button", {
-          name: new RegExp(`^${name}`),
-        });
-        return (await header.boundingBox())!;
-      }),
+      names.map(
+        async (name) =>
+          (await page.getByText(name, { exact: true }).boundingBox())!,
+      ),
     );
   await page.setViewportSize({ width: 1280, height: 800 });
   await page.goto(`/${DEMO.slug}`);
-  await page.getByRole("button", { name: /^Pelo/ }).click();
-  const wide = await cards();
-  expect(new Set(wide.map((b) => Math.round(b.y))).size).toBe(1);
+  const row = await Promise.all(
+    ["Cortes", "Pelo", "Barba"].map(
+      async (name) =>
+        (await page
+          .getByRole("button", { name: new RegExp(`^${name}`) })
+          .boundingBox())!,
+    ),
+  );
+  expect(new Set(row.map((b) => Math.round(b.y))).size).toBe(1);
+  // caben todos: ningún borde se desvanece
+  await expect(page.locator("[data-fade]")).toHaveCount(0);
+
+  // Cortes, la primera, parte abierta
+  await page.getByRole("button", { name: /^Hombre/ }).click();
+  const cuts = ["Degradado", "Pompadour", "Rapado"];
+  const wide = await boxes(cuts);
+  // en la misma fila de la grilla (el nombre baja un poco en una tarjeta sin
+  // descripción, que es más baja y va centrada)
+  const ys = wide.map((b) => b.y);
+  expect(Math.max(...ys) - Math.min(...ys)).toBeLessThan(30);
   expect(wide[0].x).toBeLessThan(wide[1].x);
   expect(wide[1].x).toBeLessThan(wide[2].x);
+  // abrir el detalle de uno no mueve a los de al lado
+  await page.getByRole("button", { name: /^Degradado/ }).click();
+  await expect(
+    page.getByRole("button", { name: /^Degradado/ }),
+  ).toHaveAttribute("aria-expanded", "true");
+  await expect(
+    page.getByText(/Puede llevar un diseño con navaja\.$/),
+  ).toBeVisible();
+  const after = await boxes(cuts.slice(1));
+  expect(after[0].y).toBeCloseTo(wide[1].y, 0);
+  expect(after[1].y).toBeCloseTo(wide[2].y, 0);
   expect(
     await page.evaluate(
       () => document.documentElement.scrollWidth - innerWidth,
@@ -251,9 +334,137 @@ test("las categorías van lado a lado en el computador y apiladas en el celular"
   ).toBeLessThanOrEqual(0);
 
   await page.setViewportSize({ width: 375, height: 812 });
-  const narrow = await cards();
+  // (Degradado sigue abierto: abierto, su foto va abajo y no en miniatura)
+  const narrow = await boxes(cuts.slice(1));
   expect(new Set(narrow.map((b) => Math.round(b.x))).size).toBe(1);
   expect(narrow[0].y).toBeLessThan(narrow[1].y);
+  // cada servicio es su propia tarjeta, separada de la siguiente (las dos
+  // medidas a la vez: Degradado quedó abierto y la página puede seguir
+  // deslizándose)
+  const gaps = await page
+    .locator("#category-Cortes-Hombre")
+    .getByRole("listitem")
+    .evaluateAll((cards) =>
+      cards.slice(1).map((card, i) => {
+        const prev = cards[i].getBoundingClientRect();
+        return card.getBoundingClientRect().top - prev.bottom;
+      }),
+    );
+  expect(gaps).toHaveLength(2);
+  for (const gap of gaps) expect(gap).toBeGreaterThanOrEqual(6);
+});
+
+// En un teléfono, muchas categorías no ocupan media pantalla: van en una sola
+// fila que se desliza de lado (sin ensanchar la página), y tocar una que quedó
+// en la orilla la deja entera a la vista
+test.describe("en un teléfono", () => {
+  test.use({
+    viewport: { width: 375, height: 812 },
+    hasTouch: true,
+    isMobile: true,
+  });
+
+  test("muchas categorías van en una fila que se desliza", async ({ page }) => {
+    const extra = [
+      "Uñas",
+      "Depilación",
+      "Cejas",
+      "Faciales",
+      "Masajes",
+      "Maquillaje",
+    ];
+    await patchPublicServices(page, (services) => [
+      ...services,
+      ...extra.map((category, i) => ({
+        ...services[0],
+        id: `e2e-extra-${i}`,
+        name: `Servicio de ${category}`,
+        category,
+        subcategories: [],
+      })),
+    ]);
+    await page.goto(`/${DEMO.slug}`);
+    const names = ["Cortes", "Pelo", "Barba", ...extra];
+    const button = (name: string) =>
+      page.getByRole("button", { name: new RegExp(`^${name}`) });
+    await expect(button("Maquillaje")).toBeAttached();
+    const ys = await Promise.all(
+      names.map(async (name) => (await button(name).boundingBox())!.y),
+    );
+    expect(new Set(ys.map(Math.round)).size).toBe(1);
+    const row = button("Cortes").locator("..");
+    expect(await row.evaluate((el) => el.scrollWidth > el.clientWidth)).toBe(
+      true,
+    );
+    // se desvanece a la derecha, donde hay más
+    await expect(row).toHaveAttribute("data-fade", "end");
+    expect(
+      await page.evaluate(
+        () => document.documentElement.scrollWidth - innerWidth,
+      ),
+    ).toBeLessThanOrEqual(0);
+
+    await button("Maquillaje").click();
+    await expect(page.getByText("Servicio de Maquillaje")).toBeVisible();
+    // al final de la fila ya no hay más a la derecha: solo a la izquierda
+    await expect(row).toHaveAttribute("data-fade", "start");
+    // entera, con aire hasta el borde
+    await expect
+      .poll(async () => {
+        const box = (await button("Maquillaje").boundingBox())!;
+        return box.x >= 16 && box.x + box.width <= 375 - 16;
+      })
+      .toBe(true);
+  });
+
+  // Las subcategorías también: dentro del panel de la principal, una fila que
+  // se desliza (de borde a borde del panel) en vez de saltar a otra línea
+  test("muchas subcategorías van en una fila que se desliza", async ({
+    page,
+  }) => {
+    const extra = ["Clásicos", "Modernos", "Infantiles", "Novias", "Express"];
+    await patchPublicServices(page, (services) => [
+      ...services,
+      ...extra.map((sub, i) => ({
+        ...services[0],
+        id: `e2e-sub-${i}`,
+        name: `Corte ${sub}`,
+        category: "Cortes",
+        subcategories: [sub],
+      })),
+    ]);
+    await page.goto(`/${DEMO.slug}`);
+    const panel = page.locator("#category-Cortes");
+    const button = (name: string) =>
+      panel.getByRole("button", { name: new RegExp(`^${name}`) });
+    const names = ["Hombre", "Mujer", ...extra, "Otros"];
+    await expect(button("Otros")).toBeAttached();
+    const ys = await Promise.all(
+      names.map(async (name) => (await button(name).boundingBox())!.y),
+    );
+    expect(new Set(ys.map(Math.round)).size).toBe(1);
+    const row = button("Hombre").locator("..");
+    expect(await row.evaluate((el) => el.scrollWidth > el.clientWidth)).toBe(
+      true,
+    );
+    await expect(row).toHaveAttribute("data-fade", "end");
+    expect(
+      await page.evaluate(
+        () => document.documentElement.scrollWidth - innerWidth,
+      ),
+    ).toBeLessThanOrEqual(0);
+
+    await button("Otros").click();
+    await expect(
+      page.getByText("Corte de pelo", { exact: true }),
+    ).toBeVisible();
+    await expect
+      .poll(async () => {
+        const box = (await button("Otros").boundingBox())!;
+        return box.x >= 16 && box.x + box.width <= 375 - 16;
+      })
+      .toBe(true);
+  });
 });
 
 // En el estilo clásico, en una pantalla grande la franja del negocio va de un
@@ -265,20 +476,15 @@ test("en el clásico, la franja del negocio toma el ancho de la grilla", async (
   const band = page.locator("header").filter({ hasText: "Peluquería Demo" });
   const name = page.getByRole("heading", { name: "Peluquería Demo" });
   const address = band.getByRole("link", { name: /Providencia/ });
-  // las tarjetas (no sus encabezados, que van dentro del borde de 1 px)
-  const card = (category: string) =>
-    page
-      .getByRole("button", { name: new RegExp(`^${category}`) })
-      .locator("..")
-      .boundingBox();
-
   await page.setViewportSize({ width: 1280, height: 800 });
   await page.goto(`/${DEMO.slug}`);
+  // la grilla: lo que trae Cortes, que parte abierta
   const box = (await band.boundingBox())!;
-  const first = (await card("Cortes"))!;
-  const last = (await card("Barba"))!;
-  expect(Math.abs(box.x - first.x)).toBeLessThanOrEqual(1);
-  expect(Math.abs(box.x + box.width - (last.x + last.width))).toBeLessThanOrEqual(1);
+  const grid = (await page.locator("#category-Cortes").boundingBox())!;
+  expect(Math.abs(box.x - grid.x)).toBeLessThanOrEqual(1);
+  expect(
+    Math.abs(box.x + box.width - (grid.x + grid.width)),
+  ).toBeLessThanOrEqual(1);
   // el contacto a la derecha del nombre, no debajo
   const nameBox = (await name.boundingBox())!;
   const addressBox = (await address.boundingBox())!;
@@ -297,7 +503,7 @@ test("en el clásico, la franja del negocio toma el ancho de la grilla", async (
 
 // En la Vitrina sin logo el nombre va a la izquierda: en una pantalla grande
 // parte en el mismo borde que la grilla de categorías
-test("en la Vitrina sin logo, el nombre se alinea con la grilla de categorías", async ({
+test("en la Vitrina sin logo, el nombre se alinea con la grilla de servicios", async ({
   page,
 }) => {
   await page.route(`**/api/public/${DEMO.slug}`, async (route) => {
@@ -312,8 +518,7 @@ test("en la Vitrina sin logo, el nombre se alinea con la grilla de categorías",
   const name = (await page
     .getByRole("heading", { name: "Peluquería Demo" })
     .boundingBox())!.x;
-  // el de la primera tarjeta (su encabezado va dentro del borde de 1 px), no
-  // el de la columna angosta
+  // el del primer botón de categoría, no el de la columna angosta
   const card = (await page
     .getByRole("button", { name: /^Cortes/ })
     .boundingBox())!.x;
@@ -338,6 +543,9 @@ test("los servicios van sin título visible y el aviso del máximo no corre la l
       category: "Pelo",
     })),
   ]);
+  // en el celular los servicios van uno debajo del otro (desde lg, lado a
+  // lado): se mide desde el borde de lo que trae la categoría
+  await page.setViewportSize({ width: 375, height: 812 });
   await openPelo(page);
   await expect(page.getByRole("heading", { name: "Servicios" })).toHaveClass(
     /sr-only/,
@@ -366,6 +574,9 @@ test("los servicios van sin título visible y el aviso del máximo no corre la l
 test("un servicio sin detalle se elige y se quita con el +", async ({
   page,
 }) => {
+  // en el celular los servicios van uno debajo del otro (desde lg, lado a
+  // lado): se mide desde el borde de lo que trae la categoría
+  await page.setViewportSize({ width: 375, height: 812 });
   await openPelo(page);
   const seeTimes = page.getByRole("link", { name: "Ver horas" });
 
@@ -405,6 +616,9 @@ test("con el máximo elegido, otro servicio explica por qué no se suma", async 
       category: "Pelo",
     })),
   ]);
+  // en el celular los servicios van uno debajo del otro (desde lg, lado a
+  // lado): se mide desde el borde de lo que trae la categoría
+  await page.setViewportSize({ width: 375, height: 812 });
   await openPelo(page);
   for (const name of [
     "Extra tres",
@@ -429,6 +643,10 @@ test("con el máximo elegido, otro servicio explica por qué no se suma", async 
 
   // el "+" de uno con descripción (Corte de pelo) abre su detalle con el aviso
   await page.getByRole("button", { name: /^Cortes/ }).click();
+  await page
+    .locator("#category-Cortes")
+    .getByRole("button", { name: /^Otros/ })
+    .click();
   await page.getByRole("button", { name: "Seleccionar Corte de pelo" }).click();
   await expect(
     page.getByRole("button", { name: /^Corte de pelo/ }),
@@ -453,6 +671,9 @@ test("tocar un servicio con detalle lo muestra y se elige con el +", async ({
         : s,
     ),
   );
+  // en el celular los servicios van uno debajo del otro (desde lg, lado a
+  // lado): se mide desde el borde de lo que trae la categoría
+  await page.setViewportSize({ width: 375, height: 812 });
   await openPelo(page);
 
   const row = page.getByRole("button", { name: /^Color completo/ });
@@ -512,7 +733,7 @@ test("tocar un servicio con detalle lo muestra y se elige con el +", async ({
 test("elegir una hora lleva a Tus datos", async ({ page }) => {
   await page.setViewportSize({ width: 375, height: 812 });
   const [time] = await openSlots(page, {
-    category: "Cortes",
+    category: ["Cortes", "Otros"],
     service: "Corte de pelo",
     date: workdayFrom(10),
   });
