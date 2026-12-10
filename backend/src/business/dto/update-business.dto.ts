@@ -22,6 +22,18 @@ const emptyToNull = ({ value }: { value: unknown }) => {
   return v === '' ? null : v;
 };
 
+// Instagram: se guarda solo el usuario, sin @ y en minúsculas (Instagram no
+// distingue mayúsculas). Acepta "@usuario", "usuario" o el enlace del perfil
+// tal como lo copia la app ("https://www.instagram.com/usuario/?igsh=...")
+const PROFILE_URL =
+  /^(?:https?:\/\/)?(?:www\.|m\.)?(?:instagram\.com|instagr\.am)\/([^/?#]+)\/?(?:[?#].*)?$/i;
+const instagramHandle = ({ value }: { value: unknown }) => {
+  const v = emptyToNull({ value });
+  if (typeof v !== 'string') return v;
+  const profile = PROFILE_URL.exec(v);
+  return (profile ? profile[1] : v.replace(/^@/, '')).toLowerCase();
+};
+
 export class UpdateBusinessDto {
   @IsOptional()
   @Transform(trim)
@@ -67,6 +79,20 @@ export class UpdateBusinessDto {
     message: 'La dirección debe ser una sola línea, sin < ni >',
   })
   address?: string | null;
+
+  // Usuario de Instagram que ven los clientes en la página pública, con un
+  // enlace a su perfil. Las reglas de Instagram: hasta 30 letras, números,
+  // puntos y guiones bajos, sin empezar ni terminar con punto ni dos seguidos.
+  // Vacío o null lo borra
+  @IsOptional()
+  @Transform(instagramHandle)
+  @ValidateIf((_, v) => v !== null)
+  @IsString()
+  @Matches(/^(?!\.)(?!.*\.\.)[a-z0-9._]{1,30}(?<!\.)$/, {
+    message:
+      'Escribe tu usuario de Instagram (letras, números, puntos y guiones bajos) o el enlace de tu perfil',
+  })
+  instagram?: string | null;
 
   // Estilo de la página pública: CLASSIC o SHOWCASE ("Vitrina"). Se puede
   // omitir, pero no mandar null (IsOptional lo dejaría pasar y no se puede borrar)

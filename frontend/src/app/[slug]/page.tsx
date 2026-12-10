@@ -12,9 +12,10 @@ import {
 } from "@/components/ServicePicker";
 import { ServiceThumb } from "@/components/ServiceThumb";
 import { DayStrip, todayISO } from "@/components/DayStrip";
-import { MapPinIcon } from "@/components/icons";
+import { InstagramIcon, MapPinIcon } from "@/components/icons";
 import { BookingReceipt } from "@/components/BookingReceipt";
 import { PhoneLink } from "@/components/PhoneLink";
+import { instagramUrl } from "@/lib/instagram";
 import { mapsUrl } from "@/lib/maps";
 import {
   capitalize,
@@ -95,12 +96,40 @@ function PublicFrame({
   );
 }
 
+// Instagram del negocio en el encabezado: "@usuario", abre su perfil en otra
+// pestaña (en el teléfono, la app de Instagram si está instalada)
+function InstagramLink({
+  handle,
+  className,
+  iconClassName,
+}: {
+  handle: string;
+  className: string;
+  iconClassName: string;
+}) {
+  return (
+    <a
+      href={instagramUrl(handle)}
+      target="_blank"
+      rel="noopener noreferrer"
+      title="Ver en Instagram"
+      className={`${className} min-w-0`}
+    >
+      <InstagramIcon className={`h-4 w-4 shrink-0 ${iconClassName}`} />
+      <span className="min-w-0 break-all">
+        <span className="sr-only">Instagram </span>@{handle}
+      </span>
+    </a>
+  );
+}
+
 // Encabezado de la Vitrina: sin franja (el color ya está en el fondo; el logo
 // lo pone PublicFrame de borde a borde, encima), el nombre grande y angosto,
 // como un letrero, y el contacto en píldoras blancas sobre el fondo teñido
 function ShowcaseHeader({
   name,
   phone,
+  instagram,
   address,
   logoUrl,
   todayHours,
@@ -129,11 +158,18 @@ function ShowcaseHeader({
           )}
         </p>
       )}
-      {(phone || address) && (
+      {(phone || instagram || address) && (
         <div
           className={`mt-4 flex flex-wrap gap-2 ${logoUrl ? "justify-center" : ""}`}
         >
           {phone && <PhoneLink phone={phone} className={contact} />}
+          {instagram && (
+            <InstagramLink
+              handle={instagram}
+              className={contact}
+              iconClassName="text-brand-ring"
+            />
+          )}
           {address && (
             <a
               href={mapsUrl(address)}
@@ -155,6 +191,7 @@ function ShowcaseHeader({
 function BusinessHeader({
   name,
   phone,
+  instagram,
   address,
   logoUrl,
   todayHours,
@@ -162,6 +199,7 @@ function BusinessHeader({
 }: {
   name: string;
   phone?: string | null;
+  instagram?: string | null;
   address?: string | null;
   logoUrl?: string | null;
   // Sin pasarlo no se muestra la línea del horario (negocio que no recibe reservas)
@@ -219,7 +257,7 @@ function BusinessHeader({
           )}
         </div>
       </div>
-      {(phone || address) && (
+      {(phone || instagram || address) && (
         <div
           className={`mt-4 flex flex-wrap gap-x-5 ${
             // a la derecha, uno bajo el otro y alineados al borde
@@ -227,6 +265,13 @@ function BusinessHeader({
           }`}
         >
           {phone && <PhoneLink phone={phone} className={contact} />}
+          {instagram && (
+            <InstagramLink
+              handle={instagram}
+              className={contact}
+              iconClassName="opacity-80"
+            />
+          )}
           {address && (
             <a
               href={mapsUrl(address)}
@@ -459,6 +504,7 @@ export default function PublicPage({
           <Header
             name={business.name}
             phone={business.phone}
+            instagram={business.instagram}
             address={business.address}
             logoUrl={business.logoUrl}
           />
@@ -622,6 +668,7 @@ export default function PublicPage({
             <ShowcaseHeader
               name={business.name}
               phone={business.phone}
+              instagram={business.instagram}
               address={business.address}
               logoUrl={business.logoUrl}
               todayHours={business.todayHours}
@@ -630,6 +677,7 @@ export default function PublicPage({
             <BusinessHeader
               name={business.name}
               phone={business.phone}
+              instagram={business.instagram}
               address={business.address}
               logoUrl={business.logoUrl}
               todayHours={business.todayHours}
