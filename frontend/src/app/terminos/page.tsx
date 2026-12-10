@@ -1,12 +1,14 @@
 import Link from 'next/link';
 import { LegalPage } from '@/components/LegalPage';
 import { CONTACT_EMAIL, OPERATOR_NAME } from '@/lib/contact';
+import { formatPrice } from '@/lib/payments';
+import { FOUNDERS_UNTIL, FUTURE_MONTHLY_PRICE } from '@/lib/pricing';
 
 export const metadata = { title: 'Términos de uso' };
 
 export default function TermsPage() {
   return (
-    <LegalPage title="Términos de uso" updated="5 de diciembre de 2026">
+    <LegalPage title="Términos de uso" updated="9 de diciembre de 2026">
       <p>
         Reservahoy es operado por {OPERATOR_NAME}, persona natural (en estos
         términos, &quot;Reservahoy&quot;). Al usar Reservahoy aceptas estos
@@ -23,13 +25,17 @@ export default function TermsPage() {
 
       <h2 id="precio">Precio y negocios fundadores</h2>
       <p>
-        Hoy Reservahoy es gratis. Los negocios que creen su cuenta antes del día
-        en que anunciemos que empezamos a cobrar son negocios fundadores: nunca
-        pagarán por las funciones que Reservahoy tenga ese día, mientras su
-        cuenta siga abierta. El cobro se anunciará por correo a todos los
-        negocios con al menos 30 días de anticipación, y solo se aplicará a los
-        negocios que se creen después. Si más adelante sumamos funciones de
-        pago, cada negocio fundador decide si las contrata.
+        Hoy Reservahoy es gratis. Cuando empecemos a cobrar, el precio será de{' '}
+        {formatPrice(FUTURE_MONTHLY_PRICE)} al mes por negocio, con IVA
+        incluido. Lo anunciaremos por correo a todos los negocios con al menos
+        30 días de anticipación, y antes de esa fecha no se cobrará nada.
+      </p>
+      <p>
+        Los negocios que crearon su cuenta hasta el {FOUNDERS_UNTIL}, inclusive,
+        son negocios fundadores: nunca pagarán por las funciones que Reservahoy
+        tenga el día en que empecemos a cobrar, mientras su cuenta siga
+        abierta. Si más adelante sumamos funciones de pago, cada negocio
+        fundador decide si las contrata.
       </p>
 
       <h2>Cuentas de negocio</h2>
