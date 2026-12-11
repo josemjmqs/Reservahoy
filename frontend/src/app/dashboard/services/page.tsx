@@ -7,20 +7,23 @@ import { formatTotalRange } from "@/lib/format";
 import { removeServiceImage, uploadServiceImage } from "@/lib/image";
 import { PhotoPicker } from "@/components/PhotoPicker";
 import { PriceInput } from "@/components/PriceInput";
-import { CategoryInput } from "@/components/CategoryInput";
+import {
+  CategoryFields,
+  formPath,
+} from "@/components/CategoryFields";
+import { CatalogGroups } from "@/components/CatalogGroups";
+import { CatalogSwitch } from "@/components/CatalogSwitch";
+import { NameInput } from "@/components/NameInput";
 import { DurationInput } from "@/components/DurationInput";
 import { ServiceThumb } from "@/components/ServiceThumb";
 import { ServiceOrder } from "@/components/ServiceOrder";
-import { categoryPath, categoryTree, flattenTree } from "@/lib/services";
+import { categoryPath } from "@/lib/services";
 import { scrollFieldUp } from "@/lib/scroll-field";
 import type { Service } from "@/lib/types";
 
 const NO_CATEGORY = "Sin categoría";
 // Iguales que en el backend (create-service.dto.ts)
 const DESCRIPTION_MAX = 300;
-const NAME_MAX = 80;
-const CATEGORY_MAX = 40; // también cada subcategoría
-const SUBCATEGORIES_MAX = 4;
 const TOTAL_MAX = 43200; // 30 días, en minutos
 
 const empty = {
@@ -36,17 +39,6 @@ const empty = {
 };
 
 type ServiceForm = typeof empty;
-
-// Categoría y subcategorías hasta la primera vacía (lo que viene después de
-// una vacía no se ve en el formulario)
-function formPath(f: ServiceForm): string[] {
-  const path: string[] = [];
-  for (const name of [f.category, ...f.subcategories]) {
-    if (!name.trim()) break;
-    path.push(name.trim());
-  }
-  return path;
-}
 
 const fetchServices = () => api<Service[]>("/services");
 
@@ -71,25 +63,6 @@ function ServiceFields({
 }) {
   const set = (patch: Partial<ServiceForm>) => onChange({ ...value, ...patch });
   const range = value.totalRange && value.totalMin !== "";
-  // Sugerencias de un nivel: las que ya existen dentro de `parent`
-  const optionsIn = (parent: string[]) => [
-    ...new Set(
-      paths
-        .filter(
-          (p) => p.length > parent.length && parent.every((n, i) => p[i] === n),
-        )
-        .map((p) => p[parent.length]),
-    ),
-  ];
-  // Cada subcategoría aparece cuando se escribió la anterior
-  const path = [value.category, ...value.subcategories].map((n) => n.trim());
-  const levels: number[] = [];
-  for (let i = 0; i < SUBCATEGORIES_MAX && path[i]; i++) levels.push(i);
-  const setSub = (i: number, name: string) => {
-    const subcategories = [...value.subcategories];
-    subcategories[i] = name;
-    set({ subcategories });
-  };
   return (
     // en el celular, el campo que se toca sube para no quedar bajo el teclado
     <div
@@ -97,58 +70,20 @@ function ServiceFields({
       onFocus={scrollFieldUp}
     >
       <Field label="Nombre" className="sm:col-span-2">
-        <Input
+        <NameInput
           value={value.name}
-          onChange={(e) => {
-            e.currentTarget.setCustomValidity("");
-            set({ name: e.target.value });
-          }}
+          onChange={(name) => set({ name })}
           placeholder="Ej. Corte clásico"
-          required
-          maxLength={NAME_MAX}
-          // al menos 2 caracteres sin contar espacios, como valida el backend
-          pattern=".*\S.*\S.*"
-          onInvalid={(e) =>
-            e.currentTarget.setCustomValidity(
-              e.currentTarget.validity.patternMismatch
-                ? "El nombre debe tener al menos 2 caracteres"
-                : "",
-            )
-          }
         />
       </Field>
-      <Field
-        label="Categoría"
+      <CategoryFields
+        value={value}
+        onChange={set}
+        paths={paths}
         hint={`Utilízalo para agrupar servicios${editing ? ". Vacío = sin categoría" : ""}`}
-      >
-        <CategoryInput
-          value={value.category}
-          onChange={(category) => set({ category })}
-          options={optionsIn([])}
-          placeholder="Ej. Cortes de pelo"
-          maxLength={CATEGORY_MAX}
-        />
-      </Field>
-      {levels.length > 0 && (
-        // en su propia fila: la de la categoría ya está llena
-        <div className="grid grid-cols-1 gap-3 sm:col-span-3 sm:grid-cols-3">
-          {levels.map((i) => (
-            <Field
-              key={i}
-              label="Subcategoría"
-              hint={`Opcional, dentro de ${path.slice(0, i + 1).join(" › ")}`}
-            >
-              <CategoryInput
-                value={value.subcategories[i] ?? ""}
-                onChange={(name) => setSub(i, name)}
-                options={optionsIn(path.slice(0, i + 1))}
-                placeholder={i === 0 ? "Ej. Hombre" : undefined}
-                maxLength={CATEGORY_MAX}
-              />
-            </Field>
-          ))}
-        </div>
-      )}
+        placeholder="Ej. Cortes de pelo"
+        subPlaceholder="Ej. Hombre"
+      />
       <Field label="Tiempo de atención (min)" hint="Bloquea la agenda">
         <Input
           type="number"
@@ -389,12 +324,6 @@ export default function ServicesPage() {
     }
   }
 
-  // Una lista por categoría o subcategoría con servicios, cada una antes que
-  // sus subcategorías y con su camino completo (Cortes › Hombre)
-  const groups = flattenTree(categoryTree(services, NO_CATEGORY));
-  // Sin ninguna categoría se muestra una sola lista, sin encabezados
-  const showGroupHeaders = services.some((s) => s.category);
-
   const renderRow = (s: Service) =>
     editingId === s.id ? (
       <li key={s.id} className="flex flex-col gap-3 bg-gray-50 p-4">
@@ -469,6 +398,7 @@ export default function ServicesPage() {
 
   return (
     <div>
+      {!ordering && <CatalogSwitch current="services" />}
       <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
         <h1 className="text-xl font-semibold tracking-tight">
           {ordering ? "Ordenar servicios" : "Servicios"}
@@ -529,29 +459,12 @@ export default function ServicesPage() {
           Aún no tienes servicios.
         </Card>
       ) : (
-        groups.map(({ path, services: items }) => (
-          <section key={path.join(" › ")} className="mb-6">
-            {showGroupHeaders && (
-              <h2 className="mb-2 flex flex-wrap items-baseline gap-x-2 text-sm font-semibold text-gray-900">
-                <span className="min-w-0 break-words">
-                  {/* las categorías de arriba, más suaves */}
-                  {path.slice(0, -1).map((name, i) => (
-                    <span key={i} className="font-normal text-gray-500">
-                      {name} ›{" "}
-                    </span>
-                  ))}
-                  {path.at(-1)}
-                </span>
-                <span className="text-xs font-normal text-gray-500">
-                  {items.length} {items.length === 1 ? "servicio" : "servicios"}
-                </span>
-              </h2>
-            )}
-            <ul className="divide-y divide-gray-200 rounded-card border border-line bg-white">
-              {items.map(renderRow)}
-            </ul>
-          </section>
-        ))
+        <CatalogGroups
+          items={services}
+          fallback={NO_CATEGORY}
+          noun={["servicio", "servicios"]}
+          renderRow={renderRow}
+        />
       )}
     </div>
   );

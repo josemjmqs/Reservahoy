@@ -13,6 +13,19 @@ export interface Service {
   imageUrl: string | null;
 }
 
+// Algo que el negocio vende y el cliente retira (docs/plan-productos.md): sin
+// duración ni profesionales. El precio es obligatorio
+export interface Product {
+  id: string;
+  name: string;
+  description: string | null;
+  price: number;
+  active: boolean;
+  category: string | null;
+  subcategories: string[];
+  imageUrl: string | null;
+}
+
 export interface WorkingHour {
   weekday: number;
   opensAt: string;

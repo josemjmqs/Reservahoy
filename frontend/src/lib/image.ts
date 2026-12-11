@@ -42,16 +42,29 @@ export async function encodeCanvas(canvas: HTMLCanvasElement, fallback: string) 
 const EXT: Record<string, string> = { "image/webp": "webp", "image/png": "png" };
 const fileName = (blob: Blob, name: string) => `${name}.${EXT[blob.type] ?? "jpg"}`;
 
-export async function uploadServiceImage(serviceId: string, file: File) {
+// Foto de un servicio o un producto: las dos rutas responden igual
+type CatalogKind = "services" | "products";
+
+export async function uploadCatalogImage<T>(
+  kind: CatalogKind,
+  id: string,
+  file: File,
+) {
   const blob = await resizeImage(file);
   const body = new FormData();
   body.append("image", blob, fileName(blob, "foto"));
-  return api<Service>(`/services/${serviceId}/image`, { method: "POST", body });
+  return api<T>(`/${kind}/${id}/image`, { method: "POST", body });
 }
 
-export function removeServiceImage(serviceId: string) {
-  return api<Service>(`/services/${serviceId}/image`, { method: "DELETE" });
+export function removeCatalogImage<T>(kind: CatalogKind, id: string) {
+  return api<T>(`/${kind}/${id}/image`, { method: "DELETE" });
 }
+
+export const uploadServiceImage = (serviceId: string, file: File) =>
+  uploadCatalogImage<Service>("services", serviceId, file);
+
+export const removeServiceImage = (serviceId: string) =>
+  removeCatalogImage<Service>("services", serviceId);
 
 // Lados largos con que se intenta guardar el original del logo (el que usa la
 // Vitrina, a todo el ancho): el primero cuyo archivo quepa en el límite de la

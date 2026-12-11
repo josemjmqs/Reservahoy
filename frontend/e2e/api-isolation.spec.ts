@@ -55,9 +55,7 @@ interface Ids {
 type Call = (ctx: APIRequestContext, a: Ids) => Promise<APIResponse>;
 // Estado esperado (o varios aceptables) o una revisión propia de la respuesta
 type Outcome =
-  | number
-  | number[]
-  | ((res: APIResponse, a: Ids) => Promise<void>);
+  number | number[] | ((res: APIResponse, a: Ids) => Promise<void>);
 
 async function expectOutcome(res: APIResponse, expected: Outcome, a: Ids) {
   if (typeof expected === "function") {
@@ -514,7 +512,7 @@ test.beforeAll(async () => {
   const members = await (await ownerA.get("/members")).json();
   a.member = members.find((m: { role: string }) => m.role === "OWNER").id;
   a.service = (await (await ownerA.get("/services")).json())[0].id;
-  // El seed no trae productos: la prueba crea uno y lo borra al final
+  // Uno propio, que nadie más toca: la prueba lo crea y lo borra al final
   const product = await ownerA.post("/products", {
     data: { name: `Producto e2e ${run}`, price: 8990 },
   });

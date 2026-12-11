@@ -26,14 +26,28 @@ function caretAfterDigits(formatted: string, count: number): number {
 export function PriceInput({
   value,
   onChange,
+  required = false,
+  maxDigits = MAX_DIGITS,
 }: {
   value: string;
   onChange: (digits: string) => void;
+  // Obligatorio y mayor que $0 (el precio de un producto)
+  required?: boolean;
+  maxDigits?: number; // un producto llega hasta $99.999.999 (PRODUCT_PRICE_MAX)
 }) {
   const ref = useRef<HTMLInputElement>(null);
   // cuántos dígitos quedan antes del cursor tras el cambio
   const pendingCaret = useRef<number | null>(null);
   const formatted = formatCLPInput(value);
+
+  // $0 cuenta como vacío si es obligatorio: el formulario no se envía y lo dice
+  useLayoutEffect(() => {
+    ref.current?.setCustomValidity(
+      required && value !== "" && Number(value) === 0
+        ? "El precio debe ser mayor que $0"
+        : "",
+    );
+  }, [required, value]);
 
   useLayoutEffect(() => {
     const input = ref.current;
@@ -54,7 +68,7 @@ export function PriceInput({
     }
     const joined = before + after;
     const digits = joined.replace(/^0+(?=\d)/, "");
-    if (digits.length > MAX_DIGITS) {
+    if (digits.length > maxDigits) {
       // se ignora lo que exceda el máximo
       pendingCaret.current = value.length;
       onChange(value);
@@ -74,6 +88,7 @@ export function PriceInput({
       placeholder="$0"
       value={formatted}
       onChange={handleChange}
+      required={required}
     />
   );
 }
