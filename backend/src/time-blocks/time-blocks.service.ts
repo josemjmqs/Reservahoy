@@ -94,7 +94,14 @@ export class TimeBlocksService {
       names.set(member.id, member.displayName);
     }
 
-    const range = resolveBlockRange({ ...dto, timezone });
+    const range = resolveBlockRange({
+      timezone,
+      startDate: dto.startDate,
+      endDate: dto.endDate,
+      allDay: dto.allDay,
+      startTime: dto.startTime,
+      endTime: dto.endTime,
+    });
     if (!range) {
       throw new BadRequestException('El término debe ser posterior al inicio');
     }

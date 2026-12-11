@@ -22,10 +22,10 @@ const storage = {
     bucket.delete(key);
     return Promise.resolve();
   },
-} as unknown as StorageService;
+};
 const service = new BusinessService(
   prisma as unknown as PrismaService,
-  storage,
+  storage as unknown as StorageService,
 );
 const withoutR2 = new BusinessService(
   prisma as unknown as PrismaService,
