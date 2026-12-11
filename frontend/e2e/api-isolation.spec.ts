@@ -564,6 +564,19 @@ for (const [route, { call, staff }] of Object.entries(PANEL_ROUTES)) {
   });
 }
 
+// Un parámetro repetido llega como lista: es una consulta mal hecha (400), no
+// un profesional que no existe (sin DTO respondía 404)
+test("un memberId repetido en GET /working-hours responde 400", async () => {
+  const res = await ownerA.get(
+    `/working-hours?memberId=${a.member}&memberId=${a.member}`,
+  );
+  expect(res.status()).toBe(400);
+  // Con uno solo sigue respondiendo su horario
+  expect(
+    (await ownerA.get(`/working-hours?memberId=${a.member}`)).status(),
+  ).toBe(200);
+});
+
 // Se revisa después de los intentos del otro negocio y del profesional
 test("los datos del negocio A siguen intactos", async () => {
   const agenda = await (await ownerA.get(`/agenda?${range}`)).json();

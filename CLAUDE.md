@@ -107,5 +107,5 @@ Plataforma de reservas online para pequeños negocios. Cada negocio tiene una p�
   - Alguien desactivado no puede unirse a otro negocio con el mismo correo (una persona, un solo negocio) y el dueño no puede borrar la cuenta de un profesional
 - Rol de recepción: alguien que ve toda la agenda sin atender clientes. Hoy no se puede crear un miembro no reservable (`bookable`), y como `STAFF` vería una agenda vacía
 - Avisos de cancelación: cuando el cliente cancela con su enlace no se avisa a nadie del negocio, y cuando un profesional cancela la dueña no se entera (salvo una reserva pagada: ahí se avisa a los dueños, ver Cobros). Si se agregan, configurables como el de reservas nuevas
-- Deuda técnica: `GET /working-hours` lee `memberId` sin DTO (repetido en la URL da 500 al dueño); `npm run lint` del backend marca `main.ts` (promesa sin manejar) y avisos `no-misused-spread` en DTO
+- Deuda técnica: `npm run lint` del backend marca `main.ts` (promesa sin manejar) y avisos `no-misused-spread` en DTO
 - WhatsApp, campos personalizados

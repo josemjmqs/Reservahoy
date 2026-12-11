@@ -2,6 +2,7 @@ import { Body, Controller, Get, Put, Query, Request, UseGuards } from '@nestjs/c
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 import { WorkingHoursService } from './working-hours.service';
 import { SetWorkingHoursDto } from './dto/set-working-hours.dto';
+import { WorkingHoursQueryDto } from './dto/working-hours-query.dto';
 
 interface AuthenticatedRequest {
   user: { userId: string; email: string };
@@ -15,9 +16,9 @@ export class WorkingHoursController {
   @Get()
   findAll(
     @Request() req: AuthenticatedRequest,
-    @Query('memberId') memberId?: string,
+    @Query() q: WorkingHoursQueryDto,
   ) {
-    return this.hours.findAll(req.user.userId, memberId);
+    return this.hours.findAll(req.user.userId, q.memberId);
   }
 
   @Put()
