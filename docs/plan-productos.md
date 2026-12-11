@@ -144,7 +144,10 @@ Se guarda un dato nuevo de los clientes (qué productos pidieron). Por la regla 
 
 ## Orden de los PR
 
-1. **Catálogo**: `Product`, rutas del panel y Productos dentro de Servicios. La página pública todavía no los muestra y `GET /public/:slug` no trae `products`: un negocio que cargue productos antes del PR 2 tendría en su página cosas que el cliente ve pero no puede pedir. No guarda datos de clientes, así que privacidad y términos no cambian.
+1. **Catálogo**, en tres partes. La página pública todavía no muestra los productos y `GET /public/:slug` no trae `products`: un negocio que cargue productos antes del PR 2 tendría en su página cosas que el cliente ve pero no puede pedir. No guarda datos de clientes, así que privacidad y términos no cambian.
+   - **1a, backend**: la tabla `Product` (migración), `GET/POST /products`, `PATCH /products/:id` y la foto (`POST/DELETE /products/:id/image`), con las reglas de categoría, precio y permisos, sus pruebas de integración (también en `staff-permissions.int-spec.ts`) y las rutas en `api-isolation.spec.ts`. Un producto nuevo queda al final (`position`). Nadie llama a estas rutas todavía, así que se despliega sin cambiar nada que se vea.
+   - **1b, panel**: el selector "Servicios | Productos", la lista por categoría, el formulario (con `PriceInput`, `PhotoPicker` y `CategoryInput`), desactivar, el profesional en solo lectura y productos en el seed local. e2e en `products.spec.ts` (foto con R2 simulado, como el logo) y la pantalla en `mobile-viewports.spec.ts`.
+   - **1c, ordenar**: `PUT /products/order` (como `PUT /services/order`) y "Ordenar" en Productos. `ServiceOrder` hoy está atado a `Service` y a `/services/order`: se generaliza para los dos, y como eso toca la pantalla de servicios que ya se usa, va aparte y corre también `service-order.spec.ts`.
 2. **Productos en una reserva**: `products` en `GET /public/:slug` y la sección en la página pública, `BookingProduct`, el selector de cantidad, el resumen, correos, Agenda, `/reserva/[token]` y el total y abono del cobro.
 3. **Pedidos**: `Order`, `OrderItem`, el flujo sin hora en la página pública, `/pedido/[token]`, la lista de Pedidos en el panel, correos y push, privacidad y términos.
 4. **Cobro de pedidos** con Mercado Pago.
