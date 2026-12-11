@@ -28,6 +28,11 @@ export class SupportController {
     @Body() dto: CreateSupportRequestDto,
     @Headers('user-agent') userAgent?: string,
   ) {
-    return this.support.create(req.user.userId, { ...dto, userAgent });
+    return this.support.create(req.user.userId, {
+      kind: dto.kind,
+      message: dto.message,
+      page: dto.page,
+      userAgent,
+    });
   }
 }

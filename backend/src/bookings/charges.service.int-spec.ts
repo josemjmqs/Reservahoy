@@ -138,7 +138,7 @@ function fakeHttp(url: string, init?: RequestInit): Response {
   const path = url.replace('https://api.mercadopago.com/v1/orders', '');
   const method = init?.method ?? 'GET';
   if (method === 'POST' && path === '') {
-    const body = JSON.parse(String(init?.body)) as {
+    const body = JSON.parse(init?.body as string) as {
       external_reference: string;
       total_amount: string;
     };

@@ -91,7 +91,7 @@ Plataforma de reservas online para pequeños negocios. Cada negocio tiene una p�
 - `main` está protegida por un ruleset: solo se cambia por PR, exige `backend`, `frontend`, `integration` y `e2e` en verde y la rama al día con `main` (si quedó atrás: `gh pr update-branch <n>`). Si un check falla, el merge automático espera: arreglar en la misma rama y subir otro commit. Un job de CI nuevo que deba bloquear el merge se agrega también al ruleset
 - Para volver a `main` tras un merge usar `git switch -C main origin/main`, nunca `git checkout main` con un `main` local desactualizado
 - Tras mergear, borrar la rama y crear una nueva para el siguiente cambio
-- Antes de commitear: `npx nest build` (backend) y `npx tsc --noEmit` + `npm run lint` + `npm run build` (frontend)
+- Antes de commitear: `npx nest build` y `npm run lint` (backend; el lint falla también con avisos y lo corre el job `backend` del CI) y `npx tsc --noEmit` + `npm run lint` + `npm run build` (frontend)
 - Todo cambio va con pruebas, y se corren antes de commitear: una regla o ruta nueva del backend lleva su caso en el `*.spec.ts` o `*.int-spec.ts` que corresponda (y en `api-isolation.spec.ts` si es ruta del panel), y un cambio que se ve en el navegador, su prueba e2e en `frontend/e2e/`. Antes de commitear se corren `npm test` y `npm run test:cov` (backend; corre también las de integración y revisa el piso de cobertura) y las e2e de lo que se tocó (`npx playwright test e2e/<archivo>.spec.ts`), no solo la nueva: también las que pasan por la misma pantalla o ruta. Un arreglo de un error suma la prueba que lo habría detectado. Si alguna no se pudo correr (por ejemplo WebKit en local), se dice en el PR para que la revise el CI
 - En efectos de React no llamar `setState` de forma síncrona: el efecto llama a una función que solo hace el fetch y guarda el resultado en el `.then` (regla de `eslint-config-next`)
 - Cambios de interfaz: antes de mergear, levantar backend y frontend con el seed e iniciar sesión con Playwright para revisarlos en pantalla (escritorio y celular)
@@ -107,5 +107,4 @@ Plataforma de reservas online para pequeños negocios. Cada negocio tiene una p�
   - Alguien desactivado no puede unirse a otro negocio con el mismo correo (una persona, un solo negocio) y el dueño no puede borrar la cuenta de un profesional
 - Rol de recepción: alguien que ve toda la agenda sin atender clientes. Hoy no se puede crear un miembro no reservable (`bookable`), y como `STAFF` vería una agenda vacía
 - Avisos de cancelación: cuando el cliente cancela con su enlace no se avisa a nadie del negocio, y cuando un profesional cancela la dueña no se entera (salvo una reserva pagada: ahí se avisa a los dueños, ver Cobros). Si se agregan, configurables como el de reservas nuevas
-- Deuda técnica: `npm run lint` del backend marca `main.ts` (promesa sin manejar) y avisos `no-misused-spread` en DTO
 - WhatsApp, campos personalizados
