@@ -30,7 +30,11 @@ test("el profesional ve solo sus pestañas y las del dueño lo llevan a la Agend
     page.getByRole("link", { name: "Ver la página del negocio ↗" }),
   ).toBeVisible();
 
-  for (const path of ["/dashboard/team", "/dashboard/services"]) {
+  for (const path of [
+    "/dashboard/team",
+    "/dashboard/services",
+    "/dashboard/services/products",
+  ]) {
     await page.goto(path);
     await expect(page).toHaveURL(/\/dashboard\/agenda$/);
     await expect(page.getByRole("heading", { name: "Agenda" })).toBeVisible();

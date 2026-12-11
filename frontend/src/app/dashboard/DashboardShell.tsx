@@ -249,7 +249,10 @@ export function DashboardShell({
             tapa en ese momento */}
         <nav className="fixed inset-x-0 bottom-[calc(env(safe-area-inset-bottom,0px)-var(--safe-bottom-max))] z-20 grid h-[calc(var(--tabbar-h)+var(--safe-bottom-max))] auto-cols-fr grid-flow-col border-t border-gray-200 bg-white pb-[var(--safe-bottom-max)] sm:static sm:mx-auto sm:flex sm:h-auto sm:max-w-3xl sm:gap-6 sm:border-0 sm:px-6 sm:pb-0">
           {TABS.filter((t) => owner || !t.ownerOnly).map((t) => {
-            const active = pathname === t.href;
+            // También en lo que va dentro de la pestaña (Productos en
+            // Servicios, la vuelta de Mercado Pago en Ajustes)
+            const active =
+              pathname === t.href || pathname.startsWith(`${t.href}/`);
             return (
               <Link
                 key={t.href}

@@ -48,6 +48,7 @@ const PUBLIC_PAGES = [
 const OWNER_PAGES = [
   "/dashboard/agenda",
   "/dashboard/services",
+  "/dashboard/services/products",
   "/dashboard/team",
   "/dashboard/hours",
   "/dashboard/blocks",
@@ -259,6 +260,12 @@ for (const width of WIDTHS) {
       await page.getByRole("button", { name: "Ordenar" }).click();
       await expect(page.getByRole("heading", { name: "Ordenar servicios" })).toBeVisible();
       await check(page, "Ordenar servicios");
+      // Formulario de producto nuevo, con una subcategoría a la vista
+      await page.goto("/dashboard/services/products");
+      await page.getByRole("button", { name: "Nuevo producto" }).click();
+      await page.getByRole("combobox", { name: /^Categoría/ }).fill("Repuestos");
+      await expect(page.getByRole("combobox", { name: /^Subcategoría/ })).toBeVisible();
+      await check(page, "Nuevo producto");
       await agendaDialogs(page);
       await hoursDialog(page);
       await page.goto("/dashboard/settings");
