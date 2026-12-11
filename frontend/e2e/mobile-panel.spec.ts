@@ -18,7 +18,7 @@ async function checkTabs(page: Page, names: string[]) {
   // pestañas cambian de página sin recargar, así que el estilo dura toda la prueba
   await page.addStyleTag({ content: "nextjs-portal { display: none !important; }" });
 
-  const nav = page.getByRole("navigation");
+  const nav = page.getByRole("navigation", { name: "Secciones del panel" });
   const links = nav.getByRole("link");
   expect((await links.allTextContents()).map((t) => t.trim())).toEqual(names);
 
@@ -143,7 +143,7 @@ test("en la Agenda el día cabe en una fila y los botones de la reserva son cóm
 async function expectAboveTabBar(page: Page, target: Locator) {
   await expect(target).toBeVisible();
   const box = (await target.boundingBox())!;
-  const barTop = (await page.getByRole("navigation").boundingBox())!.y;
+  const barTop = (await page.getByRole("navigation", { name: "Secciones del panel" }).boundingBox())!.y;
   expect(box.y).toBeGreaterThanOrEqual(0);
   expect(box.y + box.height).toBeLessThanOrEqual(barTop);
 }

@@ -88,7 +88,7 @@ test.describe("en el celular", () => {
     expect(box.height).toBeGreaterThanOrEqual(40);
     // No es una pestaña más de la barra de abajo
     await expect(
-      page.getByRole("navigation").getByRole("link", { name: "Ayuda y sugerencias" }),
+      page.getByRole("navigation", { name: "Secciones del panel" }).getByRole("link", { name: "Ayuda y sugerencias" }),
     ).toHaveCount(0);
     await link.click();
     await expect(

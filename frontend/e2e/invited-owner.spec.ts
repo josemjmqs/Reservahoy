@@ -70,7 +70,7 @@ test("entra como dueño, con todas las pestañas y el filtro de la agenda", asyn
   await page.goto("/dashboard/agenda");
   await expect(page.getByRole("heading", { name: "Agenda" })).toBeVisible();
   const tabs = (
-    await page.getByRole("navigation").getByRole("link").allTextContents()
+    await page.getByRole("navigation", { name: "Secciones del panel" }).getByRole("link").allTextContents()
   ).map((t) => t.trim());
   expect(tabs).toEqual([
     "Agenda",

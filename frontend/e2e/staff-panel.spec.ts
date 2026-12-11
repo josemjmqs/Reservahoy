@@ -12,7 +12,7 @@ import {
 // puede hacer; el dueño sigue viendo todo
 
 const tabNames = async (page: Page) =>
-  (await page.getByRole("navigation").getByRole("link").allTextContents()).map(
+  (await page.getByRole("navigation", { name: "Secciones del panel" }).getByRole("link").allTextContents()).map(
     (t) => t.trim(),
   );
 
