@@ -99,7 +99,7 @@ Panel:
 
 Públicas:
 
-- `GET /public/:slug` suma `products` (solo los activos, en su orden, con `imageUrl`).
+- `GET /public/:slug` suma `products` (solo los activos, en su orden, con `imageUrl`), desde el PR 2.
 - `POST /public/:slug/bookings` suma `products`.
 - `POST /public/:slug/orders`, `GET /public/orders/:token`, `POST /public/orders/:token/cancel`.
 
@@ -144,8 +144,8 @@ Se guarda un dato nuevo de los clientes (qué productos pidieron). Por la regla 
 
 ## Orden de los PR
 
-1. **Catálogo**: `Product`, rutas del panel, Productos dentro de Servicios, y `products` en `GET /public/:slug` mostrados en la página pública sin poder elegirlos todavía (o detrás de que haya productos, que en producción nadie tendrá aún).
-2. **Productos en una reserva**: `BookingProduct`, el selector de cantidad, el resumen, correos, Agenda, `/reserva/[token]` y el total y abono del cobro.
+1. **Catálogo**: `Product`, rutas del panel y Productos dentro de Servicios. La página pública todavía no los muestra y `GET /public/:slug` no trae `products`: un negocio que cargue productos antes del PR 2 tendría en su página cosas que el cliente ve pero no puede pedir. No guarda datos de clientes, así que privacidad y términos no cambian.
+2. **Productos en una reserva**: `products` en `GET /public/:slug` y la sección en la página pública, `BookingProduct`, el selector de cantidad, el resumen, correos, Agenda, `/reserva/[token]` y el total y abono del cobro.
 3. **Pedidos**: `Order`, `OrderItem`, el flujo sin hora en la página pública, `/pedido/[token]`, la lista de Pedidos en el panel, correos y push, privacidad y términos.
 4. **Cobro de pedidos** con Mercado Pago.
 
