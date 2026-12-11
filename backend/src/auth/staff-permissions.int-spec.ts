@@ -7,6 +7,7 @@ import type {
   NotificationsService,
 } from '../notifications/notifications.service';
 import type { PrismaService } from '../prisma/prisma.service';
+import { ProductsService } from '../products/products.service';
 import { ServicesService } from '../services/services.service';
 import { SettingsService } from '../settings/settings.service';
 import type { StorageService } from '../storage/storage.service';
@@ -37,6 +38,7 @@ const agenda = new AgendaService(db, notifications);
 const hours = new WorkingHoursService(db);
 const blocks = new TimeBlocksService(db);
 const services = new ServicesService(db, storage);
+const products = new ProductsService(db, storage);
 const members = new MembersService(db);
 const settings = new SettingsService(db);
 const run = Date.now().toString(36);
@@ -47,6 +49,7 @@ let anaUserId: string;
 let anaId: string;
 let betoId: string;
 let serviceId: string;
+let productId: string;
 let anaBookingId: string;
 let betoBookingId: string;
 let anaBlockId: string;
@@ -106,6 +109,11 @@ beforeAll(async () => {
       data: { name: 'Corte', durationMin: 30, businessId },
     })
   ).id;
+  productId = (
+    await prisma.product.create({
+      data: { name: 'Filtro', price: 8990, businessId },
+    })
+  ).id;
   await prisma.workingHours.createMany({
     data: [anaId, betoId].map((memberId) => ({
       weekday: 1,
@@ -153,6 +161,7 @@ afterAll(async () => {
   await prisma.workingHours.deleteMany({ where: { member: { businessId } } });
   await prisma.memberService.deleteMany({ where: { member: { businessId } } });
   await prisma.service.deleteMany({ where: { businessId } });
+  await prisma.product.deleteMany({ where: { businessId } });
   await prisma.member.deleteMany({ where: { businessId } });
   await prisma.user.deleteMany({
     where: { id: { in: [ownerUserId, anaUserId] } },
@@ -378,5 +387,34 @@ describe('servicios y equipo para un profesional', () => {
     expect(created.businessId).toBe(businessId);
     const member = await members.create(ownerUserId, { displayName: 'Caro' });
     expect(member.displayName).toBe('Caro');
+  });
+});
+
+describe('productos para un profesional', () => {
+  it('ve los productos del negocio', async () => {
+    expect(ids(await products.findAll(anaUserId))).toEqual([productId]);
+  });
+
+  it('no crea, cambia, desactiva ni cambia la foto de un producto, y nada se guarda', async () => {
+    await forbidden(products.create(anaUserId, { name: 'Nuevo', price: 1000 }));
+    await forbidden(products.update(anaUserId, productId, { name: 'X' }));
+    await forbidden(products.update(anaUserId, productId, { active: false }));
+    await forbidden(products.removeImage(anaUserId, productId));
+    // Sin R2 el dueño recibiría 503; el profesional recibe 403 antes
+    await forbidden(
+      products.setImage(anaUserId, productId, { buffer: Buffer.from('x') }),
+    );
+    expect(await prisma.product.count({ where: { businessId } })).toBe(1);
+    expect(
+      await prisma.product.findUniqueOrThrow({ where: { id: productId } }),
+    ).toMatchObject({ name: 'Filtro', active: true, price: 8990 });
+  });
+
+  it('el dueño sí crea productos', async () => {
+    const created = await products.create(ownerUserId, {
+      name: 'Aceite',
+      price: 15000,
+    });
+    expect(created.businessId).toBe(businessId);
   });
 });

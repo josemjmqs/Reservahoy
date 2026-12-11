@@ -2,6 +2,7 @@ import { readdirSync, readFileSync } from "fs";
 import { join } from "path";
 import {
   closeDb,
+  deleteProduct,
   deletePushSubscriptionsByEmail,
   deleteSupportRequestsByEmail,
 } from "./db";
@@ -46,6 +47,7 @@ const STAFF_EMAIL = "diego@reservahoy.local";
 interface Ids {
   member: string;
   service: string;
+  product: string;
   booking: string;
   block: string; // bloqueo de todo el negocio
   ownerBlock: string; // bloqueo solo de la dueña
@@ -53,7 +55,9 @@ interface Ids {
 type Call = (ctx: APIRequestContext, a: Ids) => Promise<APIResponse>;
 // Estado esperado (o varios aceptables) o una revisión propia de la respuesta
 type Outcome =
-  number | number[] | ((res: APIResponse, a: Ids) => Promise<void>);
+  | number
+  | number[]
+  | ((res: APIResponse, a: Ids) => Promise<void>);
 
 async function expectOutcome(res: APIResponse, expected: Outcome, a: Ids) {
   if (typeof expected === "function") {
@@ -188,6 +192,44 @@ const PANEL_ROUTES: Record<
   },
   "DELETE /services/:id": {
     call: (c, a) => c.delete(`/services/${a.service}`),
+    other: 404,
+    staff: 403,
+  },
+  "GET /products": {
+    call: (c) => c.get("/products"),
+    other: async (res, a) => {
+      const ids = (await res.json()).map((p: { id: string }) => p.id);
+      expect(ids).not.toContain(a.product);
+    },
+    staff: async (res, a) => {
+      // El profesional los ve, en solo lectura
+      const ids = (await res.json()).map((p: { id: string }) => p.id);
+      expect(ids).toContain(a.product);
+    },
+  },
+  "POST /products": {
+    // crea un producto en B; no hay id de A que apuntar
+    call: (c) =>
+      c.post("/products", { data: { name: "Producto B", price: 1000 } }),
+    other: 201,
+    staff: 403,
+  },
+  "PATCH /products/:id": {
+    call: (c, a) =>
+      c.patch(`/products/${a.product}`, {
+        data: { name: "Hackeado", active: false },
+      }),
+    other: 404,
+    staff: 403,
+  },
+  "POST /products/:id/image": {
+    // sin R2 configurado responde 503 antes de mirar el dueño; nunca 2xx
+    call: (c, a) => c.post(`/products/${a.product}/image`),
+    other: [404, 503],
+    staff: 403, // el rol se revisa antes que R2
+  },
+  "DELETE /products/:id/image": {
+    call: (c, a) => c.delete(`/products/${a.product}/image`),
     other: 404,
     staff: 403,
   },
@@ -472,6 +514,12 @@ test.beforeAll(async () => {
   const members = await (await ownerA.get("/members")).json();
   a.member = members.find((m: { role: string }) => m.role === "OWNER").id;
   a.service = (await (await ownerA.get("/services")).json())[0].id;
+  // El seed no trae productos: la prueba crea uno y lo borra al final
+  const product = await ownerA.post("/products", {
+    data: { name: `Producto e2e ${run}`, price: 8990 },
+  });
+  expect(product.status()).toBe(201);
+  a.product = (await product.json()).id;
   const agenda = await (await ownerA.get(`/agenda?${range}`)).json();
   expect(
     agenda.length,
@@ -513,6 +561,7 @@ test.beforeAll(async () => {
 test.afterAll(async () => {
   await ownerA?.delete(`/time-blocks/${a.block}`);
   await ownerA?.delete(`/time-blocks/${a.ownerBlock}`);
+  if (a.product) await deleteProduct(a.product);
   // PATCH /settings del profesional cambió sus propios avisos: se restauran
   await staffA?.patch("/settings", { data: { newBookings: "OWN" } });
   // POST /support del profesional dejó un mensaje (cuenta para su máximo por hora)
@@ -544,6 +593,7 @@ for (const [route, { call }] of Object.entries(PANEL_ROUTES)) {
     const fake = {
       member: "x",
       service: "x",
+      product: "x",
       booking: "x",
       block: "x",
       ownerBlock: "x",
@@ -588,6 +638,10 @@ test("los datos del negocio A siguen intactos", async () => {
   const service = services.find((s: { id: string }) => s.id === a.service);
   expect(service.name).not.toBe("Hackeado");
   expect(service.active).toBe(true);
+  const products = await (await ownerA.get("/products")).json();
+  expect(
+    products.find((p: { id: string }) => p.id === a.product),
+  ).toMatchObject({ name: `Producto e2e ${run}`, active: true, price: 8990 });
   const members = await (await ownerA.get("/members")).json();
   expect(members.find((m: { id: string }) => m.id === a.member).active).toBe(
     true,

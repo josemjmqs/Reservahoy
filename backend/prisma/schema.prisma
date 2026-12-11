@@ -59,6 +59,7 @@ model Business {
   createdAt DateTime    @default(now())
   members   Member[]
   services  Service[]
+  products  Product[]
   customers Customer[]
   bookings  Booking[]
   blocks    TimeBlock[]
@@ -191,6 +192,27 @@ model Customer {
   bookings   Booking[]
 
   @@unique([businessId, email])
+}
+
+// Algo que el negocio vende y el cliente retira (docs/plan-productos.md): sin
+// duración ni profesionales, así que nunca ocupa la agenda. Categorías y orden
+// con las mismas reglas que Service
+model Product {
+  id            String   @id @default(cuid())
+  name          String
+  description   String?
+  price         Int // en pesos; obligatorio, a diferencia de un servicio
+  imageKey      String? // ruta de la foto en el bucket; la URL pública se arma con R2_PUBLIC_URL
+  category      String?
+  subcategories String[] @default([])
+  position      Int      @default(0)
+  active        Boolean  @default(true)
+  createdAt     DateTime @default(now())
+  businessId    String
+  // Se borra con el negocio: no tiene historial propio que conservar
+  business      Business @relation(fields: [businessId], references: [id], onDelete: Cascade)
+
+  @@index([businessId])
 }
 
 model Booking {

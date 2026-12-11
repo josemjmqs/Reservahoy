@@ -17,6 +17,7 @@ import type {
   NotificationsService,
 } from '../notifications/notifications.service';
 import type { PrismaService } from '../prisma/prisma.service';
+import { ProductsService } from '../products/products.service';
 import { ServicesService } from '../services/services.service';
 import { SettingsService } from '../settings/settings.service';
 import type { StorageService } from '../storage/storage.service';
@@ -75,6 +76,7 @@ const business = new BusinessService(db, storage);
 const hours = new WorkingHoursService(db);
 const blocks = new TimeBlocksService(db);
 const services = new ServicesService(db, storage);
+const products = new ProductsService(db, storage);
 const members = new MembersService(db);
 const settings = new SettingsService(db);
 const run = Date.now().toString(36);
@@ -316,6 +318,25 @@ describe('servicios, equipo y datos del negocio', () => {
     // Pasa la revisión de rol y se detiene en que no hay R2 (503, no 403)
     await expect(
       services.setImage(sociaUserId, serviceId, { buffer: Buffer.from('x') }),
+    ).rejects.toBeInstanceOf(ServiceUnavailableException);
+  });
+
+  it('crea, cambia y desactiva productos', async () => {
+    const created = await products.create(sociaUserId, {
+      name: 'Filtro',
+      price: 8990,
+    });
+    expect(created.businessId).toBe(businessId);
+    expect(
+      (await products.update(sociaUserId, created.id, { price: 9990 })).price,
+    ).toBe(9990);
+    expect(
+      (await products.update(sociaUserId, created.id, { active: false }))
+        .active,
+    ).toBe(false);
+    // Pasa la revisión de rol y se detiene en que no hay R2 (503, no 403)
+    await expect(
+      products.setImage(sociaUserId, created.id, { buffer: Buffer.from('x') }),
     ).rejects.toBeInstanceOf(ServiceUnavailableException);
   });
 

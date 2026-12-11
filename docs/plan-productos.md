@@ -1,6 +1,6 @@
 # Productos: sumados a una reserva y pedidos para retirar
 
-Estado: documento de diseño, sin implementar. Nace de un negocio real (un mecánico): vende productos (repuestos, neumáticos, filtros) que no necesitan tiempo de atención ni duración total, y el cliente los retira cuando quiere. A veces van junto a un servicio ("cambio de aceite" + "filtro") y a veces solos.
+Estado: PR 1a (backend del catálogo) hecho; el resto, sin implementar. Nace de un negocio real (un mecánico): vende productos (repuestos, neumáticos, filtros) que no necesitan tiempo de atención ni duración total, y el cliente los retira cuando quiere. A veces van junto a un servicio ("cambio de aceite" + "filtro") y a veces solos.
 
 ## Por qué no un servicio de 0 minutos
 

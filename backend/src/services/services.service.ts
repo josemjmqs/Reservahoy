@@ -8,6 +8,11 @@ import {
 import type { Service } from '@prisma/client';
 import { randomBytes } from 'crypto';
 import { assertOwner, getMembership } from '../auth/membership';
+import {
+  categoryPath,
+  normalizeText,
+  updatedCategoryPath,
+} from '../catalog/catalog-fields';
 import { PrismaService } from '../prisma/prisma.service';
 import { detectImageType } from '../storage/image-type';
 import { StorageService } from '../storage/storage.service';
@@ -15,6 +20,9 @@ import { CreateServiceDto } from './dto/create-service.dto';
 import { ReorderServicesDto } from './dto/reorder-services.dto';
 import { SERVICE_ORDER } from './service-order';
 import { UpdateServiceDto } from './dto/update-service.dto';
+
+// Para los mensajes de las reglas compartidas con productos
+const ITEM = 'el servicio';
 
 @Injectable()
 export class ServicesService {
@@ -54,7 +62,11 @@ export class ServicesService {
       data: {
         ...rest,
         position: (last._max.position ?? -1) + 1,
-        ...categoryPath(normalizeText(category) ?? null, subcategories ?? []),
+        ...categoryPath(
+          normalizeText(category) ?? null,
+          subcategories ?? [],
+          ITEM,
+        ),
         description: normalizeText(dto.description) ?? null,
         businessId,
         members: { create: [{ memberId }] },
@@ -158,24 +170,8 @@ export class ServicesService {
         totalMaxMin === undefined ? current.totalMaxMin : totalMaxMin,
       );
     }
-    // Lo que no viene se toma de lo guardado; quitar la categoría quita
-    // también las subcategorías
     const { category, subcategories, ...rest } = dto;
-    let path = {};
-    if (category !== undefined || subcategories !== undefined) {
-      const newCategory =
-        category === undefined
-          ? current.category
-          : (normalizeText(category) ?? null);
-      path = categoryPath(
-        newCategory,
-        subcategories !== undefined
-          ? (subcategories ?? [])
-          : newCategory === null
-            ? []
-            : current.subcategories,
-      );
-    }
+    const path = updatedCategoryPath(current, category, subcategories, ITEM);
     const updated = await this.prisma.service.update({
       where: { id },
       data: {
@@ -232,20 +228,4 @@ function assertTotal(
       'El máximo de la duración total debe ser mayor que el mínimo',
     );
   }
-}
-
-// Las subcategorías van dentro de una categoría: sin ella no hay dónde ponerlas
-function categoryPath(category: string | null, subcategories: string[]) {
-  if (category === null && subcategories.length > 0) {
-    throw new BadRequestException(
-      'Para usar subcategorías, el servicio necesita una categoría',
-    );
-  }
-  return { category, subcategories };
-}
-
-// undefined = no se modifica; vacío o solo espacios = se borra (null)
-function normalizeText(value: string | null | undefined) {
-  if (value === undefined) return undefined;
-  return value?.trim() || null;
 }
