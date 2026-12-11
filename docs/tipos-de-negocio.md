@@ -63,7 +63,7 @@ Meter los pedidos en `Booking` obligaría a inventar un "profesional cocina" par
 
 ## 3. Modelo de datos de pedidos
 
-Tablas nuevas:
+Tablas nuevas (las mismas que usa `docs/plan-productos.md` para los productos y pedidos sin hora de los negocios de citas: allá `Product` nace sin `prepMin` y `Order.pickupAt` es opcional):
 
 - **`Product`**: `businessId`, `name`, `description`, `price`, `prepMin` (tiempo de preparación), `category`, `imageKey`, `active`. No se asigna a profesionales.
 - **`Order`**: `businessId`, `customerId` (el mismo `Customer` de hoy), `pickupAt` (hora de retiro, UTC), `prepStartsAt` (calculado y guardado: ordena la cocina y permite cambiar después la forma de medir la capacidad sin migrar datos), `status`, `notes`, `manageToken` (enlace para que el cliente vea o cancele, como en `/reserva/[token]`), `createdAt`.

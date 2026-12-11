@@ -1,0 +1,158 @@
+# Productos: sumados a una reserva y pedidos para retirar
+
+Estado: documento de diseño, sin implementar. Nace de un negocio real (un mecánico): vende productos (repuestos, neumáticos, filtros) que no necesitan tiempo de atención ni duración total, y el cliente los retira cuando quiere. A veces van junto a un servicio ("cambio de aceite" + "filtro") y a veces solos.
+
+## Por qué no un servicio de 0 minutos
+
+Se pensó primero en dejar `durationMin` (y `totalMin`) en 0. No sirve:
+
+- Hoy la API no lo acepta (`durationMin` va de 5 a 480).
+- Si se bajara el mínimo, `computeSlots` avanza de a `stepMin`, que es el servicio más corto (`blockFor`): con 0 el ciclo no avanza y el backend se cuelga al pedir disponibilidad. Pasa también si un producto de 0 va junto a un servicio normal.
+- Una reserva de 0 minutos es un `tsrange` vacío: `booking_no_overlap` no la ve chocar con nada y la Agenda mostraría tarjetas sin alto.
+- Igual obligaría al cliente a elegir profesional, día y hora, que es justo lo que el producto no necesita.
+
+Mientras no exista esto, el arreglo sin código es un servicio de 5 minutos, sin duración total, con "Lo retiras cuando quieras dentro del horario" en la descripción.
+
+## Qué entra y qué no
+
+Entra:
+
+1. Un catálogo de **productos** por negocio: nombre, descripción, precio, foto, categoría y subcategorías, orden y activo. Sin duración y sin profesionales.
+2. **Productos sumados a una reserva**: el cliente agrega productos (con cantidad) a una reserva con uno o más servicios. No cambian el bloque de la agenda.
+3. **Pedidos solo de productos**: sin profesional ni hora. El cliente elige productos, deja sus datos y el negocio le avisa cuando está listo para retirar.
+4. Más adelante, **cobrar los pedidos** con Mercado Pago, como las reservas.
+
+No entra: stock e inventario, despacho a domicilio, variantes (talla, medida) dentro de un producto (cada variante es un producto), precio "a consultar", cambiar el contenido de un pedido ya hecho desde el panel.
+
+## Decisiones
+
+- **Cantidad**: sí, por línea, de 1 a `MAX_PRODUCT_QUANTITY` (20). Como mucho `MAX_PRODUCT_LINES` (10) productos distintos por reserva o pedido. No cuentan para `MAX_SERVICES_PER_BOOKING`.
+- **Sin stock**: el dueño desactiva el producto cuando se le acaba, igual que un servicio.
+- **Precio obligatorio** en un producto (un producto sin precio no tiene sentido en un pedido). Se guarda el precio al momento de pedir (`unitPrice`), como `BookingItem.price`.
+- **El pedido no lleva día ni hora**: "lo retiras en el local cuando quieras, dentro del horario". El negocio avisa con "Listo para retirar", que también cubre el caso de un repuesto que hay que encargar.
+- **Los pedidos los ven y manejan solo los dueños**: no son de ningún profesional (`assertOwner`; el profesional recibe 403). El profesional sí ve los productos de sus propias reservas.
+- **El cobro de pedidos queda al final** (PR 4). Hasta entonces se pagan en el local, aunque el negocio cobre las reservas en línea.
+- **Productos y pedidos aparecen solo si el negocio tiene productos activos**: no hay ajuste para encenderlos.
+
+## Relación con `docs/tipos-de-negocio.md`
+
+Ese documento planea `Product`, `Order` y `OrderItem` para los negocios de comida (`Business.mode = ORDERS`). Este plan usa las mismas tablas, para que no haya dos catálogos de productos:
+
+- `Product` nace sin `prepMin`. La comida lo suma después como columna opcional.
+- `Order.pickupAt` nace opcional: el mecánico no lo usa; la comida lo exige (hora de retiro con capacidad por franja).
+- `OrderStatus` parte con lo que necesita el mecánico. La comida agrega `PREPARING`.
+
+Lo que aquí se decide para el pedido sin hora no cambia lo de la comida: allá la diferencia es la hora de retiro y la capacidad, que vienen encima.
+
+## Modelo de datos
+
+Tablas nuevas:
+
+- **`Product`**: `id`, `businessId`, `name`, `description?`, `price` (Int, pesos, obligatorio), `imageKey?`, `category?`, `subcategories String[]`, `position`, `active`, `createdAt`. Mismas reglas de categoría y subcategorías que `Service` (`SERVICE_SUBCATEGORIES_MAX`; sin categoría no hay subcategorías).
+- **`BookingProduct`**: `bookingId`, `productId`, `position`, `quantity`, `unitPrice`. `@@id([bookingId, position])`, `@@unique([bookingId, productId])`, borrado en cascada con la reserva.
+- **`Order`**: `id`, `businessId`, `customerId` (el mismo `Customer` de las reservas, buscado por correo dentro del negocio), `status`, `notes?`, `manageToken @unique`, `pickupAt?` (para la comida; null en el mecánico), `createdAt`, `readyAt?`, `closedAt?` (retirado o cancelado), `cancelReason?`.
+- **`OrderItem`**: `orderId`, `productId`, `position`, `quantity`, `unitPrice`. Mismas llaves que `BookingProduct`.
+- **`OrderStatus`**: `NEW` (recibido) → `READY` (listo para retirar) → `PICKED_UP` (retirado); además `CANCELLED`. El PR 4 suma `PENDING` (por pagar), con el mismo sentido que en `Booking`.
+
+Un producto no se borra: se desactiva (lo referencian reservas y pedidos), igual que un servicio.
+
+`Booking` no cambia: `startsAt`, `endsAt`, `memberId` y `booking_no_overlap` siguen igual, porque los productos no suman tiempo.
+
+## Reglas
+
+### Productos en una reserva
+
+- `POST /public/:slug/bookings` acepta además `products: [{ productId, quantity }]` (opcional). Sin servicios no hay reserva: si viene solo `products`, es un pedido (400 con un mensaje que lo dice, para que un frontend equivocado no cree una reserva vacía).
+- Los productos deben ser activos y del negocio (si no, 400, igual que un servicio inválido). No dependen del profesional.
+- El bloque y la disponibilidad se calculan solo con los servicios (`blockFor`, `computeSlots` sin cambios).
+- Cobro: el total es la suma de los servicios con precio más `unitPrice × quantity` de cada producto. `depositFor` no cambia: recibe la lista de montos. `Payment.total` pasa a decir "servicios y productos". A Mercado Pago siguen yendo solo el monto y "Reserva en {negocio}".
+- Correos (confirmación al cliente, reserva nueva al equipo), push (`newBookingPush` no lleva productos: basta el servicio), Agenda, `/reserva/[token]` y el comprobante muestran los productos con cantidad y precio.
+
+### Pedidos
+
+- Se crean con `POST /public/:slug/orders`: `products`, `name`, `email`, `phone?`, `notes?`. Mismo límite por IP que reservar (20 por minuto), mismo `acceptsBookings` (dueño activo y verificado) y mismo 403 en la demo (no se guarda, para no mostrar datos de quien pidió).
+- Aviso de pedido nuevo: por correo y push a los dueños activos con `newBookingsScope = ALL`. Con `OWN` o `NONE` no llega (un pedido no es de nadie). Nunca a un profesional.
+- Correo al cliente al pedir: qué pidió, total, "te avisaremos cuando esté listo", dirección y horario del local, y el enlace a `/pedido/[token]`.
+- `PATCH /orders/:id/status` (solo dueños):
+  - `NEW` → `READY`: le avisa al cliente por correo que puede retirarlo, **una sola vez** (`updateMany` condicional, como el servicio listo). Guarda `readyAt`.
+  - `NEW` o `READY` → `PICKED_UP`: guarda `closedAt`.
+  - `NEW` o `READY` → `CANCELLED`, con `reason` opcional: le avisa al cliente, una vez.
+  - `READY` → `NEW`: por si se marcó por error (sin correo).
+  - Cualquier otro cambio responde 409.
+- El cliente ve su pedido en `/pedido/[token]` (`GET /public/orders/:token`) y lo cancela mientras esté `NEW` o `READY` (`POST /public/orders/:token/cancel`). Al cancelar se avisa por correo a los dueños, una vez: a diferencia de una reserva, el negocio puede haber encargado el repuesto y no tiene una agenda donde verlo.
+- Un pedido `READY` que nadie retira no vence solo: queda en la lista con los días que lleva esperando.
+
+### Permisos
+
+- `GET /products`: los dos roles (el profesional, en solo lectura, como los servicios). Crear, editar, ordenar y fotos: solo dueños.
+- `/orders/*`: solo dueños (403 al profesional, 404 con otro negocio).
+- Todas las rutas nuevas van en `PANEL_ROUTES` o `PUBLIC_ROUTES` de `api-isolation.spec.ts`.
+
+## API
+
+Panel:
+
+- `GET /products`, `POST /products`, `PATCH /products/:id`.
+- `POST /products/:id/image`, `DELETE /products/:id/image` (R2, igual que la foto de un servicio).
+- `PUT /products/order` (`ids`: todos los productos del negocio, como `PUT /services/order`).
+- `GET /orders?status=` (por defecto `NEW` y `READY`, los más antiguos primero), `PATCH /orders/:id/status`.
+
+Públicas:
+
+- `GET /public/:slug` suma `products` (solo los activos, en su orden, con `imageUrl`).
+- `POST /public/:slug/bookings` suma `products`.
+- `POST /public/:slug/orders`, `GET /public/orders/:token`, `POST /public/orders/:token/cancel`.
+
+## Página pública
+
+- Los productos van en su propio bloque después de los servicios, titulado "Productos", con sus categorías armadas igual (`publicTree`, `CategoryButton`). Cada tarjeta lleva foto, nombre, precio y un selector de cantidad (− 1 +, botones de 40 px en el celular).
+- El resumen de lo elegido junta servicios y productos.
+  - **Con al menos un servicio**: el flujo de siempre (profesional, día y hora); los productos se ven en el resumen, el formulario y el comprobante.
+  - **Solo productos**: se salta profesional y hora y va directo a los datos. El botón dice "Hacer pedido" (o "Pagar $X y pedir" en el PR 4). La confirmación es un comprobante sin hora: "Pedido recibido", los productos y "Te avisaremos cuando esté listo para retirar".
+- `/pedido/[token]`: estado (Recibido, Listo para retirar, Retirado, Cancelado), productos, total, dirección (`mapsUrl`), teléfono (`PhoneLink`) y "Cancelar pedido".
+- Se revisa en los dos estilos (clásico y Vitrina) y desde 280 px, como toda la página pública. Es una pantalla para clientes: va con el skill `frontend-design:frontend-design`.
+
+## Panel
+
+La barra de abajo del celular ya tiene seis pestañas: no se suman dos más.
+
+- **Productos dentro de Servicios**: arriba, un selector "Servicios | Productos". El formulario de producto es el de servicio sin duraciones ni profesionales, con el precio obligatorio (`PriceInput`) y la foto (`PhotoPicker`). "Ordenar" funciona igual (`ServiceOrder`).
+- **Pedidos desde la Agenda**: a los dueños, si hay pedidos `NEW` o `READY`, la Agenda muestra arriba una franja "3 pedidos por retirar" que lleva a `/dashboard/orders`. Esa pantalla es una lista con tarjetas como las de la Agenda: cliente, contacto, productos, total, notas, cuánto lleva y los botones "Listo para retirar", "Retirado" y "Cancelar" (con diálogo, como cancelar una reserva). Si el profesional entra a esa dirección, lo lleva a la Agenda.
+- **Agenda**: una reserva con productos los lista debajo de los servicios ("+ Filtro de aceite × 1").
+- La push de pedido nuevo abre `/dashboard/orders`.
+
+Rutas nuevas del frontend: `/pedido/[token]` (y `pedido` en `RESERVED_SLUGS`; también `pedidos` y `productos`, por si acaso). `/dashboard/orders` queda dentro del panel.
+
+## Privacidad y términos
+
+Se guarda un dato nuevo de los clientes (qué productos pidieron). Por la regla de `CLAUDE.md`, se actualizan `/privacidad` y `/terminos` y su fecha: el negocio sigue siendo el responsable y Reservahoy el encargado. No hay proveedor nuevo. En el PR 4, el cobro de pedidos entra en "Pagos al reservar" (`/terminos#pagos`).
+
+## Cobro de pedidos (PR 4)
+
+- `Payment.bookingId` pasa a opcional y se suma `orderId` opcional, con un `CHECK` de que va exactamente uno.
+- Un pedido de un negocio que cobra nace `PENDING` con su `Payment` y la order de Mercado Pago. No retiene una hora, pero vence igual (`ORDER_TTL_MIN`): sin pago, pasa a `CANCELLED`.
+- El aviso de Mercado Pago, la vuelta (`/pago`), "Confirmar sin pago", las devoluciones, los contracargos y los pagos sin pedido siguen las reglas de las reservas (`ChargesService`), ahora para los dos casos. Es el cambio con más riesgo del plan: se hace aparte y con sus pruebas de integración.
+- El abono (`depositPercent`) vale igual para un pedido: el dueño no elige un porcentaje distinto.
+
+## Pruebas
+
+- Integración: productos (CRUD, orden, permisos), reserva con productos (el bloque no cambia, precios guardados, total y abono con productos), pedidos (crear, estados permitidos y 409, correos una sola vez, cancelar con el enlace, demo 403, negocio sin dueño verificado), y en `staff-permissions.int-spec.ts` lo que el profesional puede y no puede.
+- `shared-rules.spec.ts` si el total con cantidades queda en el panel y en el backend.
+- `api-isolation.spec.ts` con todas las rutas nuevas.
+- e2e: el catálogo en el panel (`products.spec.ts`), una reserva con productos y un pedido solo de productos en la página pública (`product-order.spec.ts`), la lista de pedidos y sus estados, `/pedido/[token]`, y `mobile-viewports.spec.ts` con las pantallas nuevas.
+- El seed suma algunos productos a un negocio local para probarlo (no a la demo de producción hasta que esté terminado).
+
+## Orden de los PR
+
+1. **Catálogo**: `Product`, rutas del panel, Productos dentro de Servicios, y `products` en `GET /public/:slug` mostrados en la página pública sin poder elegirlos todavía (o detrás de que haya productos, que en producción nadie tendrá aún).
+2. **Productos en una reserva**: `BookingProduct`, el selector de cantidad, el resumen, correos, Agenda, `/reserva/[token]` y el total y abono del cobro.
+3. **Pedidos**: `Order`, `OrderItem`, el flujo sin hora en la página pública, `/pedido/[token]`, la lista de Pedidos en el panel, correos y push, privacidad y términos.
+4. **Cobro de pedidos** con Mercado Pago.
+
+Cada PR se puede desplegar solo: el panel manda campos nuevos solo si hacen falta, para que un backend anterior no los rechace durante el despliegue.
+
+## Preguntas abiertas
+
+- Si al mecánico le sirve "Listo para retirar" también para avisar que el repuesto llegó, o necesita un estado intermedio ("Encargado").
+- Si el dueño debe poder agregar productos a una reserva desde la Agenda (lo que el cliente compra al llegar). No entra ahora.
+- Recordatorio al cliente de un pedido `READY` sin retirar después de unos días. Podría ir con los recordatorios de reservas que están en pendientes.
