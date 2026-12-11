@@ -151,6 +151,11 @@ export async function deleteUserByEmail(email: string) {
 
 // Borra los mensajes de "Ayuda y sugerencias" de una cuenta: la API no los
 // borra y cuentan para el máximo por hora (5) de cada miembro
+// Productos de prueba: la API los desactiva, pero no los borra
+export async function deleteProduct(id: string) {
+  await db().query(`DELETE FROM "Product" WHERE id = $1`, [id]);
+}
+
 export async function deleteSupportRequestsByEmail(email: string) {
   await db().query(
     `DELETE FROM "SupportRequest" WHERE "memberId" IN (
