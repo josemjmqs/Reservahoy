@@ -42,9 +42,45 @@ if (!['localhost', '127.0.0.1', '::1', '[::1]'].includes(host)) {
 
 const prisma = new PrismaClient();
 
+// Productos para probar el catálogo (docs/plan-productos.md). Solo en este
+// negocio local: no van en demo-business.mts, que también arma la demo de
+// producción, hasta que los clientes puedan pedirlos
+const PRODUCTS = [
+  {
+    name: 'Shampoo sin sulfatos',
+    price: 12990,
+    category: 'Cuidado',
+    subcategories: ['Pelo'],
+    description: '300 ml. Para pelo teñido o con tratamiento',
+  },
+  {
+    name: 'Acondicionador',
+    price: 11990,
+    category: 'Cuidado',
+    subcategories: ['Pelo'],
+  },
+  {
+    name: 'Bálsamo para barba',
+    price: 9990,
+    category: 'Cuidado',
+    subcategories: ['Barba'],
+  },
+  { name: 'Cera mate', price: 8990, category: 'Peinado', subcategories: [] },
+];
+
+async function createProducts(slug: string) {
+  const { id: businessId } = await prisma.business.findUniqueOrThrow({
+    where: { slug },
+  });
+  await prisma.product.createMany({
+    data: PRODUCTS.map((p, position) => ({ ...p, position, businessId })),
+  });
+}
+
 async function main() {
   await removeBusiness(prisma, SEED);
   await createBusiness(prisma, SEED);
+  await createProducts(SEED.slug);
   await recreateDemo(prisma);
   const catalogServices = await createCatalogBusiness(prisma);
 
