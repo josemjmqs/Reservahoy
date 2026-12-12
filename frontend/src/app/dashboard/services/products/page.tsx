@@ -5,6 +5,7 @@ import { api } from "@/lib/api";
 import { Button, Card, Field, Textarea } from "@/components/ui";
 import { removeCatalogImage, uploadCatalogImage } from "@/lib/image";
 import { CatalogGroups } from "@/components/CatalogGroups";
+import { CatalogOrder } from "@/components/CatalogOrder";
 import { CatalogSwitch } from "@/components/CatalogSwitch";
 import { CategoryFields, formPath } from "@/components/CategoryFields";
 import { NameInput } from "@/components/NameInput";
@@ -130,6 +131,8 @@ export default function ProductsPage() {
   const [editingId, setEditingId] = useState<string | null>(null);
   const [edit, setEdit] = useState<ProductForm>(empty);
   const [error, setError] = useState("");
+  // Ordenando productos y categorías (CatalogOrder reemplaza la lista)
+  const [ordering, setOrdering] = useState(false);
   // foto elegida para el producto nuevo; se sube después de crearlo
   const [newPhoto, setNewPhoto] = useState<{
     file: File;
@@ -337,24 +340,41 @@ export default function ProductsPage() {
 
   return (
     <div>
-      <CatalogSwitch current="products" />
+      {!ordering && <CatalogSwitch current="products" />}
       <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
-        <h1 className="text-xl font-semibold tracking-tight">Productos</h1>
-        {!adding && (
-          <Button onClick={() => setAdding(true)}>Nuevo producto</Button>
+        <h1 className="text-xl font-semibold tracking-tight">
+          {ordering ? "Ordenar productos" : "Productos"}
+        </h1>
+        {!adding && !ordering && (
+          <div className="flex flex-wrap gap-2">
+            {products.length > 1 && editingId === null && (
+              <Button
+                variant="secondary"
+                onClick={() => {
+                  setError("");
+                  setOrdering(true);
+                }}
+              >
+                Ordenar
+              </Button>
+            )}
+            <Button onClick={() => setAdding(true)}>Nuevo producto</Button>
+          </div>
         )}
       </div>
 
       {/* Hasta el PR 2 del plan los clientes no los ven: se avisa para que
           nadie los cargue esperando venderlos ya */}
-      <p className="mb-4 rounded-card border border-accent/20 bg-accent-soft p-3 text-sm text-ink">
-        Los productos son lo que vendes y tus clientes retiran, como un
-        repuesto o un shampoo: no tienen duración ni ocupan tu agenda.{" "}
-        <strong className="font-semibold">
-          Por ahora no aparecen en tu página:
-        </strong>{" "}
-        muy pronto tus clientes podrán pedirlos.
-      </p>
+      {!ordering && (
+        <p className="mb-4 rounded-card border border-accent/20 bg-accent-soft p-3 text-sm text-ink">
+          Los productos son lo que vendes y tus clientes retiran, como un
+          repuesto o un shampoo: no tienen duración ni ocupan tu agenda.{" "}
+          <strong className="font-semibold">
+            Por ahora no aparecen en tu página:
+          </strong>{" "}
+          muy pronto tus clientes podrán pedirlos.
+        </p>
+      )}
 
       {adding && (
         <Card className="mb-4">
@@ -381,7 +401,19 @@ export default function ProductsPage() {
 
       {error && <p className="mb-3 text-sm text-red-600">{error}</p>}
 
-      {loaded && products.length === 0 ? (
+      {ordering ? (
+        <CatalogOrder
+          items={products}
+          endpoint="/products/order"
+          noun={["producto", "productos"]}
+          note="Así se verán en tu página cuando tus clientes puedan pedirlos."
+          fallback={NO_CATEGORY}
+          onDone={(saved) => {
+            if (saved) setProducts(saved);
+            setOrdering(false);
+          }}
+        />
+      ) : loaded && products.length === 0 ? (
         <Card className="p-6 text-center text-sm text-gray-500">
           Aún no tienes productos.
         </Card>

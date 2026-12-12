@@ -260,8 +260,13 @@ for (const width of WIDTHS) {
       await page.getByRole("button", { name: "Ordenar" }).click();
       await expect(page.getByRole("heading", { name: "Ordenar servicios" })).toBeVisible();
       await check(page, "Ordenar servicios");
-      // Formulario de producto nuevo, con una subcategoría a la vista
+      // Ordenar productos (la misma pantalla) y el formulario de producto
+      // nuevo, con una subcategoría a la vista
       await page.goto("/dashboard/services/products");
+      await page.getByRole("button", { name: "Ordenar" }).click();
+      await expect(page.getByRole("heading", { name: "Ordenar productos" })).toBeVisible();
+      await check(page, "Ordenar productos");
+      await page.getByRole("button", { name: "Cancelar" }).click();
       await page.getByRole("button", { name: "Nuevo producto" }).click();
       await page.getByRole("combobox", { name: /^Categoría/ }).fill("Repuestos");
       await expect(page.getByRole("combobox", { name: /^Subcategoría/ })).toBeVisible();

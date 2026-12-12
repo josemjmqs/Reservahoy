@@ -6,6 +6,7 @@ import {
   Param,
   Patch,
   Post,
+  Put,
   Request,
   UploadedFile,
   UseGuards,
@@ -13,6 +14,7 @@ import {
 } from '@nestjs/common';
 import { FileInterceptor } from '@nestjs/platform-express';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
+import { CatalogOrderDto } from '../catalog/catalog-order.dto';
 import { CreateProductDto } from './dto/create-product.dto';
 import { UpdateProductDto } from './dto/update-product.dto';
 import { ProductsService } from './products.service';
@@ -37,6 +39,13 @@ export class ProductsController {
   @Post()
   create(@Request() req: AuthenticatedRequest, @Body() dto: CreateProductDto) {
     return this.products.create(req.user.userId, dto);
+  }
+
+  // Todos los productos del negocio, también los desactivados, en el orden
+  // nuevo
+  @Put('order')
+  reorder(@Request() req: AuthenticatedRequest, @Body() dto: CatalogOrderDto) {
+    return this.products.reorder(req.user.userId, dto);
   }
 
   @Patch(':id')

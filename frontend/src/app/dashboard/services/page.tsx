@@ -16,7 +16,7 @@ import { CatalogSwitch } from "@/components/CatalogSwitch";
 import { NameInput } from "@/components/NameInput";
 import { DurationInput } from "@/components/DurationInput";
 import { ServiceThumb } from "@/components/ServiceThumb";
-import { ServiceOrder } from "@/components/ServiceOrder";
+import { CatalogOrder } from "@/components/CatalogOrder";
 import { categoryPath } from "@/lib/services";
 import { scrollFieldUp } from "@/lib/scroll-field";
 import type { Service } from "@/lib/types";
@@ -164,7 +164,7 @@ export default function ServicesPage() {
   // arriba (en el celular el formulario ocupa más de una pantalla)
   const [adding, setAdding] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
-  // Ordenando servicios y categorías (ServiceOrder reemplaza la lista)
+  // Ordenando servicios y categorías (CatalogOrder reemplaza la lista)
   const [ordering, setOrdering] = useState(false);
   const [edit, setEdit] = useState<ServiceForm>(empty);
   const [error, setError] = useState("");
@@ -446,8 +446,11 @@ export default function ServicesPage() {
       {error && <p className="mb-3 text-sm text-red-600">{error}</p>}
 
       {ordering ? (
-        <ServiceOrder
-          services={services}
+        <CatalogOrder
+          items={services}
+          endpoint="/services/order"
+          noun={["servicio", "servicios"]}
+          note="Así se verán en tu página de reservas."
           fallback={NO_CATEGORY}
           onDone={(saved) => {
             if (saved) setServices(saved);

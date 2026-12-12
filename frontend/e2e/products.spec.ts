@@ -183,3 +183,89 @@ test("crear, editar, desactivar y activar un producto", async ({ page }) => {
     for (const id of api.created) await deleteProduct(id);
   }
 });
+
+// PR 1c: el dueño ordena productos, subcategorías y categorías con flechas,
+// con la misma pantalla que los servicios (CatalogOrder)
+test("ordenar productos y categorías, y cancelar sin guardar", async ({
+  page,
+}) => {
+  await loginAsDemo(page);
+  const ids = async () =>
+    (
+      (await (await page.request.get("/api/products")).json()) as {
+        id: string;
+      }[]
+    ).map((p) => p.id);
+  const original = await ids();
+  const headers = page.locator("section > h2");
+
+  try {
+    await page.goto("/dashboard/services/products");
+    // Cancelar no guarda
+    await page.getByRole("button", { name: "Ordenar" }).click();
+    await page
+      .getByRole("button", { name: "Subir la categoría Peinado" })
+      .click();
+    await page.getByRole("button", { name: "Cancelar" }).click();
+    await expect(headers.nth(0)).toContainText("Cuidado › Pelo");
+    expect(await ids()).toEqual(original);
+
+    await page.getByRole("button", { name: "Ordenar" }).click();
+    await expect(
+      page.getByRole("heading", { name: "Ordenar productos" }),
+    ).toBeVisible();
+    await expect(
+      page.getByText(
+        "Usa las flechas para cambiar el orden de las categorías y de los productos.",
+      ),
+    ).toBeVisible();
+    // Mientras se ordena no se crean productos ni se cambia a Servicios
+    await expect(
+      page.getByRole("button", { name: "Nuevo producto" }),
+    ).toHaveCount(0);
+    await expect(
+      page.getByRole("navigation", { name: "Servicios o productos" }),
+    ).toHaveCount(0);
+
+    // Peinado sube sobre Cuidado; el foco sigue en la flecha
+    const up = page.getByRole("button", { name: "Subir la categoría Peinado" });
+    await up.click();
+    await expect(up).toBeDisabled();
+    await expect(
+      page.getByRole("button", { name: "Bajar la categoría Peinado" }),
+    ).toBeFocused();
+    // Una subcategoría y un producto dentro de la suya
+    await page.getByRole("button", { name: "Subir la categoría Barba" }).click();
+    await page
+      .getByRole("button", { name: "Bajar Shampoo sin sulfatos" })
+      .click();
+    await page.getByRole("button", { name: "Guardar orden" }).click();
+
+    // De vuelta en la lista, con el orden nuevo, y queda guardado
+    await expect(
+      page.getByRole("heading", { name: "Productos", level: 1 }),
+    ).toBeVisible();
+    const expectOrder = async () => {
+      await expect(headers).toHaveText([
+        /^Peinado/,
+        /^Cuidado ›\s*Barba/,
+        /^Cuidado ›\s*Pelo/,
+      ]);
+      const pelo = page.locator("section").filter({
+        has: page.getByRole("heading", { name: /Cuidado ›\s*Pelo/ }),
+      });
+      await expect(pelo.getByRole("listitem").first()).toContainText(
+        "Acondicionador",
+      );
+    };
+    await expectOrder();
+    await page.reload();
+    await expectOrder();
+  } finally {
+    // El negocio demo queda como estaba
+    const res = await page.request.put("/api/products/order", {
+      data: { ids: original },
+    });
+    expect(res.ok()).toBeTruthy();
+  }
+});
