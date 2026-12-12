@@ -94,6 +94,21 @@ describe('registro', () => {
     expect(user.members[0].business.slug).toBe(slug);
     // Sin rubro (un frontend anterior), queda en OTHER
     expect(user.members[0].business.kind).toBe('OTHER');
+    expect(user.members[0].bookable).toBe(true);
+  });
+
+  it('en un negocio de canchas el dueño queda sin atender (las canchas se agregan después)', async () => {
+    const courtsSlug = `${slug}-canchas`;
+    extraSlugs.push(courtsSlug);
+    await register({
+      email: `auth-canchas-${run}@test.local`,
+      slug: courtsSlug,
+      kind: 'COURTS',
+    });
+    const owner = await prisma.member.findFirstOrThrow({
+      where: { business: { slug: courtsSlug } },
+    });
+    expect(owner).toMatchObject({ role: 'OWNER', bookable: false });
   });
 
   it('guarda el rubro elegido al registrarse', async () => {

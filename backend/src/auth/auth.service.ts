@@ -19,6 +19,7 @@ import { RegisterDto } from './dto/register.dto';
 import { LoginDto } from './dto/login.dto';
 import { getMembership } from './membership';
 import { signSession, type SessionUser } from './session';
+import { kindDefaults } from '../business/kind-defaults';
 
 const VERIFY_TTL_MS = 24 * 60 * 60 * 1000; // 24 horas
 const VERIFY_MAX_PER_HOUR = 3;
@@ -76,6 +77,7 @@ export class AuthService {
         data: {
           role: 'OWNER',
           newBookingsScope: 'ALL',
+          bookable: kindDefaults(dto.kind).ownerBookable,
           displayName: dto.name,
           userId: user.id,
           businessId: business.id,

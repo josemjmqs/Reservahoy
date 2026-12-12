@@ -50,11 +50,10 @@ test.beforeAll(async () => {
       data: { name: SERVICE, durationMin: 60, price: 30000 },
     })
   ).json();
-  // El dueño no arrienda: el arriendo queda solo en las dos canchas
+  // El registro de canchas deja al dueño sin atender: el arriendo no le queda
+  // asignado y se suma a las dos canchas
   const [me] = await (await owner.get("/members")).json();
-  expect(
-    (await owner.patch(`/members/${me.id}`, { data: { serviceIds: [] } })).ok(),
-  ).toBe(true);
+  expect(me.bookable).toBe(false);
   for (const displayName of ["Cancha 1", "Cancha 2"]) {
     const court = await (
       await owner.post("/members", {

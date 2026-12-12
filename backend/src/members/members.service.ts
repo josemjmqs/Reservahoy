@@ -63,10 +63,11 @@ export class MembersService {
       data: {
         role: 'STAFF',
         displayName: dto.displayName,
+        bookable: dto.bookable,
         businessId,
         services: { create: serviceIds.map((serviceId) => ({ serviceId })) },
       },
-      select: { id: true, displayName: true },
+      select: { id: true, displayName: true, bookable: true },
     });
   }
 
@@ -94,8 +95,12 @@ export class MembersService {
       if (dto.active === false) await this.revokeAccess(tx, id);
       return tx.member.update({
         where: { id },
-        data: { displayName: dto.displayName, active: dto.active },
-        select: { id: true, displayName: true, active: true },
+        data: {
+          displayName: dto.displayName,
+          active: dto.active,
+          bookable: dto.bookable,
+        },
+        select: { id: true, displayName: true, active: true, bookable: true },
       });
     });
   }

@@ -183,6 +183,39 @@ describe('MembersService', () => {
     expect(await accountOf()).toBe('none');
   });
 
+  it('crea uno que no atiende y lo cambia en los dos sentidos sin perder sus servicios', async () => {
+    const created = await members.create(ownerUserId, {
+      displayName: 'Encargado',
+      serviceIds: [corte],
+      bookable: false,
+    });
+    expect(created.bookable).toBe(false);
+    const listed = (await members.list(ownerUserId)).find(
+      (m) => m.id === created.id,
+    )!;
+    expect(listed.bookable).toBe(false);
+
+    const update = (id: string, dto: object) =>
+      members.update(ownerUserId, id, dto);
+    expect((await update(created.id, { bookable: true })).bookable).toBe(true);
+    // Sin mandarlo, queda como estaba
+    expect((await update(created.id, { displayName: 'Encargada' })).bookable).toBe(
+      true,
+    );
+    expect((await update(ownerMemberId, { bookable: false })).bookable).toBe(
+      false,
+    );
+    expect(await servicesOf(created.id)).toEqual([corte]);
+    await update(ownerMemberId, { bookable: true });
+  });
+
+  it('sin mandar bookable, uno nuevo atiende', async () => {
+    const { bookable } = await members.create(ownerUserId, {
+      displayName: 'Cancha 1',
+    });
+    expect(bookable).toBe(true);
+  });
+
   it('un profesional que no existe responde 404', async () => {
     await expect(
       members.update(ownerUserId, 'no-existe', { displayName: 'X' }),

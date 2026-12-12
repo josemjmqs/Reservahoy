@@ -45,9 +45,9 @@ El aviso de servicio listo (al marcar una reserva Completada) partió como un aj
 - Solo pasan al vocabulario los textos que dependen del rubro: "Guardar", "Cancelar" y las páginas legales (`/privacidad`, `/terminos`) quedan como están.
 - Los correos y los avisos push tienen su propia copia en el backend (`notifications/vocabulary.ts`), con sus propias frases: no se comparan con las del frontend. Lo que sí compara `shared-rules.spec.ts` es que la lista de rubros sea la misma en el frontend, en el backend y en el enum de Prisma.
 
-**Ajustes por defecto.** `kindDefaults(kind)` en el backend da los valores iniciales de los ajustes de un rubro. Se aplican al registrarse; al cambiar de rubro nunca se pisa lo que el dueño ya eligió. No se crea vacío: llega con el primer ajuste que dependa del rubro.
+**Ajustes por defecto.** `kindDefaults(kind)` en el backend da los valores iniciales de los ajustes de un rubro. Se aplican al registrarse; al cambiar de rubro nunca se pisa lo que el dueño ya eligió. Llegó con el primero, que el dueño atienda (`ownerBookable`, en `business/kind-defaults.ts`): en canchas no.
 
-**Estado**: hecho el primer paso completo (PR 1 a 5) y los textos de Canchas ("Textos de cada rubro"). Lo que sigue es decidir los de los demás rubros y el paso de canchas (sección 2).
+**Estado**: hecho el primer paso completo (PR 1 a 5) y los textos de Canchas ("Textos de cada rubro"). En curso el paso de canchas (sección 2, "PR del paso de canchas"); los textos de los demás rubros se deciden después.
 
 **PR**, en orden. Los PR 1 a 4 no cambian nada visible: las e2e que ya existen siguen en verde con los mismos textos, y eso prueba que no se rompió nada. La mezcla del vocabulario se prueba con una unitaria; la e2e de "otro rubro muestra otros textos" llega con el primer rubro que tenga diferencias.
 
@@ -88,7 +88,7 @@ Al registrarse se ponen los ajustes por defecto del rubro (`kindDefaults`); el d
 ### Datos
 
 - `Business.kind`: enum `BusinessKind` (los rubros del primer paso; `FOOD` se suma con los pedidos), por defecto `OTHER` en la migración para los negocios existentes.
-- Se elige en el registro y se cambia en Ajustes (solo el dueño, `PATCH /business`). **Por decidir** si se puede pasar desde o hacia `COURTS` después del registro: ahí no cambian solo los textos, sino quién es reservable (sección 2). Propuesta: entre rubros de personas se cambia libremente; a canchas o desde canchas, solo mientras el negocio no tenga reservas, o no se permite desde el panel.
+- Se elige en el registro y se cambia en Ajustes (solo el dueño, `PATCH /business`). Se cambia libremente, también desde o hacia `COURTS`: quién atiende es un ajuste de cada miembro (`Member.bookable`, sección 2) que el rubro solo pone al registrarse, así que cambiar de rubro cambia solo los textos.
 - Viaja en `/auth/me` (`membership.business.kind`) para que el panel elija los textos, y en `GET /public/:slug` para la página pública.
 
 ## 2. Canchas: lo que se reserva no es una persona
@@ -101,7 +101,7 @@ Lo que no calza es que hoy `Member` es a la vez la persona con cuenta y lo que s
 
 No se crea una tabla de recursos aparte (sería rehacer disponibilidad, reservas, horarios, bloqueos y la Agenda). En un negocio `COURTS`:
 
-- **Las personas** (el dueño, un encargado) son miembros con `bookable: false`: no aparecen para reservar, no tienen horario propio ni servicios. Hoy no se puede crear un miembro no reservable; el registro de un negocio de canchas deja al dueño así.
+- **Las personas** (el dueño, un encargado) son miembros con `bookable: false`: no aparecen para reservar, no tienen horario propio ni servicios. El registro de un negocio de canchas deja al dueño así (`kindDefaults`), y el dueño lo cambia en cada miembro (`bookable` en `POST`/`PATCH /members`). Es un ajuste del miembro, no del rubro: también sirve a un dueño de peluquería que no atiende.
 - **Las canchas** son miembros con `bookable: true` y sin cuenta (`userId` nulo). No se invitan: una cancha nunca tiene cuenta.
 - **Equipo** (en canchas, "Canchas") se divide en dos bloques: las canchas (nombre, arriendos, activar o desactivar) y las personas con acceso (invitar, quitar acceso), que es lo de hoy sin el bloque de servicios.
 
@@ -111,11 +111,22 @@ La disponibilidad ya filtra por `bookable: true` (`AvailabilityService`), así q
 
 Hoy varias reglas suponen que el dueño atiende:
 
-- **Un servicio nuevo queda asignado solo al dueño que lo crea** (`ServicesService.create`). En canchas no serviría: queda asignado a todas las canchas activas (o a ninguna, y se eligen en el formulario).
+- **Un servicio nuevo queda asignado solo al dueño que lo crea** (`ServicesService.create`). Si quien lo crea no atiende, queda en todos los miembros activos que atienden (las canchas), y se quita en Equipo.
 - **Horario** muestra el del miembro: en canchas, el de cada cancha, con un selector de cancha (y "Copiar a todas las canchas", porque suelen tener el mismo).
 - **La Agenda** filtra por profesional: en canchas, por cancha (más adelante, la grilla de "Fuera del rubro").
 - **Avisos de reservas nuevas**: con `OWN` un dueño no reservable no recibiría ninguna. En canchas las opciones son solo "Recibir" (`ALL`) y "No recibir", aunque haya varias canchas activas: hoy esa pantalla cuenta a los otros miembros activos para decidir (`settings/page.tsx`), y debe contar solo a las personas.
 - **Un encargado como `STAFF`** vería una agenda vacía, porque `scopeMemberId` lo limita a lo suyo y no atiende nada. Es el mismo problema que el "rol de recepción" de los pendientes: en canchas hace falta ese rol (ver toda la agenda, confirmar y cancelar, sin tocar arriendos ni canchas). Mientras no exista, un encargado entra como dueño (que es lo que hoy deja la invitación).
+
+### PR del paso de canchas
+
+El código pregunta si el miembro atiende (`bookable`), nunca si el negocio es de canchas.
+
+1. **Miembros que no atienden** (hecho, backend): `bookable` en `POST /members` y `PATCH /members/:id` (solo el dueño; se puede omitir, no `null`), `kindDefaults` con `ownerBookable` (el registro de canchas deja al dueño sin atender) y el servicio nuevo de quien no atiende queda en los que atienden. Un miembro que pasa a no atender conserva sus servicios, su horario y sus reservas (como al desactivarlo), y deja de aparecer para reservar.
+2. **Equipo en dos bloques** (panel): quienes atienden (en canchas, "Canchas") y quienes no atienden ("Personas con acceso": invitar y quitar acceso, sin servicios), agregar en cada uno y pasar a alguien de uno a otro. Con un negocio de canchas en el seed local.
+3. **Horario y Agenda de quien no atiende**: en Horario elige de quién (con "Copiar a todas las canchas"), y la Agenda no lo ofrece en el filtro.
+4. **Avisos de reservas nuevas**: quien no atiende elige solo "Recibir" (`ALL`) o "No recibir"; las tres opciones aparecen si atiende y hay otros que atienden.
+
+Quedan por decidir (sección 9) el aviso de servicio listo (`notifyCompleted`), si una cancha se puede invitar y el rol de recepción.
 
 ### Fuera del rubro
 
@@ -218,6 +229,6 @@ Las reglas de siempre siguen valiendo: `businessId` desde la membresía, rutas n
 ## 9. Decisiones pendientes
 
 - **Aviso de servicio listo**: ¿vuelve a ser un ajuste (`notifyCompleted`), apagado por defecto en canchas? (sección 1)
-- **Cambiar de rubro**: ¿se puede pasar a canchas o desde canchas después del registro, y con qué condiciones? (sección 1, "Datos")
+- **Invitar a una cancha**: hoy cualquier miembro sin cuenta se puede invitar, también una cancha. ¿Se esconde "Invitar" en los que atienden en canchas (un ajuste del negocio, no el rubro) o se deja?
 - **Rol de recepción**: ¿se hace junto con canchas o un encargado entra como dueño mientras tanto? (sección 2)
 - **Piloto**: probar primero con un negocio de canchas real configurado con lo que hay (canchas como profesionales) para confirmar el orden de "Fuera del rubro".
