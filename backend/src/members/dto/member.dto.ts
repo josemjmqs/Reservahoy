@@ -1,5 +1,15 @@
-import { ArrayUnique, IsArray, IsBoolean, IsOptional, IsString, MinLength } from 'class-validator';
+import {
+  ArrayUnique,
+  IsArray,
+  IsBoolean,
+  IsOptional,
+  IsString,
+  MinLength,
+  ValidateIf,
+} from 'class-validator';
 
+// bookable: si recibe reservas. Uno no reservable (el dueño de unas canchas,
+// un encargado) no aparece en la página pública; se puede omitir, pero no null
 export class CreateMemberDto {
   @IsString()
   @MinLength(2)
@@ -10,6 +20,10 @@ export class CreateMemberDto {
   @ArrayUnique()
   @IsString({ each: true })
   serviceIds?: string[];
+
+  @ValidateIf((_, v) => v !== undefined)
+  @IsBoolean()
+  bookable?: boolean;
 }
 
 export class UpdateMemberDto {
@@ -27,4 +41,8 @@ export class UpdateMemberDto {
   @ArrayUnique()
   @IsString({ each: true })
   serviceIds?: string[];
+
+  @ValidateIf((_, v) => v !== undefined)
+  @IsBoolean()
+  bookable?: boolean;
 }

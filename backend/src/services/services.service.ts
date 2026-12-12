@@ -48,9 +48,23 @@ export class ServicesService {
   }
 
   // El servicio nuevo queda asignado a quien lo crea. Con varios dueños no se
-  // asigna a todos (cada uno hace sus servicios); los demás se suman en Equipo
+  // asigna a todos (cada uno hace sus servicios); los demás se suman en Equipo.
+  // Si quien lo crea no atiende (el dueño de unas canchas), queda en todos los
+  // que atienden y están activos (las canchas), y se quita en Equipo
   async create(userId: string, dto: CreateServiceDto) {
     const { businessId, memberId } = await this.ownerMembership(userId);
+    const { bookable } = await this.prisma.member.findUniqueOrThrow({
+      where: { id: memberId },
+      select: { bookable: true },
+    });
+    const assignTo = bookable
+      ? [memberId]
+      : (
+          await this.prisma.member.findMany({
+            where: { businessId, active: true, bookable: true },
+            select: { id: true },
+          })
+        ).map((m) => m.id);
     assertTotal(dto.durationMin, dto.totalMin, dto.totalMaxMin);
     const { category, subcategories, ...rest } = dto;
     // Va al final: el dueño lo mueve después si quiere
@@ -69,7 +83,7 @@ export class ServicesService {
         ),
         description: normalizeText(dto.description) ?? null,
         businessId,
-        members: { create: [{ memberId }] },
+        members: { create: assignTo.map((id) => ({ memberId: id })) },
       },
     });
     return this.withImageUrl(created);

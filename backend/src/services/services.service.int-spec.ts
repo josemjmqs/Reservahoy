@@ -90,6 +90,64 @@ afterAll(async () => {
   await prisma.$disconnect();
 });
 
+describe('a quién queda asignado un servicio nuevo', () => {
+  const assigned = async (serviceId: string) =>
+    (
+      await prisma.memberService.findMany({
+        where: { serviceId },
+        select: { memberId: true },
+      })
+    )
+      .map((m) => m.memberId)
+      .sort();
+
+  it('a quien lo crea, si atiende; si no, a todos los que atienden y están activos', async () => {
+    const owner = await prisma.member.findFirstOrThrow({
+      where: { userId, businessId },
+    });
+    const court = (bookable: boolean, active: boolean, n: string) =>
+      prisma.member.create({
+        data: { role: 'STAFF', displayName: n, bookable, active, businessId },
+      });
+    const [c1, c2] = await Promise.all([
+      court(true, true, 'Cancha 1'),
+      court(true, true, 'Cancha 2'),
+      court(true, false, 'Cancha cerrada'),
+      court(false, true, 'Encargado'),
+    ]);
+    // De otro negocio: no se le asigna
+    await prisma.member.create({
+      data: { role: 'STAFF', displayName: 'Ajena', businessId: otherBusinessId },
+    });
+
+    const mine = await service.create(userId, { name: 'Corte', durationMin: 30 });
+    expect(await assigned(mine.id)).toEqual([owner.id]);
+
+    await prisma.member.update({
+      where: { id: owner.id },
+      data: { bookable: false },
+    });
+    try {
+      const rental = await service.create(userId, {
+        name: 'Futbolito 1 hora',
+        durationMin: 60,
+      });
+      expect(await assigned(rental.id)).toEqual([c1.id, c2.id].sort());
+    } finally {
+      await prisma.member.update({
+        where: { id: owner.id },
+        data: { bookable: true },
+      });
+      await prisma.member.deleteMany({
+        where: {
+          businessId: { in: [businessId, otherBusinessId] },
+          role: 'STAFF',
+        },
+      });
+    }
+  });
+});
+
 describe('descripción de servicios', () => {
   it('guarda la descripción sin espacios sobrantes y respeta los saltos de línea', async () => {
     const s = await service.create(userId, {
