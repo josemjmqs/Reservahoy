@@ -204,6 +204,9 @@ export interface Me {
     memberId: string;
     role: "OWNER" | "STAFF";
     displayName: string;
+    // Si atiende (aparece para reservar). Opcional porque un backend anterior
+    // no lo manda: sin él, atiende
+    bookable?: boolean;
     business: {
       id: string;
       name: string;

@@ -369,6 +369,7 @@ describe('acceso desactivado', () => {
       membership: {
         memberId: ownerMember.id,
         role: 'OWNER',
+        bookable: true,
         business: {
           id: ownerMember.businessId,
           slug,
@@ -389,6 +390,20 @@ describe('acceso desactivado', () => {
       },
     });
     expect(me).not.toHaveProperty('members');
+
+    // Quien no atiende lo sabe por /auth/me (Horario le deja elegir de quién)
+    await prisma.member.update({
+      where: { id: staffMemberId },
+      data: { bookable: false },
+    });
+    try {
+      expect((await auth.me(staffUserId)).membership.bookable).toBe(false);
+    } finally {
+      await prisma.member.update({
+        where: { id: staffMemberId },
+        data: { bookable: true },
+      });
+    }
   });
 
   it('al desactivarlo se cierran sus sesiones y no puede volver a entrar', async () => {

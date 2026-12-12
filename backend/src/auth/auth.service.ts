@@ -122,6 +122,7 @@ export class AuthService {
       where: { id: m.memberId },
       select: {
         displayName: true,
+        bookable: true,
         business: {
           select: { name: true, slug: true, demo: true, kind: true },
         },
@@ -133,6 +134,9 @@ export class AuthService {
         memberId: m.memberId,
         role: m.role,
         displayName: member.displayName,
+        // Si atiende: quien no atiende (el dueño de unas canchas) elige en
+        // Horario de quién es el horario
+        bookable: member.bookable,
         business: { id: m.businessId, ...member.business },
       },
     };
