@@ -7,8 +7,9 @@ import {
 import { closeDb, createAccountToken, deleteBusinessBySlug } from "./db";
 import { bookFirstSlot, workdayFrom } from "./helpers";
 
-// Un negocio de Canchas ve sus propios textos (lib/vocabulary.ts): en el
-// panel, en la página pública y en el aviso al marcar una reserva "Jugada".
+// Un negocio de Canchas ve sus propios textos (lib/vocabulary.ts) en el panel y
+// en la página pública, y funciona a su modo (kindFeatures): "Jugada" no le
+// escribe al cliente y a una cancha no se la invita.
 // Es un negocio propio, creado por la API, para no cambiarle el rubro al demo
 // mientras otras pruebas lo usan. Lo que cada rubro guarda lo revisa
 // backend/src/vocabulary.spec.ts; el correo, notifications.service.spec.ts
@@ -108,7 +109,7 @@ test("el panel de un negocio de canchas habla de canchas y arriendos", async ({
   await expect(page.getByText("60 min · $30.000")).toBeVisible();
 });
 
-test("la página pública y el aviso al marcar Jugada usan los textos de canchas", async ({
+test("la página pública usa los textos de canchas y Jugada no avisa al cliente", async ({
   page,
 }) => {
   await page.goto(`/${slug}`);
@@ -133,15 +134,52 @@ test("la página pública y el aviso al marcar Jugada usan los textos de canchas
   await page.context().addCookies((await owner.storageState()).cookies);
   await page.goto(`/dashboard/agenda?date=${date}`);
   const card = page.getByRole("listitem").filter({ hasText: customer });
-  await card.getByRole("button", { name: "Jugada" }).click();
-  const dialog = page.getByRole("dialog", {
-    name: "Avisar que terminó el arriendo",
-  });
-  await expect(dialog).toContainText(`Le enviaremos a ${customer} un correo a`);
-  await dialog.getByRole("button", { name: "Marcar jugada y avisar" }).click();
-  await expect(dialog).toBeHidden();
-  await expect(page.getByRole("status")).toHaveText(
-    `Le enviamos a ${customer} un correo para agradecerle por venir.`,
+  // En canchas no se le escribe al cliente al terminar (kindFeatures): "Jugada"
+  // la marca directo, sin el diálogo de las fotos ni el aviso del correo
+  const marked = page.waitForResponse(
+    (r) => r.url().includes("/status") && r.request().method() === "PATCH",
   );
+  await card.getByRole("button", { name: "Jugada" }).click();
+  expect((await marked).ok()).toBe(true);
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect(card.getByRole("button", { name: "Jugada" })).toHaveCount(0);
   await expect(card).toContainText("Jugada");
+  await expect(page.getByRole("status")).toHaveCount(0);
+});
+
+test("una cancha nueva trae los arriendos y no se invita; una persona sí", async ({
+  page,
+}) => {
+  // Agregada sin elegir arriendos, por un dueño que no atiende: trae todos los
+  // activos (MembersService.defaultServices)
+  const court = await (
+    await owner.post("/members", { data: { displayName: "Cancha 3" } })
+  ).json();
+  const [service] = await (await owner.get("/services")).json();
+  const members = await (await owner.get("/members")).json();
+  expect(
+    members.find((m: { id: string }) => m.id === court.id).services,
+  ).toEqual([{ serviceId: service.id }]);
+  // Una cancha no entra al panel: invitarla responde 400
+  const invite = await owner.post(`/members/${court.id}/invitation`, {
+    data: { email: `cancha3-${run}@test.local` },
+  });
+  expect(invite.status()).toBe(400);
+  await owner.post("/members", {
+    data: { displayName: "Encargado", bookable: false },
+  });
+
+  await page.context().addCookies((await owner.storageState()).cookies);
+  await page.goto("/dashboard/team");
+  const row = (name: string) =>
+    page.getByRole("listitem").filter({ hasText: name });
+  await expect(row("Cancha 3")).toContainText("1 arriendo");
+  await expect(
+    row("Cancha 3").getByRole("button", { name: "Invitar" }),
+  ).toHaveCount(0);
+  await expect(row("Cancha 3")).not.toContainText("Sin cuenta");
+  await expect(
+    row("Encargado").getByRole("button", { name: "Invitar" }),
+  ).toBeVisible();
+  await expect(row("Encargado")).toContainText("Sin cuenta");
 });

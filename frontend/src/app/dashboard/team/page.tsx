@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { api } from '@/lib/api';
 import { useMe, useVocabulary } from '@/lib/me';
 import { countLabel } from '@/lib/vocabulary';
+import { kindFeatures } from '@/lib/business-kind';
 import { Button, Card, Field, Input, buttonClass } from '@/components/ui';
 import type { Service, TeamMember } from '@/lib/types';
 
@@ -30,6 +31,10 @@ export default function TeamPage() {
   // a cualquiera se le puede quitar el acceso, salvo a uno mismo
   const { membership } = useMe();
   const v = useVocabulary();
+  // En canchas quien atiende es una cancha, que no entra al panel: sin
+  // "Invitar" ni "Sin cuenta" (las personas con acceso sí se invitan)
+  const features = kindFeatures(membership.business.kind);
+  const invitable = (m: TeamMember) => !m.bookable || features.inviteBookable;
   const isMe = (m: TeamMember) => m.id === membership.memberId;
   const [members, setMembers] = useState<TeamMember[]>([]);
   const [services, setServices] = useState<Service[]>([]);
@@ -296,7 +301,7 @@ export default function TeamPage() {
           ) : (
             !m.active && <p className="text-sm text-gray-600">Inactivo</p>
           )}
-          {!isMe(m) && m.active && (
+          {!isMe(m) && m.active && (invitable(m) || m.account !== 'none') && (
             <p className="mt-1 text-sm">
               {m.account === 'active' && (
                 <span className="rounded-full bg-green-50 px-2 py-0.5 text-xs text-green-700">
@@ -317,7 +322,7 @@ export default function TeamPage() {
           )}
         </div>
         <div className="flex flex-wrap gap-2">
-          {m.active && m.account !== 'active' && (
+          {m.active && m.account !== 'active' && invitable(m) && (
             <Button
               variant="secondary"
               className={ACTION}

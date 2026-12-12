@@ -11,6 +11,7 @@ import { JwtService } from '@nestjs/jwt';
 import { Prisma } from '@prisma/client';
 import * as bcrypt from 'bcrypt';
 import { assertOwner, getMembership } from '../auth/membership';
+import { kindFeatures } from '../business/kind-features';
 import { hashToken, newToken } from '../auth/one-time-token';
 import { signSession } from '../auth/session';
 import { NotificationsService } from '../notifications/notifications.service';
@@ -162,7 +163,8 @@ export class InvitationsService {
         displayName: true,
         active: true,
         userId: true,
-        business: { select: { name: true } },
+        bookable: true,
+        business: { select: { name: true, kind: true } },
       },
     });
     if (!member) throw new NotFoundException('Profesional no encontrado');
@@ -189,6 +191,13 @@ export class InvitationsService {
     }
     if (!member.active) {
       throw new BadRequestException('Activa al profesional antes de invitarlo');
+    }
+    // En canchas quien se reserva es una cancha, que no entra al panel: se
+    // invita solo a las personas con acceso (las que no se reservan)
+    if (member.bookable && !kindFeatures(member.business.kind).inviteBookable) {
+      throw new BadRequestException(
+        'En este negocio solo se invita a las personas con acceso',
+      );
     }
     // Una persona pertenece a un solo negocio: un correo con cuenta no se invita
     const taken = await this.prisma.user.findUnique({

@@ -19,8 +19,9 @@ enum PublicStyle {
 }
 
 // Rubro del negocio (docs/tipos-de-negocio.md): elige los textos que ven el
-// panel, la página pública y los correos. El código nunca pregunta por el rubro
-// para decidir qué hacer: pregunta por un ajuste concreto
+// panel, la página pública y los correos, los ajustes por defecto al
+// registrarse (kindDefaults) y lo que cambia en el funcionamiento
+// (kindFeatures). El código pregunta a esas tablas, nunca por el rubro suelto
 enum BusinessKind {
   HAIR // barbería y peluquería
   BEAUTY // estética

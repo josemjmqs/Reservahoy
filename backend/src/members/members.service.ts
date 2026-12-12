@@ -57,7 +57,8 @@ export class MembersService {
     const m = await getMembership(this.prisma, userId);
     assertOwner(m);
     const { businessId } = m;
-    const serviceIds = dto.serviceIds ?? [];
+    const serviceIds =
+      dto.serviceIds ?? (await this.defaultServices(m.memberId, dto.bookable));
     await this.assertServices(businessId, serviceIds);
     return this.prisma.member.create({
       data: {
@@ -69,6 +70,24 @@ export class MembersService {
       },
       select: { id: true, displayName: true, bookable: true },
     });
+  }
+
+  // Servicios de alguien nuevo que atiende, si no se eligen: ninguno (el
+  // dueño marca cuáles hace), salvo que quien lo agrega no atienda (el dueño de
+  // unas canchas): entonces todos los activos, como un servicio nuevo queda en
+  // todos los que atienden (ServicesService.create). Se quitan en Equipo
+  private async defaultServices(creatorId: string, bookable?: boolean) {
+    if (bookable === false) return [];
+    const creator = await this.prisma.member.findUniqueOrThrow({
+      where: { id: creatorId },
+      select: { bookable: true, businessId: true },
+    });
+    if (creator.bookable) return [];
+    const services = await this.prisma.service.findMany({
+      where: { businessId: creator.businessId, active: true },
+      select: { id: true },
+    });
+    return services.map((s) => s.id);
   }
 
   async update(userId: string, id: string, dto: UpdateMemberDto) {

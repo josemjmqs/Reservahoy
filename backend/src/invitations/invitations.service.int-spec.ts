@@ -79,12 +79,6 @@ beforeAll(async () => {
       businessId: otherBusinessId,
     },
   });
-  const staff = async (displayName: string, extra = {}) =>
-    (
-      await prisma.member.create({
-        data: { role: 'STAFF', displayName, businessId, ...extra },
-      })
-    ).id;
   ids.beto = await staff('Beto');
   ids.caro = await staff('Caro');
   ids.inactive = await staff('Inactivo', { active: false });
@@ -110,6 +104,13 @@ afterAll(async () => {
   await prisma.business.deleteMany({ where: { id: { in: businesses } } });
   await prisma.$disconnect();
 });
+
+const staff = async (displayName: string, extra = {}) =>
+  (
+    await prisma.member.create({
+      data: { role: 'STAFF', displayName, businessId, ...extra },
+    })
+  ).id;
 
 const invitationsOf = (memberId: string) =>
   prisma.memberInvitation.findMany({
@@ -196,6 +197,30 @@ describe('invitar', () => {
     await expect(
       invitations.create(users.owner, ids.inactive, mail('inactivo')),
     ).rejects.toBeInstanceOf(BadRequestException);
+  });
+
+  it('en canchas no se invita a una cancha, pero sí a una persona con acceso', async () => {
+    await prisma.business.update({
+      where: { id: businessId },
+      data: { kind: 'COURTS' },
+    });
+    try {
+      const court = await staff('Cancha 1');
+      await expect(
+        invitations.create(users.owner, court, mail('cancha')),
+      ).rejects.toThrow(
+        'En este negocio solo se invita a las personas con acceso',
+      );
+      expect(await invitationsOf(court)).toEqual([]);
+      const person = await staff('Encargado', { bookable: false });
+      await invitations.create(users.owner, person, mail('encargado'));
+      expect(await invitationsOf(person)).toHaveLength(1);
+    } finally {
+      await prisma.business.update({
+        where: { id: businessId },
+        data: { kind: 'OTHER' },
+      });
+    }
   });
 
   it('un correo que ya tiene cuenta no se invita (409)', async () => {

@@ -1,5 +1,9 @@
 import { BookingStatus, BusinessKind } from '@prisma/client';
-import { BUSINESS_KINDS } from '../../frontend/src/lib/business-kind';
+import {
+  BUSINESS_KINDS,
+  kindFeatures as panelKindFeatures,
+} from '../../frontend/src/lib/business-kind';
+import { kindFeatures } from './business/kind-features';
 import { dayError } from '../../frontend/src/lib/hours';
 import { mapsUrl as frontendMapsUrl } from '../../frontend/src/lib/maps';
 import {
@@ -42,6 +46,12 @@ describe('reglas repetidas en el frontend', () => {
     expect(BUSINESS_KINDS.map((k) => k.value)).toEqual(
       Object.values(BusinessKind),
     );
+  });
+
+  it('el panel cambia lo mismo que el backend en cada rubro', () => {
+    for (const kind of [...Object.values(BusinessKind), undefined]) {
+      expect(panelKindFeatures(kind)).toEqual(kindFeatures(kind));
+    }
   });
 
   it('depositFor calcula el mismo abono que se cobra', () => {

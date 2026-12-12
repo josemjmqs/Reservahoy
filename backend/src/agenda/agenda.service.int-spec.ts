@@ -592,6 +592,54 @@ describe('AgendaService.updateStatus', () => {
     });
   });
 
+  // En canchas no hay nada que avisar al terminar (kindFeatures)
+  describe('un rubro sin el correo de servicio listo', () => {
+    const asCourts = async <T>(fn: () => Promise<T>) => {
+      await prisma.business.update({
+        where: { id: businessId },
+        data: { kind: 'COURTS' },
+      });
+      try {
+        return await fn();
+      } finally {
+        await prisma.business.update({
+          where: { id: businessId },
+          data: { kind: 'OTHER' },
+        });
+      }
+    };
+
+    beforeEach(async () => {
+      await settle();
+      completed.length = 0;
+    });
+
+    it('completar la deja completada sin escribirle al cliente', async () => {
+      const id = await book('03:00');
+      expect(
+        await asCourts(() =>
+          service.updateStatus(ownerUserId, id, 'COMPLETED'),
+        ),
+      ).toEqual({ id, status: 'COMPLETED' });
+      await settle();
+      expect(completed).toEqual([]);
+      const saved = await prisma.booking.findUniqueOrThrow({ where: { id } });
+      expect(saved.status).toBe('COMPLETED');
+    });
+
+    it('completar con fotos responde que no se le avisó', async () => {
+      const id = await book('09:00');
+      const jpg = Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0, 0x10]);
+      expect(
+        await asCourts(() =>
+          service.complete(ownerUserId, id, [{ buffer: jpg }]),
+        ),
+      ).toEqual({ id, status: 'COMPLETED', notified: false });
+      await settle();
+      expect(completed).toEqual([]);
+    });
+  });
+
   // Completar desde el diálogo de la agenda, con fotos (otro día, para no
   // pisar las horas de las pruebas de arriba)
   describe('complete', () => {

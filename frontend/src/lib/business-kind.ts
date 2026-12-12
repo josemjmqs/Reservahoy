@@ -12,3 +12,31 @@ export const BUSINESS_KINDS = [
 ] as const;
 
 export type BusinessKind = (typeof BUSINESS_KINDS)[number]["value"];
+
+// Lo que cambia en el funcionamiento según el rubro: la misma tabla que
+// kindFeatures del backend (backend/src/business/kind-features.ts; iguales:
+// shared-rules.spec.ts). Las pantallas preguntan por la función, nunca por el
+// rubro suelto
+export interface KindFeatures {
+  // Correo al cliente al completar: sin él, "Completada" (en canchas,
+  // "Jugada") la marca directo, sin el diálogo de las fotos
+  completedEmail: boolean;
+  // Si se puede invitar al panel a quien atiende: en canchas, una cancha no
+  // tiene "Invitar" (las personas con acceso sí)
+  inviteBookable: boolean;
+}
+
+const DEFAULT_FEATURES: KindFeatures = {
+  completedEmail: true,
+  inviteBookable: true,
+};
+
+const FEATURES_BY_KIND: Partial<Record<BusinessKind, Partial<KindFeatures>>> = {
+  COURTS: { completedEmail: false, inviteBookable: false },
+};
+
+export function kindFeatures(
+  kind: BusinessKind | null | undefined,
+): KindFeatures {
+  return { ...DEFAULT_FEATURES, ...(kind && FEATURES_BY_KIND[kind]) };
+}

@@ -245,11 +245,48 @@ describe('MembersService', () => {
     }
   });
 
-  it('sin mandar bookable, uno nuevo atiende', async () => {
-    const { bookable } = await members.create(ownerUserId, {
+  it('sin mandar bookable, uno nuevo atiende (y sin servicios, si quien lo agrega atiende)', async () => {
+    const { id, bookable } = await members.create(ownerUserId, {
       displayName: 'Cancha 1',
     });
     expect(bookable).toBe(true);
+    expect(await servicesOf(id)).toEqual([]);
+  });
+
+  // Como un servicio nuevo queda en todos los que atienden
+  // (ServicesService.create): el dueño de unas canchas no tiene que marcar los
+  // arriendos en cada cancha que agrega
+  it('agregado por un dueño que no atiende, uno que atiende trae los servicios activos', async () => {
+    const inactive = await prisma.service.create({
+      data: { name: 'Ya no', durationMin: 30, businessId, active: false },
+    });
+    await prisma.member.update({
+      where: { id: ownerMemberId },
+      data: { bookable: false },
+    });
+    try {
+      const court = await members.create(ownerUserId, {
+        displayName: 'Cancha 2',
+      });
+      expect(await servicesOf(court.id)).toEqual([corte, barba].sort());
+      // Lo que se elige se respeta, y a quien no atiende no se le asigna nada
+      const chosen = await members.create(ownerUserId, {
+        displayName: 'Cancha 3',
+        serviceIds: [corte],
+      });
+      expect(await servicesOf(chosen.id)).toEqual([corte]);
+      const person = await members.create(ownerUserId, {
+        displayName: 'Encargada',
+        bookable: false,
+      });
+      expect(await servicesOf(person.id)).toEqual([]);
+    } finally {
+      await prisma.member.update({
+        where: { id: ownerMemberId },
+        data: { bookable: true },
+      });
+      await prisma.service.delete({ where: { id: inactive.id } });
+    }
   });
 
   it('un profesional que no existe responde 404', async () => {
