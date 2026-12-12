@@ -45,6 +45,7 @@ beforeAll(async () => {
         slug: `int-manage-${run}`,
         phone: '+56 2 2222 2222',
         address: 'Av. Matta 100, Santiago',
+        kind: 'MECHANIC',
       },
     })
   ).id;
@@ -90,6 +91,7 @@ describe('ManageBookingService', () => {
       timezone: 'America/Santiago',
       phone: '+56 2 2222 2222',
       address: 'Av. Matta 100, Santiago',
+      kind: 'MECHANIC',
     });
     expect(view).not.toHaveProperty('customer');
     expect(view).not.toHaveProperty('manageToken');

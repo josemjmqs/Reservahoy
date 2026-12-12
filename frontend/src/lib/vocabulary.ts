@@ -2,8 +2,9 @@ import type { BusinessKind } from "./business-kind";
 
 // Textos que dependen del rubro del negocio (docs/tipos-de-negocio.md). Van
 // como frases enteras, no palabras sueltas: en español cambian el género y el
-// número ("Ningún profesional" / "Ninguna cancha"). Las pantallas los leen con
-// useVocabulary() (lib/me.tsx) en el panel. Solo entran las frases que nombran
+// número ("Ningún profesional" / "Ninguna cancha"). El panel los lee con
+// useVocabulary() (lib/me.tsx) y las páginas que ven los clientes con
+// vocabularyFor(kind), con el rubro que trae la API. Solo entran las frases que nombran
 // a quien atiende, al equipo, los servicios o "Completada"; "Guardar",
 // "Cancelar", las páginas legales y los textos de Mercado Pago no. Sin React
 // ni dependencias, para que el backend pueda importarlo en sus pruebas
@@ -45,6 +46,16 @@ export interface Vocabulary {
   servicePhotoFailed: string;
   // Estado COMPLETED de una reserva y su botón
   completed: string;
+  // Página pública y de la reserva
+  todayOpenFrom: string; // "Hoy atiende de 10:00 a 19:00"
+  todayClosed: string;
+  // [singular, plural] con mayúscula: la fila "Servicios" del comprobante
+  serviceLabel: [string, string];
+  servicesInRow: string; // "2 servicios seguidos · 1 h 30 min"
+  sameMemberNote: string;
+  noMemberForServices: string;
+  noServicesAvailable: string;
+  unpricedServicesNote: string;
   // Ajustes: correo y avisos de reservas nuevas
   allBookingsHint: string;
   ownBookings: string;
@@ -86,6 +97,15 @@ export const DEFAULT_VOCABULARY: Vocabulary = {
   servicePhotoAlt: "Foto del servicio",
   servicePhotoFailed: "El servicio se creó, pero la foto no se pudo subir",
   completed: "Completada",
+  todayOpenFrom: "Hoy atiende de",
+  todayClosed: "Hoy no atiende",
+  serviceLabel: ["Servicio", "Servicios"],
+  servicesInRow: "servicios seguidos",
+  sameMemberNote: "Se hacen seguidos, en este orden y con un mismo profesional.",
+  noMemberForServices:
+    "Ningún profesional hace todos estos servicios en una misma visita. Quita alguno o resérvalos por separado.",
+  noServicesAvailable: "Sin servicios disponibles.",
+  unpricedServicesNote: "Los servicios sin precio se pagan en el local.",
   allBookingsHint: "Las de cualquier profesional.",
   ownBookings: "Solo las que atiendo yo",
   bookingEmailDetails:

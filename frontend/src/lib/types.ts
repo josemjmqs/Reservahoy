@@ -47,6 +47,9 @@ export interface PublicBusiness {
   brandColor: string | null;
   // Sin el campo (backend anterior), el clásico
   publicStyle?: PublicStyle;
+  // Rubro: los textos de la página (vocabularyFor). Opcional porque un backend
+  // anterior no lo manda
+  kind?: BusinessKind;
   logoUrl: string | null; // el recorte circular (estilo clásico)
   // El original con su proporción, para la Vitrina; null en un logo subido
   // antes de guardarlo (y sin el campo en un backend anterior): se usa logoUrl
@@ -158,6 +161,9 @@ export interface ManagedBooking {
     timezone: string;
     phone: string | null;
     address: string | null;
+    // Rubro: los textos de la página (vocabularyFor). Opcional porque un
+    // backend anterior no lo manda
+    kind?: BusinessKind;
   };
   // El cobro al reservar, si hubo; la dirección para pagar solo mientras está
   // por pagar

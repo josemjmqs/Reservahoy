@@ -8,6 +8,7 @@ import { capitalize, formatTime, formatTotal } from '@/lib/format';
 import { mapsUrl } from '@/lib/maps';
 import { formatPrice, payBy } from '@/lib/payments';
 import type { BookingStatus, ManagedBooking } from '@/lib/types';
+import { vocabularyFor } from '@/lib/vocabulary';
 
 const LABELS: Record<BookingStatus, string> = {
   PENDING: 'Pendiente',
@@ -112,6 +113,8 @@ export default function ManageBookingPage({
   if (!booking) return <p className="p-6 text-gray-600">Cargando...</p>;
 
   const tz = booking.business.timezone;
+  const v = vocabularyFor(booking.business.kind);
+  const labels = { ...LABELS, COMPLETED: v.completed };
   const day = new Date(booking.startsAt).toLocaleDateString('es-CL', {
     weekday: 'long',
     day: 'numeric',
@@ -150,7 +153,7 @@ export default function ManageBookingPage({
           <span
             className={`shrink-0 rounded-full px-2.5 py-0.5 text-xs font-medium ring-1 ring-inset ${BADGE[booking.status]}`}
           >
-            {unpaid ? 'Por pagar' : LABELS[booking.status]}
+            {unpaid ? 'Por pagar' : labels[booking.status]}
           </span>
         </div>
 

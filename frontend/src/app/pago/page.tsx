@@ -16,6 +16,7 @@ import {
   type PaymentReturn,
 } from "@/lib/payment-return";
 import type { ManagedBooking } from "@/lib/types";
+import { vocabularyFor } from "@/lib/vocabulary";
 
 // La vuelta desde Mercado Pago (docs/plan-pagos.md): pague o no, Mercado Pago
 // trae al cliente aquí. La reserva se busca en este navegador (a Mercado Pago
@@ -183,7 +184,9 @@ export default function PaymentReturnPage() {
 
   const rows: { label: string; value: React.ReactNode }[] = [
     {
-      label: booking.services.length > 1 ? "Servicios" : "Servicio",
+      label: vocabularyFor(booking.business.kind).serviceLabel[
+        booking.services.length > 1 ? 1 : 0
+      ],
       value: booking.services.map((s) => s.name).join(" + "),
     },
   ];
