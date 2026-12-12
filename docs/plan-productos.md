@@ -1,6 +1,6 @@
 # Productos: sumados a una reserva y pedidos para retirar
 
-Estado: PR 1 hecho (1a backend del catálogo, 1b panel y 1c ordenar); el resto, sin implementar. Nace de un negocio real (un mecánico): vende productos (repuestos, neumáticos, filtros) que no necesitan tiempo de atención ni duración total, y el cliente los retira cuando quiere. A veces van junto a un servicio ("cambio de aceite" + "filtro") y a veces solos.
+Estado: PR 1 hecho (1a backend del catálogo, 1b panel y 1c ordenar) y PR 2a (backend de la reserva con productos); el resto, sin implementar. Nace de un negocio real (un mecánico): vende productos (repuestos, neumáticos, filtros) que no necesitan tiempo de atención ni duración total, y el cliente los retira cuando quiere. A veces van junto a un servicio ("cambio de aceite" + "filtro") y a veces solos.
 
 ## Por qué no un servicio de 0 minutos
 
@@ -63,7 +63,7 @@ Un producto no se borra: se desactiva (lo referencian reservas y pedidos), igual
 ### Productos en una reserva
 
 - `POST /public/:slug/bookings` acepta además `products: [{ productId, quantity }]` (opcional). Sin servicios no hay reserva: si viene solo `products`, es un pedido (400 con un mensaje que lo dice, para que un frontend equivocado no cree una reserva vacía).
-- Los productos deben ser activos y del negocio (si no, 400, igual que un servicio inválido). No dependen del profesional.
+- Los productos deben ser activos y del negocio (si no, 404, igual que un servicio inválido); un producto repetido, 400. No dependen del profesional.
 - El bloque y la disponibilidad se calculan solo con los servicios (`blockFor`, `computeSlots` sin cambios).
 - Cobro: el total es la suma de los servicios con precio más `unitPrice × quantity` de cada producto. `depositFor` no cambia: recibe la lista de montos. `Payment.total` pasa a decir "servicios y productos". A Mercado Pago siguen yendo solo el monto y "Reserva en {negocio}".
 - Correos (confirmación al cliente, reserva nueva al equipo), push (`newBookingPush` no lleva productos: basta el servicio), Agenda, `/reserva/[token]` y el comprobante muestran los productos con cantidad y precio.
