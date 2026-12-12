@@ -115,15 +115,25 @@ describe('scopeMemberId', () => {
 });
 
 describe('un rol que no es dueño', () => {
-  // Si algún día se agrega un rol (ej. recepción), parte con permisos limitados
+  // Si algún día se agrega un rol, parte con permisos limitados hasta que se
+  // lo sume a la tabla de permisos (can)
   it('no se considera dueño y queda limitado a sí mismo', async () => {
     const owner = await getMembership(db, userIds.owner);
-    const other = { ...owner, role: 'RECEPTION' as MemberRole };
+    const other = { ...owner, role: 'NEW_ROLE' as MemberRole };
     expect(isOwner(owner)).toBe(true);
     expect(isOwner(other)).toBe(false);
     expect(() => assertOwner(other)).toThrow(ForbiddenException);
     expect(scopeMemberId(other)).toBe(owner.memberId);
     expect(() => scopeMemberId(other, 'otro')).toThrow(NotFoundException);
+  });
+
+  // Recepción ve la agenda de todos (wholeAgenda), pero no es dueña
+  it('recepción consulta a cualquiera, pero no pasa assertOwner', async () => {
+    const owner = await getMembership(db, userIds.owner);
+    const reception = { ...owner, role: 'RECEPTION' as MemberRole };
+    expect(scopeMemberId(reception)).toBeUndefined();
+    expect(scopeMemberId(reception, 'cualquiera')).toBe('cualquiera');
+    expect(() => assertOwner(reception)).toThrow(ForbiddenException);
   });
 });
 

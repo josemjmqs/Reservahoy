@@ -181,10 +181,14 @@ export interface ManagedPayment {
   refundedAmount?: number;
 }
 
+// RECEPTION ve toda la agenda sin atender (docs/plan-recepcion.md). Qué puede
+// cada uno se decide con isOwner, nunca comparando con un rol
+export type MemberRole = "OWNER" | "STAFF" | "RECEPTION";
+
 export interface TeamMember {
   id: string;
   displayName: string;
-  role: "OWNER" | "STAFF";
+  role: MemberRole;
   bookable: boolean;
   active: boolean;
   services: { serviceId: string }[];
@@ -202,7 +206,7 @@ export interface Me {
   emailVerifiedAt: string | null;
   membership: {
     memberId: string;
-    role: "OWNER" | "STAFF";
+    role: MemberRole;
     displayName: string;
     // Si atiende (aparece para reservar). Opcional porque un backend anterior
     // no lo manda: sin él, atiende

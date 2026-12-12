@@ -17,6 +17,7 @@ import {
   AvailabilityService,
   blockFor,
 } from '../availability/availability.service';
+import { rolesWith } from '../auth/membership';
 import { PrismaService } from '../prisma/prisma.service';
 import { BookingProductDto, CreateBookingDto } from './dto/create-booking.dto';
 import { NotificationsService } from '../notifications/notifications.service';
@@ -318,9 +319,10 @@ export class BookingsService {
 
   // Avisa por correo, y con un push a los equipos donde activó los avisos, a
   // los miembros activos y con cuenta según su preferencia (newBookingsScope):
-  // los dueños con ALL reciben todas; el profesional de la reserva, con ALL u
-  // OWN. ALL solo vale para un dueño: un profesional no recibe datos de
-  // clientes de otros. El push no lleva datos del cliente (newBookingPush).
+  // los dueños y recepción con ALL reciben todas; el profesional de la
+  // reserva, con ALL u OWN. ALL solo vale para quien tiene allBookingNotices:
+  // un profesional no recibe datos de clientes de otros. El push no lleva
+  // datos del cliente (newBookingPush).
   // Nunca lanza: un fallo aquí no debe romper la reserva
   async notifyStaff(bookingId: string): Promise<void> {
     try {
@@ -346,7 +348,10 @@ export class BookingsService {
           active: true,
           userId: { not: null },
           OR: [
-            { role: 'OWNER', newBookingsScope: 'ALL' },
+            {
+              role: { in: rolesWith('allBookingNotices') },
+              newBookingsScope: 'ALL',
+            },
             { id: booking.memberId, newBookingsScope: { in: ['ALL', 'OWN'] } },
           ],
         },
@@ -370,7 +375,8 @@ export class BookingsService {
             timezone: booking.business.timezone,
           }),
         ),
-        // Quien la atiende la ve sin su nombre; los dueños, con el del profesional
+        // Quien la atiende la ve sin su nombre; los demás (dueños y recepción),
+        // con el del profesional
         ...[true, false].map((own) =>
           this.push.notify(
             recipients

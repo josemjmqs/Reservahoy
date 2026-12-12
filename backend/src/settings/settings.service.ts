@@ -1,6 +1,6 @@
-import { Injectable } from '@nestjs/common';
+import { ForbiddenException, Injectable } from '@nestjs/common';
 import type { NotifyScope } from '@prisma/client';
-import { assertOwner, getMembership } from '../auth/membership';
+import { can, getMembership } from '../auth/membership';
 import { PrismaService } from '../prisma/prisma.service';
 
 // Preferencias del usuario dentro de su negocio (su membresía)
@@ -29,13 +29,12 @@ export class SettingsService {
     };
   }
 
-  // Recibir todas las reservas del negocio es solo de un dueño: un profesional
-  // no recibe datos de clientes de otros
+  // Recibir todas las reservas del negocio es de un dueño o de recepción
+  // (allBookingNotices): un profesional no recibe datos de clientes de otros
   async update(userId: string, newBookings: NotifyScope) {
     const { membership, member } = await this.getMember(userId);
-    if (newBookings === 'ALL') {
-      assertOwner(
-        membership,
+    if (newBookings === 'ALL' && !can(membership, 'allBookingNotices')) {
+      throw new ForbiddenException(
         'Solo un dueño puede recibir todas las reservas del negocio',
       );
     }

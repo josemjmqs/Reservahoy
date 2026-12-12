@@ -5,7 +5,6 @@ import {
   type APIRequestContext,
 } from "@playwright/test";
 import { closeDb, deleteBusinessBySlug } from "./db";
-import { loginAsDemo } from "./helpers";
 
 // Equipo en dos bloques: quienes atienden (en canchas, "Canchas") y quienes
 // no atienden ("Personas con acceso"), que entran al panel y no se reservan.
@@ -15,6 +14,7 @@ import { loginAsDemo } from "./helpers";
 const run = Date.now().toString(36);
 const slug = `equipo-${run}`;
 const email = `equipo-${run}@test.local`;
+const hairSlug = `equipo-pelo-${run}`;
 
 let owner: APIRequestContext;
 
@@ -42,6 +42,7 @@ test.beforeAll(async () => {
 test.afterAll(async () => {
   await owner?.dispose();
   await deleteBusinessBySlug(slug);
+  await deleteBusinessBySlug(hairSlug);
   await closeDb();
 });
 
@@ -121,7 +122,25 @@ test("en canchas, el dueño va en Personas con acceso y las canchas arriba", asy
 test("si todos atienden, el bloque de quienes no atienden no aparece", async ({
   page,
 }) => {
-  await loginAsDemo(page);
+  // Una peluquería nueva: su dueño atiende y está solo (el negocio demo tiene
+  // a recepción, que no atiende)
+  const hair = await request.newContext({
+    baseURL: process.env.E2E_API_URL ?? "http://localhost:3000",
+    extraHTTPHeaders: { "X-Forwarded-For": "203.0.113.52" },
+  });
+  const registered = await hair.post("/auth/register", {
+    data: {
+      name: "Paula Peluquera",
+      email: `peluqueria-${email}`,
+      password: "password123",
+      businessName: "Peluquería Equipo",
+      slug: hairSlug,
+      kind: "HAIR",
+    },
+  });
+  expect(registered.status()).toBe(201);
+  await page.context().addCookies((await hair.storageState()).cookies);
+  await hair.dispose();
   await page.goto("/dashboard/team");
   await expect(page.getByRole("heading", { name: "Equipo" })).toBeVisible();
   await expect(page.getByRole("listitem").first()).toBeVisible();
