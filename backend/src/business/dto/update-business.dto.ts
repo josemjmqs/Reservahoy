@@ -100,8 +100,8 @@ export class UpdateBusinessDto {
   @IsEnum(PublicStyle, { message: 'Estilo de página desconocido' })
   publicStyle?: PublicStyle;
 
-  // Rubro del negocio: cambia los textos, no lo que se puede hacer. Se puede
-  // omitir, pero no mandar null
+  // Rubro del negocio: los textos y las funciones de su rubro (kindFeatures).
+  // Se puede omitir, pero no mandar null
   @ValidateIf((_, v) => v !== undefined)
   @IsEnum(BusinessKind, { message: 'Rubro desconocido' })
   kind?: BusinessKind;

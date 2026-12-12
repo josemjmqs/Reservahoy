@@ -20,6 +20,7 @@ import type { EmailPhoto } from '../notifications/notifications.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { ChargesService } from '../bookings/charges.service';
 import { detectImageType } from '../storage/image-type';
+import { kindFeatures } from '../business/kind-features';
 
 // Fotos que se pueden mandar en el correo de "servicio listo"
 export const MAX_COMPLETED_PHOTOS = 4;
@@ -226,13 +227,19 @@ export class AgendaService {
         businessId: m.businessId,
         ...(!isOwner(m) && { memberId: m.memberId }),
       },
-      select: { id: true, payment: { select: { status: true } } },
+      select: {
+        id: true,
+        payment: { select: { status: true } },
+        business: { select: { kind: true } },
+      },
     });
     if (!booking) throw new NotFoundException('Reserva no encontrada');
     return {
       id: booking.id,
       unpaid: booking.payment?.status === 'PENDING',
       membership: m,
+      // Si al completarla se le avisa al cliente (en canchas no)
+      notify: kindFeatures(booking.business.kind).completedEmail,
     };
   }
 
@@ -242,7 +249,7 @@ export class AgendaService {
     status: string,
     reason?: string,
   ) {
-    const { unpaid, membership } = await this.findScoped(userId, id);
+    const { unpaid, membership, notify } = await this.findScoped(userId, id);
     if (unpaid && (status === 'COMPLETED' || status === 'NO_SHOW')) {
       throw new ConflictException(UNPAID);
     }
@@ -274,7 +281,7 @@ export class AgendaService {
       }
     }
 
-    if (status === 'COMPLETED' && (await this.markCompleted(id, []))) {
+    if (status === 'COMPLETED' && (await this.markCompleted(id, [], notify))) {
       return { id, status: 'COMPLETED' as const };
     }
 
@@ -299,7 +306,7 @@ export class AgendaService {
   // cliente. `notified` dice si se le escribió (no, si ya estaba completada o
   // cancelada)
   async complete(userId: string, id: string, files: { buffer: Buffer }[] = []) {
-    const { unpaid } = await this.findScoped(userId, id);
+    const { unpaid, notify } = await this.findScoped(userId, id);
     if (unpaid) throw new ConflictException(UNPAID);
     if (files.length > MAX_COMPLETED_PHOTOS) {
       throw new BadRequestException(
@@ -314,7 +321,7 @@ export class AgendaService {
       return { content: f.buffer, ...type };
     });
 
-    const done = await this.markCompleted(id, photos);
+    const done = await this.markCompleted(id, photos, notify);
     if (done) return { id, status: 'COMPLETED' as const, ...done };
     // Cancelada o ya completada: queda completada sin avisar, como con PATCH
     // status
@@ -328,13 +335,19 @@ export class AgendaService {
 
   // Igual que al cancelar: solo quien pasa la reserva a completada (desde
   // activa o "No se presentó") le avisa al cliente, así el correo sale una
-  // vez. null si estaba cancelada o ya completada
-  private async markCompleted(id: string, photos: EmailPhoto[]) {
+  // vez. null si estaba cancelada o ya completada. Sin `notify` (un rubro sin
+  // ese correo, como canchas) solo la completa
+  private async markCompleted(
+    id: string,
+    photos: EmailPhoto[],
+    notify: boolean,
+  ) {
     const { count } = await this.prisma.booking.updateMany({
       where: { id, status: { in: COMPLETABLE } },
       data: { status: 'COMPLETED' },
     });
     if (count !== 1) return null;
+    if (!notify) return { notified: false };
     void this.notifyCompleted(id, photos);
     return { notified: true };
   }

@@ -23,22 +23,14 @@ export const DEFAULT_EMAIL_VOCABULARY: EmailVocabulary = {
 };
 
 // Lo que cambia cada rubro; los vacíos usan los de siempre. Qué cambia en cada
-// uno se decide de a uno. En canchas no hay nada que pasar a buscar: al marcar
-// la reserva "Jugada", el correo agradece
+// uno se decide de a uno. Canchas no tiene: no manda este correo
+// (kindFeatures(kind).completedEmail)
 const BY_KIND: Record<BusinessKind, Partial<EmailVocabulary>> = {
   HAIR: {},
   BEAUTY: {},
   DENTAL: {},
   MECHANIC: {},
-  COURTS: {
-    completedSubject: 'Gracias por jugar en {business}',
-    completedBody:
-      '{business} te agradece por tu {service}. ¡Te esperamos de vuelta!',
-    completedPhotos: [
-      'Te dejamos una foto del partido:',
-      'Te dejamos fotos del partido:',
-    ],
-  },
+  COURTS: {},
   OTHER: {},
 };
 

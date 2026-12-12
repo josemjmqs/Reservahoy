@@ -198,12 +198,6 @@ const COURTS: Partial<Vocabulary> = {
   servicePhotoAlt: "Foto del arriendo",
   servicePhotoFailed: "El arriendo se creó, pero la foto no se pudo subir",
   completed: "Jugada",
-  completeDialogTitle: "Avisar que terminó el arriendo",
-  completeDialogBody:
-    "Le enviaremos a {customer} un correo a {email} para agradecerle por venir.",
-  completeDialogSubmit: "Marcar jugada y avisar",
-  completedNoticeSent:
-    "Le enviamos a {customer} un correo para agradecerle por venir.",
   todayOpenFrom: "Hoy abre de",
   todayClosed: "Hoy cerrado",
   serviceLabel: ["Arriendo", "Arriendos"],

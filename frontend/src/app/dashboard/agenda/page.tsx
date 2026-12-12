@@ -14,6 +14,7 @@ import { RefreshIcon } from "@/components/icons";
 import { Button, Input } from "@/components/ui";
 import { canComplete } from "@/lib/types";
 import { fill } from "@/lib/vocabulary";
+import { kindFeatures } from "@/lib/business-kind";
 import type {
   AgendaBooking,
   BookingStatus,
@@ -195,6 +196,7 @@ function AgendaContent() {
   // sin el filtro ni el "Con {nombre}" (ambos aparecen con más de un miembro)
   const me = useMe();
   const v = useVocabulary();
+  const features = kindFeatures(me.membership.business.kind);
   const labels = { ...LABELS, COMPLETED: v.completed };
   const owner = isOwner(me);
   useEffect(() => {
@@ -447,8 +449,11 @@ function AgendaContent() {
               className={ACTION}
               onClick={() =>
                 // Se confirma en un diálogo que dice que se le escribirá al
-                // cliente que su servicio está listo (y deja sumar fotos)
-                setToComplete(b)
+                // cliente que su servicio está listo (y deja sumar fotos). Un
+                // rubro sin ese correo (canchas) la marca directo
+                features.completedEmail
+                  ? setToComplete(b)
+                  : setStatus(b.id, "COMPLETED")
               }
             >
               {v.completed}

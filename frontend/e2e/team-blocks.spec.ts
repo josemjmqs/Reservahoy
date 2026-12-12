@@ -78,6 +78,8 @@ test("en canchas, el dueño va en Personas con acceso y las canchas arriba", asy
   const court = courts.getByRole("listitem").filter({ hasText: "Cancha 1" });
   await expect(court).toContainText("Sin arriendos: no recibe reservas");
   await expect(court.getByRole("link", { name: "Horario" })).toBeVisible();
+  // Una cancha no entra al panel: sin "Invitar" (kindFeatures)
+  await expect(court.getByRole("button", { name: "Invitar" })).toHaveCount(0);
   expect(await bookableOf("Cancha 1")).toBe(true);
 
   // Una persona, en el de abajo
