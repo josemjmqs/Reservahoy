@@ -1,6 +1,6 @@
 # Productos: sumados a una reserva y pedidos para retirar
 
-Estado: PR 1a (backend del catálogo) y 1b (panel) hechos; el resto, sin implementar. Nace de un negocio real (un mecánico): vende productos (repuestos, neumáticos, filtros) que no necesitan tiempo de atención ni duración total, y el cliente los retira cuando quiere. A veces van junto a un servicio ("cambio de aceite" + "filtro") y a veces solos.
+Estado: PR 1 hecho (1a backend del catálogo, 1b panel y 1c ordenar); el resto, sin implementar. Nace de un negocio real (un mecánico): vende productos (repuestos, neumáticos, filtros) que no necesitan tiempo de atención ni duración total, y el cliente los retira cuando quiere. A veces van junto a un servicio ("cambio de aceite" + "filtro") y a veces solos.
 
 ## Por qué no un servicio de 0 minutos
 
@@ -116,7 +116,7 @@ Públicas:
 
 La barra de abajo del celular ya tiene seis pestañas: no se suman dos más.
 
-- **Productos dentro de Servicios**: arriba, un selector "Servicios | Productos". El formulario de producto es el de servicio sin duraciones ni profesionales, con el precio obligatorio (`PriceInput`) y la foto (`PhotoPicker`). "Ordenar" funciona igual (`ServiceOrder`).
+- **Productos dentro de Servicios**: arriba, un selector "Servicios | Productos". El formulario de producto es el de servicio sin duraciones ni profesionales, con el precio obligatorio (`PriceInput`) y la foto (`PhotoPicker`). "Ordenar" funciona igual (`CatalogOrder`, la misma pantalla para los dos).
 - **Pedidos desde la Agenda**: a los dueños, si hay pedidos `NEW` o `READY`, la Agenda muestra arriba una franja "3 pedidos por retirar" que lleva a `/dashboard/orders`. Esa pantalla es una lista con tarjetas como las de la Agenda: cliente, contacto, productos, total, notas, cuánto lleva y los botones "Listo para retirar", "Retirado" y "Cancelar" (con diálogo, como cancelar una reserva). Si el profesional entra a esa dirección, lo lleva a la Agenda.
 - **Agenda**: una reserva con productos los lista debajo de los servicios ("+ Filtro de aceite × 1").
 - La push de pedido nuevo abre `/dashboard/orders`.
