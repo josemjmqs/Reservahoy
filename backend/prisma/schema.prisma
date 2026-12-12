@@ -211,6 +211,8 @@ model Product {
   businessId    String
   // Se borra con el negocio: no tiene historial propio que conservar
   business      Business @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  // Reservas que lo llevan: por ellas un producto no se borra, se desactiva
+  bookings      BookingProduct[]
 
   @@index([businessId])
 }
@@ -231,6 +233,9 @@ model Booking {
   member      Member        @relation(fields: [memberId], references: [id])
   customer    Customer      @relation(fields: [customerId], references: [id])
   items       BookingItem[]
+  // Productos sumados a la reserva (docs/plan-productos.md, PR 2): no
+  // cambian el bloque de la agenda
+  products    BookingProduct[]
   payment     Payment?
 
   @@index([businessId, startsAt])
@@ -250,6 +255,22 @@ model BookingItem {
   @@id([bookingId, position])
   @@unique([bookingId, serviceId])
   @@index([serviceId])
+}
+
+// Productos de una reserva, en el orden en que se eligieron (position 0, 1,
+// ...), con su cantidad y el precio al reservar (el del producto puede cambiar)
+model BookingProduct {
+  bookingId String
+  productId String
+  position  Int
+  quantity  Int
+  unitPrice Int
+  booking   Booking @relation(fields: [bookingId], references: [id], onDelete: Cascade)
+  product   Product @relation(fields: [productId], references: [id])
+
+  @@id([bookingId, position])
+  @@unique([bookingId, productId])
+  @@index([productId])
 }
 
 model TimeBlock {

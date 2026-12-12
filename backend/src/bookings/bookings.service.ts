@@ -1,4 +1,5 @@
 import {
+  BadRequestException,
   ConflictException,
   ForbiddenException,
   Injectable,
@@ -17,7 +18,7 @@ import {
   blockFor,
 } from '../availability/availability.service';
 import { PrismaService } from '../prisma/prisma.service';
-import { CreateBookingDto } from './dto/create-booking.dto';
+import { BookingProductDto, CreateBookingDto } from './dto/create-booking.dto';
 import { NotificationsService } from '../notifications/notifications.service';
 import { newBookingPush } from '../push/push-message';
 import { PushService } from '../push/push.service';
@@ -75,9 +76,21 @@ export class BookingsService {
       );
     }
 
+    const serviceIds = dto.serviceIds ?? (dto.serviceId ? [dto.serviceId] : []);
+    // Sin servicios no hay reserva: los productos solos serán un pedido
+    // (docs/plan-productos.md, PR 3), nunca una reserva vacía
+    if (!serviceIds.length && dto.products?.length) {
+      throw new BadRequestException(
+        'Elige al menos un servicio: los productos se suman a una reserva',
+      );
+    }
     const services = await this.availability.resolveServices(
       business.id,
-      dto.serviceIds ?? (dto.serviceId ? [dto.serviceId] : []),
+      serviceIds,
+    );
+    const products = await this.resolveProducts(
+      business.id,
+      dto.products ?? [],
     );
     const { durationMin, stepMin } = blockFor(services);
 
@@ -176,6 +189,14 @@ export class BookingsService {
                 price: s.price,
               })),
             },
+            products: {
+              create: products.map((p, position) => ({
+                productId: p.id,
+                position,
+                quantity: p.quantity,
+                unitPrice: p.price,
+              })),
+            },
           },
         });
         const payment =
@@ -226,6 +247,32 @@ export class BookingsService {
     });
     void this.notifyStaff(created.id);
     return result;
+  }
+
+  // Productos sumados a la reserva, en el orden elegido, con el precio de
+  // ahora: activos y del negocio (si no, 404, como un servicio). No dependen
+  // del profesional ni cambian el bloque
+  private async resolveProducts(
+    businessId: string,
+    lines: BookingProductDto[],
+  ) {
+    if (!lines.length) return [];
+    const ids = lines.map((l) => l.productId);
+    if (new Set(ids).size !== ids.length) {
+      throw new BadRequestException('Hay productos repetidos en la reserva');
+    }
+    const found = await this.prisma.product.findMany({
+      where: { id: { in: ids }, businessId, active: true },
+      select: { id: true, name: true, price: true },
+    });
+    if (found.length !== ids.length) {
+      throw new NotFoundException('Producto no encontrado');
+    }
+    const byId = new Map(found.map((p) => [p.id, p]));
+    return lines.map((l) => ({
+      ...byId.get(l.productId)!,
+      quantity: l.quantity,
+    }));
   }
 
   // Correos de una reserva que se confirmó al pagarse (ChargesService): al

@@ -1,6 +1,6 @@
 # Productos: sumados a una reserva y pedidos para retirar
 
-Estado: PR 1 hecho (1a backend del catálogo, 1b panel y 1c ordenar); el resto, sin implementar. Nace de un negocio real (un mecánico): vende productos (repuestos, neumáticos, filtros) que no necesitan tiempo de atención ni duración total, y el cliente los retira cuando quiere. A veces van junto a un servicio ("cambio de aceite" + "filtro") y a veces solos.
+Estado: PR 1 hecho (1a backend del catálogo, 1b panel y 1c ordenar) y PR 2a (backend de la reserva con productos); el resto, sin implementar. Nace de un negocio real (un mecánico): vende productos (repuestos, neumáticos, filtros) que no necesitan tiempo de atención ni duración total, y el cliente los retira cuando quiere. A veces van junto a un servicio ("cambio de aceite" + "filtro") y a veces solos.
 
 ## Por qué no un servicio de 0 minutos
 
@@ -63,7 +63,7 @@ Un producto no se borra: se desactiva (lo referencian reservas y pedidos), igual
 ### Productos en una reserva
 
 - `POST /public/:slug/bookings` acepta además `products: [{ productId, quantity }]` (opcional). Sin servicios no hay reserva: si viene solo `products`, es un pedido (400 con un mensaje que lo dice, para que un frontend equivocado no cree una reserva vacía).
-- Los productos deben ser activos y del negocio (si no, 400, igual que un servicio inválido). No dependen del profesional.
+- Los productos deben ser activos y del negocio (si no, 404, igual que un servicio inválido); un producto repetido, 400. No dependen del profesional.
 - El bloque y la disponibilidad se calculan solo con los servicios (`blockFor`, `computeSlots` sin cambios).
 - Cobro: el total es la suma de los servicios con precio más `unitPrice × quantity` de cada producto. `depositFor` no cambia: recibe la lista de montos. `Payment.total` pasa a decir "servicios y productos". A Mercado Pago siguen yendo solo el monto y "Reserva en {negocio}".
 - Correos (confirmación al cliente, reserva nueva al equipo), push (`newBookingPush` no lleva productos: basta el servicio), Agenda, `/reserva/[token]` y el comprobante muestran los productos con cantidad y precio.
@@ -125,7 +125,7 @@ Rutas nuevas del frontend: `/pedido/[token]` (y `pedido` en `RESERVED_SLUGS`; ta
 
 ## Privacidad y términos
 
-Se guarda un dato nuevo de los clientes (qué productos pidieron). Por la regla de `CLAUDE.md`, se actualizan `/privacidad` y `/terminos` y su fecha: el negocio sigue siendo el responsable y Reservahoy el encargado. No hay proveedor nuevo. En el PR 4, el cobro de pedidos entra en "Pagos al reservar" (`/terminos#pagos`).
+Se guarda un dato nuevo de los clientes: qué productos suman a una reserva (desde el PR 2e) y qué piden (PR 3). Por la regla de `CLAUDE.md`, se actualizan `/privacidad` y `/terminos` y su fecha en el PR 2e, y de nuevo en el PR 3 si los pedidos cambian lo que dicen: el negocio sigue siendo el responsable y Reservahoy el encargado. No hay proveedor nuevo. En el PR 4, el cobro de pedidos entra en "Pagos al reservar" (`/terminos#pagos`).
 
 ## Cobro de pedidos (PR 4)
 
@@ -148,7 +148,12 @@ Se guarda un dato nuevo de los clientes (qué productos pidieron). Por la regla 
    - **1a, backend**: la tabla `Product` (migración), `GET/POST /products`, `PATCH /products/:id` y la foto (`POST/DELETE /products/:id/image`), con las reglas de categoría, precio y permisos, sus pruebas de integración (también en `staff-permissions.int-spec.ts`) y las rutas en `api-isolation.spec.ts`. Un producto nuevo queda al final (`position`). Nadie llama a estas rutas todavía, así que se despliega sin cambiar nada que se vea.
    - **1b, panel**: el selector "Servicios | Productos", la lista por categoría, el formulario (con `PriceInput`, `PhotoPicker` y `CategoryInput`), desactivar, el profesional sin la pantalla (como Servicios, lo lleva a la Agenda) y productos en el seed local. e2e en `products.spec.ts` (foto con R2 simulado, como el logo) y la pantalla en `mobile-viewports.spec.ts`.
    - **1c, ordenar**: `PUT /products/order` (como `PUT /services/order`) y "Ordenar" en Productos. `ServiceOrder` hoy está atado a `Service` y a `/services/order`: se generaliza para los dos, y como eso toca la pantalla de servicios que ya se usa, va aparte y corre también `service-order.spec.ts`.
-2. **Productos en una reserva**: `products` en `GET /public/:slug` y la sección en la página pública, `BookingProduct`, el selector de cantidad, el resumen, correos, Agenda, `/reserva/[token]` y el total y abono del cobro.
+2. **Productos en una reserva**, en cinco partes. Las tres primeras van solo por la API (las pruebas e2e crean las reservas con productos llamándola), así que nada cambia para los clientes hasta la última. El orden importa: el cobro (2b) y lo que muestra la reserva (2c) tienen que estar desplegados antes de que la página pública deje elegir productos (2e).
+   - **2a, backend de la reserva**: la tabla `BookingProduct` (migración), `products` en `POST /public/:slug/bookings` (activos y del negocio, cantidad de 1 a `MAX_PRODUCT_QUANTITY`, hasta `MAX_PRODUCT_LINES`, repetidos 400, solo productos 400, `unitPrice` guardado) y `products` en `GET /public/:slug` (los activos, en su orden, con `imageUrl`; la página todavía no los usa). El bloque y la disponibilidad no cambian: lo prueba un caso que reserva con productos y compara con la misma reserva sin ellos. Pruebas de integración.
+   - **2b, cobro**: en un negocio que cobra, el total y el abono suman `unitPrice × quantity` de cada producto (`ChargesService.quote`; `depositFor` recibe la lista de montos y no cambia, también el de `lib/payments.ts`). Pruebas de integración y un caso en `payments-charge.spec.ts` que reserva con productos por la API y revisa el monto de la order. Va aparte porque es dinero: así el cambio se lee solo.
+   - **2c, mostrar los productos de una reserva**: en la Agenda ("+ Filtro de aceite × 1", también al profesional en las suyas), en `/reserva/[token]` (con el total), en los correos de confirmación, reserva nueva, cancelación y servicio listo, y en lo que responde crear la reserva (para el comprobante de 2e). La push no cambia. e2e con reservas creadas por la API.
+   - **2d, `ServicePicker` para servicios o productos (sin cambio visible)**: hoy está atado a los servicios (detalle, duración, el "+"). Se separa lo común (categorías, `publicTree`, botones, filas, columnas) de la tarjeta, como se hizo con `CatalogOrder` en 1c, para que 2e arme el bloque de productos con su propia tarjeta. Toca la página pública que ya se usa, así que va aparte y corre `booking-flow.spec.ts`, `subcategories.spec.ts`, `service-order.spec.ts` y `mobile-viewports.spec.ts` (también en WebKit), en los dos estilos.
+   - **2e, página pública**: el bloque "Productos" después de los servicios, solo si el negocio tiene productos activos, con tarjetas de foto, nombre, precio y cantidad (− 1 +), el resumen con servicios y productos, el formulario (el abono con productos), el comprobante y `/pago`. Mientras no existan los pedidos (PR 3), elegir solo productos no deja seguir: el resumen dice "Elige al menos un servicio para reservar" y los productos quedan elegidos. En Productos del panel, el aviso pasa a decir que los clientes pueden sumarlos a una reserva. Privacidad y términos con su fecha (se empieza a guardar qué productos suma un cliente), y productos en el seed de `demo-catalogo`. Es una pantalla para clientes: va con el skill `frontend-design:frontend-design`. e2e en `product-order.spec.ts` (reservar con productos, solo productos no sigue) y las pantallas en `mobile-viewports.spec.ts`, en los dos estilos.
 3. **Pedidos**: `Order`, `OrderItem`, el flujo sin hora en la página pública, `/pedido/[token]`, la lista de Pedidos en el panel, correos y push, privacidad y términos.
 4. **Cobro de pedidos** con Mercado Pago.
 

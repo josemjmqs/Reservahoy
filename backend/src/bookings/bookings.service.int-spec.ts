@@ -186,6 +186,128 @@ describe('reservas con varios servicios', () => {
   });
 });
 
+describe('reservas con productos', () => {
+  const product = (name: string, price: number, extra = {}) =>
+    prisma.product.create({ data: { name, price, businessId, ...extra } });
+  let filtro: { id: string };
+  let aceite: { id: string };
+
+  beforeAll(async () => {
+    filtro = await product('Filtro', 8990);
+    aceite = await product('Aceite', 12990);
+  });
+
+  it('guarda los productos en orden, con su cantidad y el precio de ahora, sin cambiar el bloque', async () => {
+    const r = await bookings.create(slug, {
+      serviceIds: [corte],
+      memberId: beto,
+      startsAt: at('16:00'),
+      products: [
+        { productId: aceite.id, quantity: 2 },
+        { productId: filtro.id, quantity: 1 },
+      ],
+      ...customer(),
+    });
+    // el bloque es solo el del corte
+    expect(new Date(r.endsAt).toISOString()).toBe(at('16:30'));
+    // el precio del producto cambia después; el de la reserva no
+    await prisma.product.update({
+      where: { id: filtro.id },
+      data: { price: 9990 },
+    });
+    const saved = await prisma.bookingProduct.findMany({
+      where: { bookingId: r.id },
+      orderBy: { position: 'asc' },
+    });
+    expect(
+      saved.map(({ productId, position, quantity, unitPrice }) => ({
+        productId,
+        position,
+        quantity,
+        unitPrice,
+      })),
+    ).toEqual([
+      { productId: aceite.id, position: 0, quantity: 2, unitPrice: 12990 },
+      { productId: filtro.id, position: 1, quantity: 1, unitPrice: 8990 },
+    ]);
+    // y la hora siguiente queda libre, como sin productos
+    const { slots } = await availability.getSlots(slug, [corte], date, beto);
+    expect(slots).not.toContain(at('16:00'));
+    expect(slots).toContain(at('16:30'));
+  });
+
+  it('solo productos no es una reserva (400) y no guarda nada', async () => {
+    const before = await prisma.booking.count({ where: { businessId } });
+    await expect(
+      bookings.create(slug, {
+        serviceIds: [],
+        startsAt: at('16:30'),
+        products: [{ productId: filtro.id, quantity: 1 }],
+        ...customer(),
+      }),
+    ).rejects.toThrow('Elige al menos un servicio');
+    expect(await prisma.booking.count({ where: { businessId } })).toBe(before);
+  });
+
+  it('rechaza productos repetidos (400), desactivados o de otro negocio (404)', async () => {
+    const other = await prisma.business.create({
+      data: { name: 'Otro', slug: `int-book-other-${run}` },
+    });
+    const ajeno = await prisma.product.create({
+      data: { name: 'Ajeno', price: 1000, businessId: other.id },
+    });
+    const viejo = await product('Viejo', 1000, { active: false });
+    const attempt = (products: { productId: string; quantity: number }[]) =>
+      bookings.create(slug, {
+        serviceIds: [corte],
+        memberId: beto,
+        startsAt: at('16:30'),
+        products,
+        ...customer(),
+      });
+    try {
+      await expect(
+        attempt([
+          { productId: filtro.id, quantity: 1 },
+          { productId: filtro.id, quantity: 2 },
+        ]),
+      ).rejects.toBeInstanceOf(BadRequestException);
+      await expect(
+        attempt([{ productId: viejo.id, quantity: 1 }]),
+      ).rejects.toBeInstanceOf(NotFoundException);
+      await expect(
+        attempt([{ productId: ajeno.id, quantity: 1 }]),
+      ).rejects.toBeInstanceOf(NotFoundException);
+      // la hora sigue libre: nada quedó a medias
+      const { slots } = await availability.getSlots(slug, [corte], date, beto);
+      expect(slots).toContain(at('16:30'));
+    } finally {
+      await prisma.business.delete({ where: { id: other.id } });
+    }
+  });
+
+  it('la página pública trae los productos activos, en su orden', async () => {
+    const hidden = await product('Oculto', 500, { active: false });
+    await prisma.product.update({
+      where: { id: aceite.id },
+      data: { position: -1 },
+    });
+    const page = await availability.getBusiness(slug);
+    const ids = page.products.map((p) => p.id);
+    expect(ids.slice(0, 2)).toEqual([aceite.id, filtro.id]);
+    expect(ids).not.toContain(hidden.id);
+    expect(page.products[0]).toEqual({
+      id: aceite.id,
+      name: 'Aceite',
+      description: null,
+      category: null,
+      subcategories: [],
+      price: 12990,
+      imageUrl: null,
+    });
+  });
+});
+
 describe('dos clientes por la misma hora', () => {
   // Disponibilidad que deja pasar la hora y justo después otra reserva la
   // toma: la carrera que solo frena booking_no_overlap al guardar

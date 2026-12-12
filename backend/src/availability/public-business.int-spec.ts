@@ -145,6 +145,7 @@ describe('AvailabilityService.getBusiness (página pública)', () => {
         'members',
         'name',
         'phone',
+        'products',
         'publicStyle',
         'services',
         'slug',
@@ -155,6 +156,28 @@ describe('AvailabilityService.getBusiness (página pública)', () => {
     expect(Object.keys(page.members[0]).sort()).toEqual(
       ['displayName', 'id', 'services'].sort(),
     );
+    // De un producto, lo que ve el cliente: sin la ruta del bucket ni el negocio
+    const product = await prisma.product.create({
+      data: {
+        name: 'Filtro',
+        price: 8990,
+        imageKey: 'products/x.jpg',
+        businessId,
+      },
+    });
+    const withProduct = await availability.getBusiness(slug);
+    expect(Object.keys(withProduct.products[0]).sort()).toEqual(
+      [
+        'category',
+        'description',
+        'id',
+        'imageUrl',
+        'name',
+        'price',
+        'subcategories',
+      ].sort(),
+    );
+    await prisma.product.delete({ where: { id: product.id } });
     const text = JSON.stringify(page);
     expect(text).not.toContain(`public-${run}@test.local`);
     expect(text).not.toContain(userId);
@@ -236,7 +259,12 @@ describe('AvailabilityService.getBusiness (página pública)', () => {
       // Miércoles = 3; la tarde también trabaja el jueves (no cuenta hoy)
       await prisma.workingHours.createMany({
         data: [
-          { memberId: morning, weekday: 3, opensAt: '09:00', closesAt: '14:00' },
+          {
+            memberId: morning,
+            weekday: 3,
+            opensAt: '09:00',
+            closesAt: '14:00',
+          },
           {
             memberId: afternoon,
             weekday: 3,
@@ -245,7 +273,12 @@ describe('AvailabilityService.getBusiness (página pública)', () => {
             breakStartsAt: '15:00',
             breakEndsAt: '16:00',
           },
-          { memberId: afternoon, weekday: 4, opensAt: '07:00', closesAt: '22:00' },
+          {
+            memberId: afternoon,
+            weekday: 4,
+            opensAt: '07:00',
+            closesAt: '22:00',
+          },
         ],
       });
     });
@@ -264,7 +297,12 @@ describe('AvailabilityService.getBusiness (página pública)', () => {
 
     it('no cuenta a quien tiene un bloqueo que cubre todo su horario', async () => {
       await prisma.timeBlock.create({
-        data: { businessId, memberId: morning, startsAt: at('00:00'), endsAt: at('23:59') },
+        data: {
+          businessId,
+          memberId: morning,
+          startsAt: at('00:00'),
+          endsAt: at('23:59'),
+        },
       });
       expect(await hoursFor([morning, afternoon])).toEqual({
         opensAt: '12:00',
@@ -274,7 +312,12 @@ describe('AvailabilityService.getBusiness (página pública)', () => {
 
     it('un bloqueo de parte del día no cambia el horario', async () => {
       await prisma.timeBlock.create({
-        data: { businessId, memberId: null, startsAt: at('10:00'), endsAt: at('11:00') },
+        data: {
+          businessId,
+          memberId: null,
+          startsAt: at('10:00'),
+          endsAt: at('11:00'),
+        },
       });
       expect(await hoursFor([morning, afternoon])).toEqual({
         opensAt: '09:00',
@@ -284,7 +327,12 @@ describe('AvailabilityService.getBusiness (página pública)', () => {
 
     it('con un bloqueo de todo el negocio, hoy no atiende', async () => {
       await prisma.timeBlock.create({
-        data: { businessId, memberId: null, startsAt: at('00:00'), endsAt: at('23:59') },
+        data: {
+          businessId,
+          memberId: null,
+          startsAt: at('00:00'),
+          endsAt: at('23:59'),
+        },
       });
       expect(await hoursFor([morning, afternoon])).toBeNull();
     });
@@ -330,7 +378,9 @@ describe('AvailabilityService.getBusiness (página pública)', () => {
         data: {
           businessId,
           memberId: null,
-          startsAt: DateTime.fromISO('2026-11-19T00:00', { zone: tz }).toJSDate(),
+          startsAt: DateTime.fromISO('2026-11-19T00:00', {
+            zone: tz,
+          }).toJSDate(),
           endsAt: DateTime.fromISO('2026-11-20T00:00', { zone: tz }).toJSDate(),
         },
       });

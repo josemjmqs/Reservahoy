@@ -42,10 +42,7 @@ export class ServicesController {
   }
 
   @Put('order')
-  reorder(
-    @Request() req: AuthenticatedRequest,
-    @Body() dto: CatalogOrderDto,
-  ) {
+  reorder(@Request() req: AuthenticatedRequest, @Body() dto: CatalogOrderDto) {
     return this.services.reorder(req.user.userId, dto);
   }
 
