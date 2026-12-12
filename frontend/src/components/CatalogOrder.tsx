@@ -10,7 +10,15 @@ import {
   moveInTree,
   type CategoryNode,
 } from "@/lib/services";
-import type { Service } from "@/lib/types";
+
+// Lo que se puede ordenar: servicios o productos
+type Orderable = {
+  id: string;
+  name: string;
+  active: boolean;
+  category: string | null;
+  subcategories?: string[];
+};
 
 type Move = {
   path: string[]; // categoría que contiene lo que se mueve ([] = arriba)
@@ -19,20 +27,27 @@ type Move = {
   count: number; // cuántos se pueden mover en esa lista
 };
 
-// Ordenar servicios y categorías con flechas (sin arrastrar: en el celular
-// arrastrar choca con el desplazamiento y con un lector de pantalla no se
-// puede). Las categorías salen en el orden de su primer servicio, así que
-// moverlas es mover sus servicios; se guarda todo junto con "Guardar orden"
-export function ServiceOrder({
-  services,
+// Ordenar servicios (o productos) y sus categorías con flechas (sin
+// arrastrar: en el celular arrastrar choca con el desplazamiento y con un
+// lector de pantalla no se puede). Las categorías salen en el orden de su
+// primer servicio, así que moverlas es mover sus servicios; se guarda todo
+// junto con "Guardar orden"
+export function CatalogOrder<T extends Orderable>({
+  items,
+  endpoint,
+  noun,
+  note,
   fallback,
   onDone,
 }: {
-  services: Service[];
+  items: T[];
+  endpoint: "/services/order" | "/products/order";
+  noun: [one: string, many: string]; // "servicio", "servicios"
+  note: string; // dónde se verá el orden
   fallback: string; // nombre del grupo de los sin categoría (siempre al final)
-  onDone: (saved: Service[] | null) => void; // null = cancelado
+  onDone: (saved: T[] | null) => void; // null = cancelado
 }) {
-  const [order, setOrder] = useState(services);
+  const [order, setOrder] = useState(items);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
   const listRef = useRef<HTMLDivElement>(null);
@@ -59,7 +74,7 @@ export function ServiceOrder({
   const tree = categoryTree(order, fallback);
   const hasCategories = order.some((s) => s.category);
   const hasUncategorized = order.some((s) => !s.category);
-  const changed = order.some((s, i) => s.id !== services[i]?.id);
+  const changed = order.some((s, i) => s.id !== items[i]?.id);
 
   function move(m: Move, key: string, delta: -1 | 1) {
     focusAfterMove.current = { key, dir: delta < 0 ? "up" : "down" };
@@ -71,7 +86,7 @@ export function ServiceOrder({
     setError("");
     setSaving(true);
     try {
-      const saved = await api<Service[]>("/services/order", {
+      const saved = await api<T[]>(endpoint, {
         method: "PUT",
         body: JSON.stringify({ ids: order.map((s) => s.id) }),
       });
@@ -110,7 +125,7 @@ export function ServiceOrder({
       </div>
     );
 
-  const serviceRows = (node: CategoryNode<Service>) =>
+  const serviceRows = (node: CategoryNode<T>) =>
     node.services.map((s, index) => (
       <li key={s.id} className="flex min-w-0 items-center gap-2 py-1.5">
         <span className="min-w-0 flex-1 break-words text-sm">
@@ -137,7 +152,7 @@ export function ServiceOrder({
   // Una categoría: su nombre con flechas y, debajo, sus servicios y después
   // sus subcategorías (como en la página pública)
   const categoryItem = (
-    node: CategoryNode<Service>,
+    node: CategoryNode<T>,
     index: number,
     count: number,
     parent: string[],
@@ -151,7 +166,7 @@ export function ServiceOrder({
           <p className="min-w-0 flex-1 break-words text-sm font-semibold text-ink">
             {node.name}{" "}
             <span className="text-xs font-normal whitespace-nowrap text-muted">
-              {total} {total === 1 ? "servicio" : "servicios"}
+              {total} {total === 1 ? noun[0] : noun[1]}
             </span>
           </p>
           {!isFallback &&
@@ -169,7 +184,7 @@ export function ServiceOrder({
     );
   };
 
-  const categoryItems = (nodes: CategoryNode<Service>[], parent: string[]) => {
+  const categoryItems = (nodes: CategoryNode<T>[], parent: string[]) => {
     // los sin categoría van siempre al final y no cuentan para mover
     const count =
       parent.length === 0 && hasUncategorized ? nodes.length - 1 : nodes.length;
@@ -180,10 +195,9 @@ export function ServiceOrder({
     <div>
       <p className="mb-3 text-sm text-muted">
         Usa las flechas para cambiar el orden
-        {hasCategories ? " de las categorías y de los servicios" : ""}. Así se
-        verán en tu página de reservas.
+        {hasCategories ? ` de las categorías y de los ${noun[1]}` : ""}. {note}
         {hasCategories && hasUncategorized
-          ? ` Los servicios sin categoría van al final, en "${fallback}".`
+          ? ` Los ${noun[1]} sin categoría van al final, en "${fallback}".`
           : ""}
       </p>
       <div
