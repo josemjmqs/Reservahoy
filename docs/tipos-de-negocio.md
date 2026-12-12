@@ -1,16 +1,19 @@
 # Tipos de negocio: citas y pedidos
 
-Documento de diseño, todavía sin implementar. Describe cómo hacer que Reservahoy funcione distinto según el rubro (barbería, mecánico, comida) sin romper lo que ya existe.
+Documento de diseño, todavía sin implementar. Describe cómo hacer que Reservahoy funcione distinto según el rubro (barbería, mecánico, canchas, comida) sin romper lo que ya existe.
 
 ## Resumen
 
 - Cada negocio tiene una **forma de reservar** (`Business.mode`), fija desde el registro: `APPOINTMENTS` (citas, lo de hoy) u `ORDERS` (pedidos para retirar, la comida).
 - Dentro de cada forma, el **rubro** (`Business.kind`) solo elige textos y valores por defecto de ajustes que el dueño puede cambiar después.
+- Las **canchas** (futbolito, pádel, tenis) son citas: lo que se reserva es una cancha en vez de una persona. Siguen siendo `Member` (sin tabla nueva), pero las personas quedan no reservables y las canchas son miembros reservables sin cuenta (sección 2).
 - Los pedidos usan **tablas propias** (`Product`, `Order`, `OrderItem`); no se fuerzan dentro de `Booking`.
 
 ## 1. Rubro: textos y ajustes por defecto
 
-Los negocios de citas se parecen entre sí: barbería, peluquería, mecánico, estética. Lo que cambia es el vocabulario y qué ajustes conviene tener encendidos.
+Los negocios de citas se parecen entre sí: barbería, peluquería, estética, dentista, mecánico, canchas. Lo que cambia es el vocabulario y qué ajustes conviene tener encendidos.
+
+Se hace en dos pasos: primero la infraestructura para personalizar por rubro, que termina **sin ningún cambio visible** salvo la pregunta del rubro al registrarse (abajo, "Primer paso"); después se decide qué cambia en cada rubro, de a uno, agregando su fila.
 
 ### Regla
 
@@ -18,32 +21,104 @@ El código nunca pregunta `kind === 'MECHANIC'` en distintas pantallas. Pregunta
 
 - Agregar un rubro nuevo es agregar una fila de valores por defecto y de textos, no buscar condiciones repartidas por el código.
 
-El aviso de servicio listo (al marcar una reserva Completada) partió como un ajuste pensado para el mecánico (`Business.notifyCompleted`), pero hoy está siempre activado para todos los negocios y ya no es un ajuste.
+El aviso de servicio listo (al marcar una reserva Completada) partió como un ajuste pensado para el mecánico (`Business.notifyCompleted`), pero hoy está siempre activado para todos los negocios y ya no es un ajuste. Con las canchas vuelve a hacer falta: a quien terminó de jugar no tiene sentido escribirle que "su servicio está listo". Propuesta (**por decidir**, deshace una decisión anterior): volver a `Business.notifyCompleted`, encendido por defecto en todos los rubros menos en canchas, y que el dueño lo cambie en Ajustes. Así el código pregunta por el ajuste y nunca por `kind === 'COURTS'`. Mientras esté apagado, "Completada" no abre el diálogo de fotos (`CompleteBookingDialog`) ni dice que se le escribirá al cliente.
 
-### Textos
+### Primer paso: personalizar por rubro, sin cambiar nada
 
-Un archivo de vocabulario por rubro en el frontend (por ejemplo `lib/vocabulary.ts`), que las pantallas leen a partir de `useMe()`:
+**Rubros iniciales.** Se pregunta desde ya, aunque todavía no cambie nada: así se sabe a qué se dedica cada negocio que se registra y no hay que preguntarles después.
 
-| Concepto | Barbería | Mecánico | Otro |
-|---|---|---|---|
-| Profesional | Barbero | Mecánico | Profesional |
-| Servicio | Servicio | Trabajo | Servicio |
-| Completada | Completada | Listo para retirar | Completada |
+| `BusinessKind` | Se muestra |
+|---|---|
+| `HAIR` | Barbería y peluquería |
+| `BEAUTY` | Estética |
+| `DENTAL` | Dentista |
+| `MECHANIC` | Mecánico |
+| `COURTS` | Canchas |
+| `OTHER` | Otro |
+
+`FOOD` se suma con los pedidos (sección 3), no antes. Los negocios que ya existen quedan en `OTHER` con la migración y el dueño de Reservahoy les pone el suyo a mano en la base; no se les avisa. Un negocio que elija Canchas antes del paso de canchas (sección 2) funciona como hoy; cuando ese paso llegue, se revisan a mano.
+
+**Textos como frases enteras.** En español no sirve cambiar una palabra por otra: cambian el género y el número ("Ningún profesional" → "Ninguna cancha", "el profesional" → "la cancha"). Por eso:
+
+- `frontend/src/lib/vocabulary.ts`: un tipo `Vocabulary` con una clave por frase que depende del rubro (por ejemplo `memberSection: "Profesional"`, `noMemberForServices: "Ningún profesional hace todos estos servicios…"`). `DEFAULT_VOCABULARY` son los textos de hoy; cada rubro guarda solo lo que cambia (`Partial<Vocabulary>`) y `vocabularyFor(kind)` lo mezcla sobre el por defecto. En el primer paso todos los rubros quedan vacíos.
+- El panel lo lee con `useVocabulary()` (a partir de `useMe()`); la página pública, del `kind` que trae `GET /public/:slug`.
+- Solo pasan al vocabulario los textos que dependen del rubro: "Guardar", "Cancelar" y las páginas legales (`/privacidad`, `/terminos`) quedan como están.
+- Los correos y los avisos push tienen su propia copia en el backend (`notifications/vocabulary.ts`), con sus propias frases: no se comparan con las del frontend. Lo que sí compara `shared-rules.spec.ts` es que la lista de rubros sea la misma en el frontend, en el backend y en el enum de Prisma.
+
+**Ajustes por defecto.** `kindDefaults(kind)` en el backend da los valores iniciales de los ajustes de un rubro. Se aplican al registrarse; al cambiar de rubro nunca se pisa lo que el dueño ya eligió. En el primer paso está vacío.
+
+**PR**, en orden. Los PR 1 a 4 no cambian nada visible: las e2e que ya existen siguen en verde con los mismos textos, y eso prueba que no se rompió nada. La mezcla del vocabulario se prueba con una unitaria; la e2e de "otro rubro muestra otros textos" llega con el primer rubro que tenga diferencias.
+
+1. **Backend**: la migración (`BusinessKind`, `Business.kind` con `OTHER` por defecto), `kind` en `/auth/me` (`membership.business.kind`), en `GET /public/:slug` y en `PATCH /business` (solo el dueño), y `kind` opcional en el registro (sin él, `OTHER`: un frontend anterior sigue funcionando mientras se despliega). `kindDefaults` vacío. Pruebas de integración, `api-isolation.spec.ts` y la lista de rubros en `shared-rules.spec.ts`.
+2. **Inventario y vocabulario del panel**: la lista de las frases que dependen del rubro (hoy, unas 30 apariciones de "profesional" y otras 30 de "equipo" en el frontend, y muchas más de "servicio", varias de ellas en código) y pasarlas a `useVocabulary()` en Equipo, Horario, Agenda, Bloqueos, Servicios, Ajustes, la navegación (`DashboardShell.tsx`) y la invitación.
+3. **Página pública**: el vocabulario en `/[slug]`, `ServicePicker`, `/reserva/[token]` y `/pago`, en los dos estilos.
+4. **Correos y push**: el vocabulario del backend en `NotificationsService` y `newBookingPush`.
+5. **Elegir el rubro**: obligatorio en el formulario de registro (la API lo sigue aceptando sin él) y cambiable en Ajustes, en los datos del negocio (el panel lo manda solo si cambió, como `publicStyle`). El seed y la demo con su rubro: `demo-peluqueria` y la demo de producción `HAIR`, `demo-catalogo` `BEAUTY`. E2e del registro y de Ajustes.
+
+### Textos de cada rubro
+
+Se deciden después del primer paso, de a un rubro. Ejemplos de lo que podría cambiar:
+
+| Concepto | Barbería y peluquería | Dentista | Mecánico | Canchas | Otro |
+|---|---|---|---|---|---|
+| Profesional | Barbero | Dentista | Mecánico | Cancha | Profesional |
+| Equipo (pestaña) | Equipo | Equipo | Equipo | Canchas | Equipo |
+| Servicio | Servicio | Atención | Trabajo | Arriendo | Servicio |
+| Completada | Completada | Atendida | Listo para retirar | Jugada | Completada |
+
+En canchas, el vocabulario llega también a la página pública ("Elige tu cancha", "Ninguna cancha tiene todos estos arriendos") y a los correos al cliente, que hoy hablan de quién lo atiende.
 
 ### Ajustes por defecto
 
-Al elegir el rubro (en el registro o en Ajustes) se ponen sus ajustes por defecto. El dueño los puede cambiar después uno por uno.
+Al registrarse se ponen los ajustes por defecto del rubro (`kindDefaults`); el dueño los puede cambiar después uno por uno, y cambiar de rubro en Ajustes no pisa lo que ya eligió.
 
 - Mecánico: pedir patente y modelo del vehículo al reservar (primer caso de los "campos personalizados" que están en pendientes, con campos que vienen armados según el rubro).
-- Barbería y otros: lo de hoy.
+- Canchas: el aviso de servicio listo apagado (`notifyCompleted: false`, si se aprueba) y el dueño no reservable (sección 2).
+- Barbería y peluquería, estética, dentista y otros: lo de hoy.
 
 ### Datos
 
-- `Business.kind`: enum `BusinessKind` (`BARBER`, `MECHANIC`, `FOOD`, `OTHER`…), por defecto `OTHER` en la migración para los negocios existentes.
-- Se elige en el registro y se cambia en Ajustes (solo el dueño, `PATCH /business`).
-- Viaja en `/auth/me` (`membership.business.kind`) para que el panel elija los textos, y en `GET /public/:slug` si la página pública los usa.
+- `Business.kind`: enum `BusinessKind` (los rubros del primer paso; `FOOD` se suma con los pedidos), por defecto `OTHER` en la migración para los negocios existentes.
+- Se elige en el registro y se cambia en Ajustes (solo el dueño, `PATCH /business`). **Por decidir** si se puede pasar desde o hacia `COURTS` después del registro: ahí no cambian solo los textos, sino quién es reservable (sección 2). Propuesta: entre rubros de personas se cambia libremente; a canchas o desde canchas, solo mientras el negocio no tenga reservas, o no se permite desde el panel.
+- Viaja en `/auth/me` (`membership.business.kind`) para que el panel elija los textos, y en `GET /public/:slug` para la página pública.
 
-## 2. Forma de reservar: citas y pedidos
+## 2. Canchas: lo que se reserva no es una persona
+
+Un negocio que arrienda canchas por hora funciona casi entero con lo que hay: cada cancha es un miembro (horario, bloqueos, servicios asignados), `booking_no_overlap` impide que una cancha tenga dos reservas a la vez, los arriendos de 1 hora o 1,5 horas son servicios (las horas se ofrecen cada la duración más corta, así que parten en punto), el tipo de cancha (F5, F7, techada) se modela asignando cada arriendo solo a sus canchas, el abono con Mercado Pago cubre al grupo que no llega y los productos sirven para arriendo de balones, petos o bebidas. Lo mismo vale para pádel, tenis y, con otros textos, salas de ensayo o de reuniones (otro rubro con los mismos valores por defecto).
+
+Lo que no calza es que hoy `Member` es a la vez la persona con cuenta y lo que se reserva.
+
+### Personas no reservables, canchas sin cuenta
+
+No se crea una tabla de recursos aparte (sería rehacer disponibilidad, reservas, horarios, bloqueos y la Agenda). En un negocio `COURTS`:
+
+- **Las personas** (el dueño, un encargado) son miembros con `bookable: false`: no aparecen para reservar, no tienen horario propio ni servicios. Hoy no se puede crear un miembro no reservable; el registro de un negocio de canchas deja al dueño así.
+- **Las canchas** son miembros con `bookable: true` y sin cuenta (`userId` nulo). No se invitan: una cancha nunca tiene cuenta.
+- **Equipo** (en canchas, "Canchas") se divide en dos bloques: las canchas (nombre, arriendos, activar o desactivar) y las personas con acceso (invitar, quitar acceso), que es lo de hoy sin el bloque de servicios.
+
+La disponibilidad ya filtra por `bookable: true` (`AvailabilityService`), así que la página pública y `todayHours` no cambian.
+
+### Lo que cambia con un dueño no reservable
+
+Hoy varias reglas suponen que el dueño atiende:
+
+- **Un servicio nuevo queda asignado solo al dueño que lo crea** (`ServicesService.create`). En canchas no serviría: queda asignado a todas las canchas activas (o a ninguna, y se eligen en el formulario).
+- **Horario** muestra el del miembro: en canchas, el de cada cancha, con un selector de cancha (y "Copiar a todas las canchas", porque suelen tener el mismo).
+- **La Agenda** filtra por profesional: en canchas, por cancha (más adelante, la grilla de "Fuera del rubro").
+- **Avisos de reservas nuevas**: con `OWN` un dueño no reservable no recibiría ninguna. En canchas las opciones son solo "Recibir" (`ALL`) y "No recibir", aunque haya varias canchas activas: hoy esa pantalla cuenta a los otros miembros activos para decidir (`settings/page.tsx`), y debe contar solo a las personas.
+- **Un encargado como `STAFF`** vería una agenda vacía, porque `scopeMemberId` lo limita a lo suyo y no atiende nada. Es el mismo problema que el "rol de recepción" de los pendientes: en canchas hace falta ese rol (ver toda la agenda, confirmar y cancelar, sin tocar arriendos ni canchas). Mientras no exista, un encargado entra como dueño (que es lo que hoy deja la invitación).
+
+### Fuera del rubro
+
+Las canchas necesitan además cosas que no son textos ni valores por defecto, y que pueden servir a otros negocios. Van después del rubro, en este orden:
+
+1. **Horario pasada la medianoche**: hoy apertura y cierre van en el mismo día (`dayHoursError`: `opensAt < closesAt`), así que no se puede cerrar a las 00:00 ni a la 01:00, y la franja de 21:00 a 00:00 es la más pedida. Hay que permitir un cierre al día siguiente en el horario, en `computeSlots` (y en `todayHours`/`closedDays`, que hoy ven un solo día) y en el `TimePicker`.
+2. **Precio según la franja**: más caro de noche y el fin de semana. Hoy el precio es uno por servicio; crear "Arriendo noche" como otro servicio no impide reservarlo a las 10:00. Reglas de precio por día de la semana y hora en cada arriendo, con el precio que corresponde guardado en `BookingItem.price` (como ya se guarda para el cobro).
+3. **Reservas fijas semanales** ("todos los martes a las 21:00"), con crear reservas desde el panel, que hoy no existe. Por definir: feriados, cobro (cada semana o por adelantado), cancelar una fecha o toda la serie, y qué pasa si una fecha choca con un bloqueo.
+4. **Agenda en grilla**: una columna por cancha y una fila por hora, para ver de un vistazo qué queda libre.
+5. **Plazo para cancelar**: hoy el cliente cancela con su enlace hasta el último momento. Un plazo mínimo (por ejemplo, 24 horas antes) configurable por el dueño; dentro del plazo, el enlace dice que se comunique con el negocio.
+
+## 3. Forma de reservar: citas y pedidos
 
 ### La diferencia
 
@@ -61,7 +136,7 @@ Por eso aquí el rubro no puede ser solo un valor por defecto: decide qué model
 
 Meter los pedidos en `Booking` obligaría a inventar un "profesional cocina" para cumplir con `memberId` y a desactivar `booking_no_overlap` solo para algunos negocios. La garantía contra dobles reservas, que hoy es simple y total, quedaría con excepciones.
 
-## 3. Modelo de datos de pedidos
+## 4. Modelo de datos de pedidos
 
 Tablas nuevas (las mismas que usa `docs/plan-productos.md` para los productos y pedidos sin hora de los negocios de citas: allá `Product` nace sin `prepMin` y `Order.pickupAt` es opcional):
 
@@ -73,7 +148,7 @@ Estados de `Order`: `PENDING` → `PREPARING` → `READY` (con aviso al cliente,
 
 Se comparte con las citas: negocio, cuentas, roles, invitaciones, página pública (`/[slug]`), clientes, correos (`NotificationsService.send`), logo y color de marca, y bloqueos (`TimeBlock`, aquí para cerrar un día o una tarde).
 
-## 4. Disponibilidad: cuándo cabe otro pedido
+## 5. Disponibilidad: cuándo cabe otro pedido
 
 ### Capacidad
 
@@ -102,7 +177,7 @@ Hoy la garantía final es una restricción de PostgreSQL (`booking_no_overlap`).
 
 Solución: al crear un pedido, dentro de la transacción tomar un candado por negocio (`pg_advisory_xact_lock` con una clave derivada del `businessId`), contar los pedidos activos de la franja e insertar. Si no cabe, 409, igual que hoy. Para negocios chicos el candado por negocio no es un cuello de botella. Probarlo con un test de integración que cree pedidos en paralelo.
 
-## 5. Panel y página pública
+## 6. Panel y página pública
 
 Panel de un negocio `ORDERS`:
 
@@ -115,14 +190,25 @@ Página pública: menú por categoría con cantidades, elegir hora de retiro ent
 
 Las reglas de siempre siguen valiendo: `businessId` desde la membresía, rutas nuevas en `PANEL_ROUTES`/`PUBLIC_ROUTES` y en `RESERVED_SLUGS`, fechas en UTC con luxon.
 
-## 6. Riesgos y pendientes
+## 7. Riesgos y pendientes
 
 - **No llega a retirar**: en comida cuesta más que en una cita, porque el pedido ya se preparó. Suele resolverse con pago por adelantado (pagos está en pendientes). `Order` debería poder tener un estado de pago sin rediseñarse.
 - **Pedidos para "lo antes posible"**: se pueden modelar como el retiro más cercano con espacio, sin un tipo aparte.
+- **Dentistas y datos de salud**: con el rubro dentista es más probable que las notas de una reserva lleven datos de salud, que la Ley 21.719 trata como sensibles. Ya está en la revisión legal pendiente; conviene resolverlo antes de darle a ese rubro textos que inviten a escribirlos (por ejemplo, "Motivo de la consulta").
 - **Avisos al negocio**: un pedido nuevo debería avisar a la cocina (correo hoy; más adelante, notificación del panel instalable).
 
-## 7. Orden sugerido
+## 8. Orden sugerido
 
-1. **Rubro y textos** (`Business.kind`, vocabulario, ajustes por defecto). PR chico, solo para citas.
-2. **Campos según el rubro en la reserva** (patente y modelo para el mecánico).
-3. **Pedidos**: `Business.mode`, tablas, disponibilidad con capacidad por franja, panel de Pedidos y Menú, página pública de pedidos. Varios PR, empezando por el backend con sus tests de integración (incluido el de concurrencia).
+1. **Personalizar por rubro, sin cambiar nada** (sección 1, "Primer paso"): `Business.kind`, el vocabulario en el panel, la página pública y los correos, `kindDefaults` y la pregunta del rubro al registrarse. Cinco PR.
+2. **Textos de cada rubro**, de a uno, según se decida.
+3. **Canchas**: miembros no reservables, el registro de un negocio de canchas, Equipo en dos bloques, servicios nuevos asignados a las canchas, Horario y Agenda por cancha, avisos de reservas nuevas y `notifyCompleted` (si se aprueba). Con esto un negocio de canchas ya es usable.
+4. **Horario pasada la medianoche**, después **precio por franja** y **reservas fijas semanales** (sección 2, "Fuera del rubro").
+5. **Campos según el rubro en la reserva** (patente y modelo para el mecánico).
+6. **Pedidos**: `Business.mode`, tablas, disponibilidad con capacidad por franja, panel de Pedidos y Menú, página pública de pedidos. Varios PR, empezando por el backend con sus tests de integración (incluido el de concurrencia).
+
+## 9. Decisiones pendientes
+
+- **Aviso de servicio listo**: ¿vuelve a ser un ajuste (`notifyCompleted`), apagado por defecto en canchas? (sección 1)
+- **Cambiar de rubro**: ¿se puede pasar a canchas o desde canchas después del registro, y con qué condiciones? (sección 1, "Datos")
+- **Rol de recepción**: ¿se hace junto con canchas o un encargado entra como dueño mientras tanto? (sección 2)
+- **Piloto**: probar primero con un negocio de canchas real configurado con lo que hay (canchas como profesionales) para confirmar el orden de "Fuera del rubro".
