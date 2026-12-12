@@ -30,13 +30,13 @@ Una persona que maneja la agenda de todo el negocio sin atender clientes: la rec
   - `allBlocks`: ver, crear y borrar los bloqueos de cualquiera y de todo el negocio.
   - `allBookingNotices`: recibir los avisos de todas las reservas nuevas (`newBookingsScope` `ALL`).
 - Lo que sigue siendo solo de los dueños queda con `assertOwner`: servicios, productos, equipo, datos del negocio, cobros, invitaciones, cambiar horarios y los pagos sin hora.
-- La copia del panel (`lib/me.tsx`) llega con el panel de recepción (PR 3), y `shared-rules.spec.ts` revisa que diga lo mismo que el backend.
+- La copia del panel es `lib/permissions.ts` (`roleCan`, y `can(me, permiso)` en `lib/me.tsx`), y `shared-rules.spec.ts` revisa que diga lo mismo que el backend.
 
 ## PRs
 
 1. **Backend del rol (hecho).** El enum (migración), la tabla `can` y su uso en la Agenda (`scopeMemberId`, cambiar el estado de una reserva), Horario (ver el de cualquiera), Bloqueos, Ajustes (`ALL`) y los avisos de reserva nueva (correo y push). El seed suma una recepcionista a `demo-peluqueria` (`recepcion@reservahoy.local` / `demo1234`). Pruebas: `reception-permissions.int-spec.ts` y el caso `reception` en cada ruta del panel en `api-isolation.spec.ts`. No cambia nada visible: recepción solo existe en el seed, como hoy el profesional (en Equipo del negocio demo aparece en el bloque de quienes no atienden, sin etiqueta).
 2. **Invitar con rol (hecho).** Al invitar a alguien que no atiende, el dueño elige "Dueño" (acceso a todo) o "Recepción" (agenda y bloqueos). La invitación guarda el rol (`MemberInvitation.role`, por defecto dueño para que un panel anterior siga funcionando) y al aceptarla queda con ese rol. Invitar como recepción a alguien que atiende responde 400. Equipo muestra la etiqueta "Recepción". Al elegir no viene ninguno marcado: es una decisión de permisos, no un valor por defecto.
-3. **Panel de recepción.** Pestañas Agenda (con el filtro), Horario (elige de quién, en solo lectura), Bloqueos (con "Aplica a") y Ajustes (Recibir / No recibir, instalar la app, sin datos del negocio). Servicios y Equipo llevan a la Agenda. E2e `reception-panel.spec.ts` y recepción en `mobile-viewports.spec.ts`.
+3. **Panel de recepción (hecho).** Pestañas Agenda (con el filtro), Horario (elige de quién, en solo lectura), Bloqueos (con "Aplica a") y Ajustes (Recibir / No recibir, instalar la app, sin datos del negocio). Servicios y Equipo llevan a la Agenda. E2e `reception-panel.spec.ts` y recepción en `mobile-viewports.spec.ts`.
 4. **Más adelante: cambiar el rol desde Equipo** (recepción a dueño y al revés). Uno no se cambia a sí mismo y nunca queda el negocio sin un dueño activo.
 
 ## Riesgos
