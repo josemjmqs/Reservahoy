@@ -43,6 +43,46 @@ describe('vocabulario por rubro', () => {
     );
   });
 
+  it('cada plantilla de un rubro usa los mismos nombres que la de siempre', () => {
+    const names = (t: string | string[]) =>
+      [t].flat().flatMap((s) => [...s.matchAll(/\{(\w+)\}/g)].map((m) => m[1]));
+    for (const kind of Object.values(BusinessKind)) {
+      const v = vocabularyFor(kind);
+      for (const key of Object.keys(DEFAULT_VOCABULARY) as Array<
+        keyof typeof v
+      >) {
+        expect([kind, key, names(v[key]).sort()]).toEqual([
+          kind,
+          key,
+          names(DEFAULT_VOCABULARY[key]).sort(),
+        ]);
+      }
+    }
+  });
+
+  it('canchas: la cancha es lo que se reserva y los servicios son arriendos', () => {
+    const v = vocabularyFor('COURTS');
+    expect(v.member).toBe('Cancha');
+    expect(v.allMembers).toBe('Todas las canchas');
+    expect(v.team).toBe('Canchas');
+    expect(v.services).toBe('Arriendos');
+    expect(v.completed).toBe('Jugada');
+    expect(countLabel(2, v.serviceNoun)).toBe('2 arriendos');
+    // Ningún texto propio de canchas habla de servicios ni de profesionales;
+    // "Solo las que atiendo yo" es de quien tiene la cuenta y queda igual
+    for (const [key, text] of Object.entries(v)) {
+      if (
+        JSON.stringify(text) ===
+        JSON.stringify(DEFAULT_VOCABULARY[key as keyof typeof v])
+      )
+        continue;
+      expect([key, text]).not.toEqual([
+        key,
+        expect.stringMatching(/servicio|profesional/i),
+      ]);
+    }
+  });
+
   it('un rubro desconocido (de un backend más nuevo) usa los textos de siempre', () => {
     expect(vocabularyFor('FOOD' as BusinessKind)).toEqual(DEFAULT_VOCABULARY);
   });

@@ -412,8 +412,9 @@ export class NotificationsService {
       contentType: p.mime,
       contentId: `foto-${i + 1}`,
     }));
+    const v = emailVocabularyFor(data.businessKind);
     const gallery = photos.length
-      ? `<p>Te dejamos ${photos.length === 1 ? 'una foto' : 'fotos'} de cómo quedó:</p>${photos
+      ? `<p>${v.completedPhotos[photos.length === 1 ? 0 : 1]}</p>${photos
           .map(
             (p, i) =>
               `<p><img src="cid:${p.contentId}" alt="Foto ${i + 1}" width="480" style="max-width:100%;height:auto;border-radius:8px"></p>`,
@@ -421,7 +422,6 @@ export class NotificationsService {
           .join('')}`
       : '';
 
-    const v = emailVocabularyFor(data.businessKind);
     await this.send('servicio listo', {
       from: this.from,
       to: data.to,

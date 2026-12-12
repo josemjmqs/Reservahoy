@@ -23,6 +23,23 @@ describe('textos de los correos por rubro', () => {
     }
   });
 
+  it('cada plantilla de un rubro usa los mismos nombres que la de siempre', () => {
+    const names = (t: string | string[]) =>
+      [t].flat().flatMap((s) => [...s.matchAll(/\{(\w+)\}/g)].map((m) => m[1]));
+    for (const kind of Object.values(BusinessKind)) {
+      const v = emailVocabularyFor(kind);
+      for (const key of Object.keys(DEFAULT_EMAIL_VOCABULARY) as Array<
+        keyof typeof v
+      >) {
+        expect([kind, key, names(v[key]).sort()]).toEqual([
+          kind,
+          key,
+          names(DEFAULT_EMAIL_VOCABULARY[key]).sort(),
+        ]);
+      }
+    }
+  });
+
   it('un rubro cambia solo los textos que define', () => {
     const byKind = {
       COURTS: { completedSubject: 'Gracias por jugar en {business}' },

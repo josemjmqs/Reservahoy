@@ -162,6 +162,7 @@ export async function bookFirstSlot(
     date: string;
     customer: string;
     member?: string;
+    slug?: string;
   },
 ): Promise<string> {
   const [time] = await openSlots(page, opts);

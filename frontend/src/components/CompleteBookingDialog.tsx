@@ -241,7 +241,7 @@ export function CompleteBookingDialog({
               onClick={confirm}
               disabled={locked}
             >
-              {busy ? "Enviando..." : "Completar y avisar"}
+              {busy ? "Enviando..." : v.completeDialogSubmit}
             </Button>
           </div>
         </div>

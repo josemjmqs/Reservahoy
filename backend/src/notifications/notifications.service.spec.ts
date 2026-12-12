@@ -166,10 +166,32 @@ describe('NotificationsService: servicio listo', () => {
     expect(calls[0].html).toContain('. Ya puedes pasar a buscarlo.');
   });
 
-  it('con rubro usa sus textos (hoy, los de siempre en todos)', async () => {
+  it('un rubro sin textos propios usa los de siempre', async () => {
     const { service, calls } = setup([]);
     await service.bookingCompleted({ ...data, businessKind: 'MECHANIC' });
     expect(calls[0].subject).toBe('Tu servicio en Taller & Cía está listo');
+  });
+
+  it('en canchas agradece en vez de decir que pase a buscarlo', async () => {
+    const { service, calls } = setup([]);
+    await service.bookingCompleted({
+      ...data,
+      businessKind: 'COURTS',
+      photos: [
+        {
+          content: Buffer.from([0xff, 0xd8, 0xff]),
+          mime: 'image/jpeg',
+          ext: 'jpg',
+        },
+      ],
+    });
+    expect(calls[0].subject).toBe('Gracias por jugar en Taller & Cía');
+    expect(calls[0].html).toContain(
+      '<strong>Taller &amp; Cía</strong> te agradece por tu',
+    );
+    expect(calls[0].html).toContain('Te dejamos una foto del partido:');
+    expect(calls[0].html).not.toContain('pasar a buscarlo');
+    expect(calls[0].html).not.toContain('cómo quedó');
   });
 
   it('las fotos van dentro del correo (cid) y como adjuntos en línea', async () => {
@@ -301,7 +323,9 @@ describe('NotificationsService: negocio nuevo', () => {
     expect(calls[0].html).toContain('Ana &lt;b&gt; (ana@test.local)');
     // En hora de Chile (verano: UTC-3)
     expect(calls[0].html).toContain('Se registró: 20 de enero 2032, 12:00');
-    expect(calls[0].html).toContain('Confirmó el correo: 20 de enero 2032, 12:05');
+    expect(calls[0].html).toContain(
+      'Confirmó el correo: 20 de enero 2032, 12:05',
+    );
   });
 
   it('sin SUPPORT_EMAIL no envía', async () => {
