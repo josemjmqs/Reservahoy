@@ -4,7 +4,7 @@ import { Suspense, useEffect, useState } from 'react';
 import { useSearchParams } from 'next/navigation';
 import Link from 'next/link';
 import { api } from '@/lib/api';
-import { isOwner, useMe, useVocabulary } from '@/lib/me';
+import { can, isOwner, useMe, useVocabulary } from '@/lib/me';
 import { Button, Select } from '@/components/ui';
 import { TimePicker } from '@/components/TimePicker';
 import { dayError, type DayHours } from '@/lib/hours';
@@ -47,18 +47,20 @@ function HoursContent() {
   const memberId = useSearchParams().get('memberId');
   const me = useMe();
   const v = useVocabulary();
-  // El profesional ve su horario en solo lectura: lo define el dueño
+  // El profesional ve su horario en solo lectura: lo define el dueño.
+  // Recepción (wholeAgenda) ve el de cualquiera, también en solo lectura
   const readOnly = !isOwner(me);
-  // Quien no atiende (el dueño de unas canchas) no tiene horario propio: sin
-  // ?memberId= elige aquí de quién (de los que atienden)
+  const seesAll = can(me, 'wholeAgenda');
+  // Quien no atiende (el dueño de unas canchas, recepción) no tiene horario
+  // propio: sin ?memberId= elige aquí de quién (de los que atienden)
   const attends = me.membership.bookable !== false;
-  const choosing = !memberId && !attends && !readOnly;
+  const choosing = !memberId && !attends && seesAll;
   const [choices, setChoices] = useState<TeamMember[] | null>(null);
   const [picked, setPicked] = useState('');
   // Sin ?memberId= es el horario propio (de quien entró); con él, el del
   // profesional elegido en Equipo
   const target = memberId ?? (choosing ? picked || null : null);
-  const copyAll = choosing && (choices?.length ?? 0) > 1;
+  const copyAll = choosing && !readOnly && (choices?.length ?? 0) > 1;
   const [otherName, setOtherName] = useState('');
   const memberName = memberId
     ? otherName
@@ -219,10 +221,19 @@ function HoursContent() {
         </Link>
       )}
       <h1 className="mt-1 text-xl font-semibold tracking-tight">
-        {readOnly ? 'Mi horario' : v.hoursTitle}
+        {readOnly && !seesAll ? 'Mi horario' : v.hoursTitle}
         {memberName && ` · ${memberName}`}
       </h1>
-      {readOnly ? (
+      {readOnly && seesAll ? (
+        <p className="mt-1 text-sm text-gray-600">
+          Los horarios los define el dueño del negocio. Para ausencias
+          puntuales usa{' '}
+          <Link href="/dashboard/blocks" className="text-indigo-600 underline">
+            Bloqueos
+          </Link>
+          .
+        </p>
+      ) : readOnly ? (
         <p className="mt-1 text-sm text-gray-600">
           Tu horario lo define el dueño del negocio. Para ausencias puntuales
           usa{' '}
@@ -257,7 +268,7 @@ function HoursContent() {
           ))}
         </Select>
       )}
-      {!attends && readOnly && (
+      {!attends && readOnly && !seesAll && (
         <p className="my-4 text-sm text-gray-600">
           No atiendes clientes, así que no tienes horario.
         </p>

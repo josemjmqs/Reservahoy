@@ -18,7 +18,7 @@ import { BUSINESS_KINDS, type BusinessKind } from "@/lib/business-kind";
 import { api } from "@/lib/api";
 import { brandStyle, DEFAULT_BRAND } from "@/lib/brand";
 import { removeBusinessLogo, uploadBusinessLogo } from "@/lib/image";
-import { isOwner, useMe, useVocabulary } from "@/lib/me";
+import { can, isOwner, useMe, useVocabulary } from "@/lib/me";
 import type {
   BusinessInfo,
   NotifyScope,
@@ -544,6 +544,8 @@ export default function SettingsPage() {
   const me = useMe();
   const v = useVocabulary();
   const owner = isOwner(me);
+  // Dueño y recepción pueden recibir las reservas de todo el negocio
+  const allNotices = can(me, "allBookingNotices");
   const myMemberId = me.membership.memberId;
   const [settings, setSettings] = useState<Settings | null>(null);
   // Cuántos otros miembros activos atienden (solo se pide para un dueño)
@@ -575,25 +577,27 @@ export default function SettingsPage() {
   // Un dueño sin nadie más que atienda atiende todas las reservas: "todas" y
   // "las que atiendo yo" son lo mismo, así que solo elige recibirlas o no. Lo
   // mismo si no atiende (el dueño de unas canchas): no tiene reservas propias.
-  // "Recibir" guarda ALL para que, al sumar a alguien, siga recibiendo las de
-  // todo el negocio
+  // También recepción, que no atiende. "Recibir" guarda ALL para que, al
+  // sumar a alguien, siga recibiendo las de todo el negocio. Quien no atiende
+  // y tiene OWN no recibe ninguna: "Recibir" aparece marcado solo con ALL
   const attends = me.membership.bookable !== false;
-  const alone = owner && (!attends || others === 0);
+  const alone = allNotices && (!attends || (owner && others === 0));
   const ready = settings !== null && (!owner || others !== null);
+  const receives = attends
+    ? settings?.newBookings !== "NONE"
+    : settings?.newBookings === "ALL";
   const isChecked = (value: NotifyScope) =>
-    alone
-      ? (value === "NONE") === (settings?.newBookings === "NONE")
-      : settings?.newBookings === value;
+    alone ? (value === "NONE") !== receives : settings?.newBookings === value;
 
-  // Todas las del negocio es solo para un dueño (el backend también lo niega):
-  // un profesional no recibe datos de clientes de otros
+  // Todas las del negocio es solo para un dueño o recepción (el backend
+  // también lo niega): un profesional no recibe datos de clientes de otros
   const options: { value: NotifyScope; label: string; hint: string }[] = alone
     ? [
         { value: "ALL", label: "Recibir", hint: "Por cada reserva nueva." },
         { value: "NONE", label: "No recibir", hint: "No te escribimos." },
       ]
     : [
-        ...(owner
+        ...(allNotices
           ? [
               {
                 value: "ALL" as const,
