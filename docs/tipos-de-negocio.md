@@ -17,11 +17,18 @@ Se hace en dos pasos: primero la infraestructura para personalizar por rubro, qu
 
 ### Regla
 
-El código nunca pregunta `kind === 'MECHANIC'` en distintas pantallas. Pregunta por el ajuste concreto (por ejemplo, más adelante, los campos que se piden al reservar). Es la misma idea que `isOwner` en vez de comparar con `'STAFF'`:
+Un rubro cambia los textos y también puede cambiar el funcionamiento (decisión del dueño de Reservahoy, 12 de diciembre de 2026). Lo que nunca hace el código es preguntar `kind === 'COURTS'` en distintas pantallas: pregunta por una función o un ajuste concreto, como `isOwner` en vez de comparar con `'STAFF'`. Hay tres tablas por rubro, y agregar un rubro nuevo es agregar sus filas, no buscar condiciones repartidas por el código:
 
-- Agregar un rubro nuevo es agregar una fila de valores por defecto y de textos, no buscar condiciones repartidas por el código.
+- **Textos** (`lib/vocabulary.ts` y `notifications/vocabulary.ts`, "Textos de cada rubro").
+- **Ajustes por defecto** (`kindDefaults`, "Ajustes por defecto"): valores iniciales que el dueño cambia después, puestos solo al registrarse.
+- **Funciones** (`kindFeatures`, "Funciones de cada rubro"): lo que cambia en el funcionamiento mientras el negocio sea de ese rubro, sin un ajuste que el dueño cambie. Si más adelante una función tiene que poder cambiarse negocio por negocio, pasa a ser un ajuste con su valor por defecto del rubro.
 
-El aviso de servicio listo (al marcar una reserva Completada) partió como un ajuste pensado para el mecánico (`Business.notifyCompleted`), pero hoy está siempre activado para todos los negocios y ya no es un ajuste. Con las canchas vuelve a hacer falta: a quien terminó de jugar no tiene sentido escribirle que "su servicio está listo". Propuesta (**por decidir**, deshace una decisión anterior): volver a `Business.notifyCompleted`, encendido por defecto en todos los rubros menos en canchas, y que el dueño lo cambie en Ajustes. Así el código pregunta por el ajuste y nunca por `kind === 'COURTS'`. Mientras esté apagado, "Completada" no abre el diálogo de fotos (`CompleteBookingDialog`) ni dice que se le escribirá al cliente.
+### Funciones de cada rubro
+
+`kindFeatures(kind)` en `backend/src/business/kind-features.ts`, con su copia en `frontend/src/lib/business-kind.ts` (iguales: `shared-rules.spec.ts`). Hoy solo las tiene Canchas:
+
+- `completedEmail: false`: al terminar el arriendo el cliente ya se fue, así que no se le escribe. "Jugada" marca la reserva directo (`PATCH /agenda/:id/status`), sin el diálogo de las fotos (`CompleteBookingDialog`), y el backend tampoco manda el correo (`AgendaService.markCompleted`; `POST /agenda/:id/complete` responde `notified: false`).
+- `inviteBookable: false`: una cancha no entra al panel. En Equipo ("Canchas") no tiene "Invitar" ni "Sin cuenta", y el backend responde 400 si se la invita (`InvitationsService.create`). Las personas con acceso (las que no atienden) sí se invitan.
 
 ### Primer paso: personalizar por rubro, sin cambiar nada
 
@@ -73,7 +80,7 @@ Se deciden de a un rubro. Ejemplos de lo que podría cambiar:
 - Lo que se reserva es una cancha (femenino): "Cancha", "Todas las canchas", la pestaña y la pantalla Equipo pasan a "Canchas" ("Agrega tus canchas, define qué arriendos ofrece cada una y su horario."), "Horario de la cancha".
 - Los servicios son arriendos (masculino, así `CatalogOrder` sigue escribiendo "los arriendos"): la pestaña "Arriendos", "Nuevo arriendo", "Ordenar arriendos", los ejemplos del formulario ("Futbolito 1 hora", "Futbolito", "Techada"), "Duración del arriendo (min)" y en la lista "60 min" en vez de "60 min de atención".
 - La página pública: "Hoy abre de … a …" / "Hoy cerrado", el título "Cancha", la fila "Arriendo(s)" del comprobante, "Se juegan seguidos, en este orden y en la misma cancha.", "Ninguna cancha tiene todos estos arriendos seguidos…" y "Los arriendos sin precio se pagan en el recinto.".
-- "Completada" es "Jugada". Como no hay nada que pasar a buscar, el correo agradece ("Gracias por jugar en {negocio}", "{negocio} te agradece por tu {arriendo}. ¡Te esperamos de vuelta!", y las fotos "del partido") y el diálogo lo dice ("Avisar que terminó el arriendo", "Marcar jugada y avisar"). Sigue saliendo siempre: si vuelve a ser un ajuste es otra decisión (sección 9).
+- "Completada" es "Jugada", y no le escribe al cliente (`completedEmail`, "Funciones de cada rubro"): por eso canchas no tiene textos propios del correo ni del diálogo.
 - Quedan igual las frases de quien tiene la cuenta ("Solo las que atiendo yo") y lo que no nombra esos conceptos. Mientras no llegue el paso de canchas, el dueño sigue siendo un miembro reservable y aparece en la lista de "Canchas" con su nombre (sin arriendos no recibe reservas).
 - `vocabulary.spec.ts` revisa que ningún texto propio de canchas diga "servicio" ni "profesional" y que cada plantilla use los mismos nombres que la de siempre; la e2e (`courts-vocabulary.spec.ts`) crea un negocio de canchas y recorre el panel, la página pública y "Jugada".
 
@@ -82,7 +89,7 @@ Se deciden de a un rubro. Ejemplos de lo que podría cambiar:
 Al registrarse se ponen los ajustes por defecto del rubro (`kindDefaults`); el dueño los puede cambiar después uno por uno, y cambiar de rubro en Ajustes no pisa lo que ya eligió.
 
 - Mecánico: pedir patente y modelo del vehículo al reservar (primer caso de los "campos personalizados" que están en pendientes, con campos que vienen armados según el rubro).
-- Canchas: el aviso de servicio listo apagado (`notifyCompleted: false`, si se aprueba) y el dueño no reservable (sección 2).
+- Canchas: el dueño no reservable (sección 2). El aviso de servicio listo no es un ajuste: canchas no lo tiene ("Funciones de cada rubro").
 - Barbería y peluquería, estética, dentista y otros: lo de hoy.
 
 ### Datos
@@ -126,7 +133,9 @@ El código pregunta si el miembro atiende (`bookable`), nunca si el negocio es d
 3. **Horario y Agenda de quien no atiende** (hecho): `/auth/me` trae `membership.bookable`. Un dueño que no atiende no tiene horario propio: en Horario (sin `?memberId=`) elige de cuál de los que atienden (`v.member`, "Cancha"), y "Copiar a todas las canchas" (`copyHoursToAll`, pregunta antes) pone la semana en pantalla a todos los que atienden. Sin ninguno, avisa y lleva a Equipo. Un profesional que no atiende ve que no tiene horario. El filtro de la Agenda ofrece solo a quienes atienden. E2e en `courts-hours.spec.ts` (también a 280 px).
 4. **Avisos de reservas nuevas** (hecho): en Ajustes, un dueño que no atiende elige solo "Recibir" (`ALL`) o "No recibir", aunque haya varias canchas; las tres opciones aparecen si atiende y hay otros activos que atienden (antes contaba a cualquier otro miembro activo). Un dueño que deja de atender con `OWN` pasa a `ALL` (`MembersService.update`): si no, no le llegaría ningún aviso. Con esto un negocio de canchas ya es usable.
 
-Quedan por decidir (sección 9) el aviso de servicio listo (`notifyCompleted`), si una cancha se puede invitar y el rol de recepción.
+5. **Funciones de canchas** (hecho): `kindFeatures` ("Funciones de cada rubro"): "Jugada" sin correo ni diálogo y sin "Invitar" en las canchas. Además, una cancha nueva agregada por quien no atiende trae todos los arriendos activos (`MembersService.defaultServices`; se quitan en Canchas), como un arriendo nuevo queda en todas las canchas: si no, nacía sin arriendos y la página pública no la ofrecía hasta marcarlos uno por uno.
+
+Queda por decidir (sección 9) el rol de recepción.
 
 ### Fuera del rubro
 
@@ -228,7 +237,5 @@ Las reglas de siempre siguen valiendo: `businessId` desde la membresía, rutas n
 
 ## 9. Decisiones pendientes
 
-- **Aviso de servicio listo**: ¿vuelve a ser un ajuste (`notifyCompleted`), apagado por defecto en canchas? (sección 1)
-- **Invitar a una cancha**: hoy cualquier miembro sin cuenta se puede invitar, también una cancha. ¿Se esconde "Invitar" en los que atienden en canchas (un ajuste del negocio, no el rubro) o se deja?
 - **Rol de recepción**: ¿se hace junto con canchas o un encargado entra como dueño mientras tanto? (sección 2)
 - **Piloto**: probar primero con un negocio de canchas real configurado con lo que hay (canchas como profesionales) para confirmar el orden de "Fuera del rubro".
