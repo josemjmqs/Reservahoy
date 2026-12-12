@@ -4,7 +4,7 @@ import { Suspense, useCallback, useEffect, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import { api } from "@/lib/api";
 import { capitalize, formatTime } from "@/lib/format";
-import { isOwner, useMe, useVocabulary } from "@/lib/me";
+import { can, isOwner, useMe, useVocabulary } from "@/lib/me";
 import { completeBooking } from "@/lib/image";
 import { formatPrice } from "@/lib/payments";
 import { syncDrafts } from "@/lib/photo-drafts";
@@ -192,20 +192,22 @@ function AgendaContent() {
     setRefreshing(false);
   }
 
-  // Solo el dueño elige profesional: el profesional ve únicamente su agenda,
-  // sin el filtro ni el "Con {nombre}" (ambos aparecen con más de un miembro)
+  // El dueño y recepción (wholeAgenda) eligen profesional: el profesional ve
+  // únicamente su agenda, sin el filtro ni el "Con {nombre}" (ambos aparecen
+  // con más de un miembro). Los pagos sin hora son solo de los dueños
   const me = useMe();
   const v = useVocabulary();
   const features = kindFeatures(me.membership.business.kind);
   const labels = { ...LABELS, COMPLETED: v.completed };
   const owner = isOwner(me);
+  const wholeAgenda = can(me, "wholeAgenda");
   useEffect(() => {
-    if (!owner) return;
+    if (!wholeAgenda) return;
     api<TeamMember[]>("/members")
       // Para filtrar, solo quienes atienden (no el dueño de unas canchas)
       .then((list) => setMembers(list.filter((m) => m.active && m.bookable)))
       .catch(() => {});
-  }, [owner]);
+  }, [wholeAgenda]);
 
   // Se vuelven a leer con cada carga de la agenda (también la automática):
   // un pago devuelto desde Mercado Pago deja de aparecer solo

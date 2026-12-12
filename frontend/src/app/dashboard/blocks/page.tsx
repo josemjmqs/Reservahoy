@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useState } from 'react';
 import { api } from '@/lib/api';
-import { isOwner, useMe } from '@/lib/me';
+import { can, isOwner, useMe } from '@/lib/me';
 import { Button, Card, Input } from '@/components/ui';
 import { TimePicker } from '@/components/TimePicker';
 import type { TeamMember, TimeBlock, TimeBlockList } from '@/lib/types';
@@ -66,10 +66,12 @@ function describe(block: TimeBlock, timeZone: string) {
 export default function BlocksPage() {
   const me = useMe();
   // El profesional bloquea solo su horario (sin "Aplica a") y ve también los
-  // bloqueos de todo el negocio, pero solo puede eliminar los suyos
+  // bloqueos de todo el negocio, pero solo puede eliminar los suyos. El dueño
+  // y recepción (allBlocks) bloquean y eliminan los de cualquiera
   const owner = isOwner(me);
+  const allBlocks = can(me, 'allBlocks');
   const canDelete = (b: TimeBlock) =>
-    owner || b.member?.id === me.membership.memberId;
+    allBlocks || b.member?.id === me.membership.memberId;
   const [data, setData] = useState<TimeBlockList | null>(null);
   const [members, setMembers] = useState<TeamMember[]>([]);
   const [memberId, setMemberId] = useState(''); // '' = todo el negocio
@@ -92,11 +94,11 @@ export default function BlocksPage() {
     api<TimeBlockList>('/time-blocks')
       .then(setData)
       .catch((e) => setError(e.message));
-    if (!owner) return;
+    if (!allBlocks) return;
     api<TeamMember[]>('/members')
       .then((list) => setMembers(list.filter((m) => m.active)))
       .catch(() => {});
-  }, [owner]);
+  }, [allBlocks]);
 
   function changeStart(value: string) {
     setStartDate(value);
@@ -118,7 +120,7 @@ export default function BlocksPage() {
             endDate,
             allDay,
             ...(!allDay && { startTime, endTime }),
-            ...(owner
+            ...(allBlocks
               ? memberId && { memberId }
               : { memberId: me.membership.memberId }),
             ...(reason.trim() && { reason: reason.trim() }),
@@ -160,13 +162,15 @@ export default function BlocksPage() {
         Cierra días u horas por vacaciones, feriados o trámites.{' '}
         {owner
           ? 'En esos períodos no se ofrecen horas en tu página pública.'
-          : 'En esos períodos no se ofrecen horas contigo en la página del negocio.'}
+          : allBlocks
+            ? 'En esos períodos no se ofrecen esas horas en la página del negocio.'
+            : 'En esos períodos no se ofrecen horas contigo en la página del negocio.'}
       </p>
 
       <Card className="my-4">
         <form onSubmit={create} className="space-y-3">
           <div className="grid gap-3 sm:grid-cols-2">
-            {owner && (
+            {allBlocks && (
               <label className="block text-sm">
                 <span className="mb-1 block font-medium text-gray-700">
                   Aplica a

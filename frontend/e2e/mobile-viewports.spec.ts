@@ -5,6 +5,7 @@ import {
   DEMO,
   fakePayments,
   loginAsDemo,
+  loginAsReception,
   loginAsStaff,
   openSlots,
   workdayFrom,
@@ -310,6 +311,17 @@ for (const width of WIDTHS) {
         await page.goto(path);
         await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
         await check(page, `${path} (profesional)`);
+      }
+    });
+
+    // Las mismas pestañas que el profesional, con el filtro de la Agenda, el
+    // selector de Horario y "Aplica a" en Bloqueos
+    test("panel de recepción", async ({ page }) => {
+      await loginAsReception(page);
+      for (const path of STAFF_PAGES) {
+        await page.goto(path);
+        await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+        await check(page, `${path} (recepción)`);
       }
     });
   });

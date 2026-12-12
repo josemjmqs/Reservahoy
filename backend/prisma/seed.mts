@@ -102,6 +102,8 @@ async function createReception(slug: string) {
     data: {
       role: 'RECEPTION',
       bookable: false,
+      // Como al aceptar una invitación de recepción: recibe todas las reservas
+      newBookingsScope: 'ALL',
       displayName: RECEPTION.name.split(' ')[0],
       userId: user.id,
       businessId,

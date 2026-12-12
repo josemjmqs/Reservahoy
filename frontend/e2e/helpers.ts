@@ -59,12 +59,15 @@ export function zonedTime(date: string, hhmm: string): Date {
 
 // Profesional (STAFF) del negocio demo, con la misma contraseña
 export const STAFF = { email: "diego@reservahoy.local", name: "Diego" };
+// Recepción (RECEPTION, no atiende) del negocio demo, con la misma contraseña
+export const RECEPTION = { email: "recepcion@reservahoy.local", name: "Rita" };
 
 // Sesiones del dueño y del profesional demo, guardadas una sola vez por
 // auth.setup.ts (el login tiene un límite de 5 intentos por minuto y varias
 // pruebas las necesitan)
 export const AUTH_FILE = "e2e/.auth/demo.json";
 export const STAFF_AUTH_FILE = "e2e/.auth/staff.json";
+export const RECEPTION_AUTH_FILE = "e2e/.auth/reception.json";
 
 async function loginWith(page: Page, file: string) {
   const { cookies } = JSON.parse(readFileSync(file, "utf8"));
@@ -75,6 +78,8 @@ async function loginWith(page: Page, file: string) {
 
 export const loginAsDemo = (page: Page) => loginWith(page, AUTH_FILE);
 export const loginAsStaff = (page: Page) => loginWith(page, STAFF_AUTH_FILE);
+export const loginAsReception = (page: Page) =>
+  loginWith(page, RECEPTION_AUTH_FILE);
 
 // Opciones del correo de reservas nuevas en Ajustes. Solo las de ese grupo: el
 // dueño también tiene los radios de "Estilo de tu página"

@@ -1,9 +1,14 @@
-import { BookingStatus, BusinessKind } from '@prisma/client';
+import { BookingStatus, BusinessKind, MemberRole } from '@prisma/client';
 import {
   BUSINESS_KINDS,
   kindFeatures as panelKindFeatures,
 } from '../../frontend/src/lib/business-kind';
 import { kindFeatures } from './business/kind-features';
+import { can, PERMISSIONS_LIST } from './auth/membership';
+import {
+  PERMISSIONS_LIST as PANEL_PERMISSIONS,
+  roleCan,
+} from '../../frontend/src/lib/permissions';
 import { dayError } from '../../frontend/src/lib/hours';
 import { mapsUrl as frontendMapsUrl } from '../../frontend/src/lib/maps';
 import {
@@ -32,6 +37,20 @@ import { mapsUrl, whatsappUrl } from './notifications/notifications.service';
 // revisa igual en monitoring/scrub.spec.ts)
 
 describe('reglas repetidas en el frontend', () => {
+  it('la tabla de permisos del panel dice lo mismo que la del backend', () => {
+    expect([...PANEL_PERMISSIONS]).toEqual([...PERMISSIONS_LIST]);
+    // Todos los roles de la base y uno que todavía no existe (parte sin nada)
+    for (const role of [...Object.values(MemberRole), 'NEW_ROLE']) {
+      for (const permission of PERMISSIONS_LIST) {
+        expect([role, permission, roleCan(role, permission)]).toEqual([
+          role,
+          permission,
+          can({ role: role as MemberRole }, permission),
+        ]);
+      }
+    }
+  });
+
   it('canComplete deja completar desde los mismos estados que COMPLETABLE', () => {
     // Todos los estados de la base, también los que se agreguen después
     for (const status of Object.values(BookingStatus)) {

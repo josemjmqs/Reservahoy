@@ -722,7 +722,7 @@ test.afterAll(async () => {
   if (a.product) await deleteProduct(a.product);
   // PATCH /settings del profesional cambió sus propios avisos: se restauran
   await staffA?.patch("/settings", { data: { newBookings: "OWN" } });
-  await receptionA?.patch("/settings", { data: { newBookings: "OWN" } });
+  await receptionA?.patch("/settings", { data: { newBookings: "ALL" } });
   // POST /support del profesional y de recepción dejó un mensaje (cuenta para
   // su máximo por hora)
   await deleteSupportRequestsByEmail(STAFF_EMAIL);
