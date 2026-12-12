@@ -1,6 +1,5 @@
 import {
   BadRequestException,
-  ConflictException,
   Injectable,
   NotFoundException,
   ServiceUnavailableException,
@@ -13,11 +12,12 @@ import {
   normalizeText,
   updatedCategoryPath,
 } from '../catalog/catalog-fields';
+import { CatalogOrderDto } from '../catalog/catalog-order.dto';
+import { assertFullOrder } from '../catalog/catalog-order';
 import { PrismaService } from '../prisma/prisma.service';
 import { detectImageType } from '../storage/image-type';
 import { StorageService } from '../storage/storage.service';
 import { CreateServiceDto } from './dto/create-service.dto';
-import { ReorderServicesDto } from './dto/reorder-services.dto';
 import { SERVICE_ORDER } from './service-order';
 import { UpdateServiceDto } from './dto/update-service.dto';
 
@@ -87,25 +87,18 @@ export class ServicesService {
   // El dueño elige el orden de los servicios y, con él, el de las categorías
   // (salen en el orden de su primer servicio). Llega la lista completa: si
   // otro dueño creó un servicio mientras tanto, 409 para que recargue
-  async reorder(userId: string, { ids }: ReorderServicesDto) {
+  async reorder(userId: string, { ids }: CatalogOrderDto) {
     const businessId = await this.ownerBusinessId(userId);
-    if (new Set(ids).size !== ids.length) {
-      throw new BadRequestException('Hay servicios repetidos en el orden');
-    }
     const existing = await this.prisma.service.findMany({
       where: { businessId },
       select: { id: true },
     });
-    const own = new Set(existing.map((s) => s.id));
-    // Uno de otro negocio responde 404, como en el resto de la API
-    if (ids.some((id) => !own.has(id))) {
-      throw new NotFoundException('Servicio no encontrado');
-    }
-    if (ids.length !== own.size) {
-      throw new ConflictException(
+    assertFullOrder(ids, new Set(existing.map((s) => s.id)), {
+      repeated: 'Hay servicios repetidos en el orden',
+      notFound: 'Servicio no encontrado',
+      changed:
         'Los servicios cambiaron mientras ordenabas. Recarga la página e inténtalo de nuevo',
-      );
-    }
+    });
     await this.prisma.$transaction(
       ids.map((id, position) =>
         this.prisma.service.update({ where: { id }, data: { position } }),

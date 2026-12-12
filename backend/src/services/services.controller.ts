@@ -17,7 +17,7 @@ import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 import { ServicesService } from './services.service';
 import { CreateServiceDto } from './dto/create-service.dto';
 import { UpdateServiceDto } from './dto/update-service.dto';
-import { ReorderServicesDto } from './dto/reorder-services.dto';
+import { CatalogOrderDto } from '../catalog/catalog-order.dto';
 
 // El navegador reduce la foto antes de subirla (~150 KB); 2 MB deja margen
 const IMAGE_MAX_BYTES = 2 * 1024 * 1024;
@@ -44,7 +44,7 @@ export class ServicesController {
   @Put('order')
   reorder(
     @Request() req: AuthenticatedRequest,
-    @Body() dto: ReorderServicesDto,
+    @Body() dto: CatalogOrderDto,
   ) {
     return this.services.reorder(req.user.userId, dto);
   }
