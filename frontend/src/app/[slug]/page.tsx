@@ -32,6 +32,7 @@ import {
   PAY_WINDOW_MIN,
 } from "@/lib/payments";
 import { savePaymentReturn } from "@/lib/payment-return";
+import { vocabularyFor, type Vocabulary } from "@/lib/vocabulary";
 
 const MAX_SERVICES = 5; // igual que MAX_SERVICES_PER_BOOKING en el backend
 
@@ -133,6 +134,7 @@ function ShowcaseHeader({
   address,
   logoUrl,
   todayHours,
+  vocabulary,
 }: Omit<Parameters<typeof BusinessHeader>[0], "wide">) {
   const contact =
     // 20 px de radio: píldora con una línea y sin volverse óvalo si la
@@ -149,12 +151,12 @@ function ShowcaseHeader({
         <p className="mt-2 text-[15px] text-muted">
           {todayHours ? (
             <>
-              Hoy atiende de{" "}
+              {vocabulary.todayOpenFrom}{" "}
               <span className="time text-ink">{todayHours.opensAt}</span> a{" "}
               <span className="time text-ink">{todayHours.closesAt}</span>
             </>
           ) : (
-            "Hoy no atiende"
+            vocabulary.todayClosed
           )}
         </p>
       )}
@@ -195,9 +197,12 @@ function BusinessHeader({
   address,
   logoUrl,
   todayHours,
+  vocabulary,
   wide = false,
 }: {
   name: string;
+  // Textos según el rubro (la línea del horario de hoy)
+  vocabulary: Vocabulary;
   phone?: string | null;
   instagram?: string | null;
   address?: string | null;
@@ -241,7 +246,7 @@ function BusinessHeader({
             <p className="mt-1 text-[15px] text-brand-fg/80">
               {todayHours ? (
                 <>
-                  Hoy atiende de{" "}
+                  {vocabulary.todayOpenFrom}{" "}
                   <span className="time text-brand-fg">
                     {todayHours.opensAt}
                   </span>{" "}
@@ -251,7 +256,7 @@ function BusinessHeader({
                   </span>
                 </>
               ) : (
-                "Hoy no atiende"
+                vocabulary.todayClosed
               )}
             </p>
           )}
@@ -496,6 +501,7 @@ export default function PublicPage({
     );
 
   const Header = isShowcase(business) ? ShowcaseHeader : BusinessHeader;
+  const v = vocabularyFor(business.kind);
 
   if (!business.acceptsBookings)
     return (
@@ -507,6 +513,7 @@ export default function PublicPage({
             instagram={business.instagram}
             address={business.address}
             logoUrl={business.logoUrl}
+            vocabulary={v}
           />
           <p className="mt-6 text-gray-600">
             Este negocio todavía no recibe reservas online. Vuelve a intentarlo
@@ -535,7 +542,7 @@ export default function PublicPage({
   const summary = [
     selected.length === 1
       ? publicDuration(selected[0])
-      : `${selected.length} servicios seguidos · ${formatTotal(totalMin)}`,
+      : `${selected.length} ${v.servicesInRow} · ${formatTotal(totalMin)}`,
     totalPrice !== null && `$${totalPrice.toLocaleString("es-CL")}`,
   ]
     .filter(Boolean)
@@ -585,7 +592,7 @@ export default function PublicPage({
             businessName={business.name}
             rows={[
               {
-                label: selected.length > 1 ? "Servicios" : "Servicio",
+                label: v.serviceLabel[selected.length > 1 ? 1 : 0],
                 value: selected.map((s) => s.name).join(" + "),
               },
               ...(member ? [{ label: "Con", value: member.displayName }] : []),
@@ -672,6 +679,7 @@ export default function PublicPage({
               address={business.address}
               logoUrl={business.logoUrl}
               todayHours={business.todayHours}
+              vocabulary={v}
             />
           ) : (
             <BusinessHeader
@@ -681,6 +689,7 @@ export default function PublicPage({
               address={business.address}
               logoUrl={business.logoUrl}
               todayHours={business.todayHours}
+              vocabulary={v}
               wide={wideHeader}
             />
           )}
@@ -709,13 +718,14 @@ export default function PublicPage({
           selectedIds={serviceIds}
           onToggle={toggleService}
           maxReached={serviceIds.length >= MAX_SERVICES}
+          emptyText={v.noServicesAvailable}
           // Sin título visible: debajo del encabezado se entiende que son los
           // servicios. Queda para los lectores de pantalla. El aviso del
           // máximo va en el espacio de arriba de la lista (sin alto propio: al
           // aparecer no corre la lista bajo el dedo)
           title={
             <div className="relative mt-8 mb-3">
-              <h2 className="sr-only">Servicios</h2>
+              <h2 className="sr-only">{v.services}</h2>
               {serviceIds.length >= MAX_SERVICES && (
                 <p className="absolute right-0 bottom-0 text-xs text-gray-500">
                   Máximo {MAX_SERVICES} por reserva
@@ -796,8 +806,7 @@ export default function PublicPage({
                   </ul>
                   {selected.length > 1 && (
                     <p className="mt-3 text-sm text-gray-600">
-                      Se hacen seguidos, en este orden y con un mismo
-                      profesional.
+                      {v.sameMemberNote}
                     </p>
                   )}
                   {member && (
@@ -825,8 +834,7 @@ export default function PublicPage({
                     </span>
                     {noOneDoesAll ? (
                       <span className="block text-sm text-amber-800">
-                        Ningún profesional hace todos estos servicios en una
-                        misma visita. Quita alguno o resérvalos por separado.
+                        {v.noMemberForServices}
                       </span>
                     ) : (
                       <span className="block text-sm text-gray-600">
@@ -866,7 +874,7 @@ export default function PublicPage({
           <>
             {eligible.length > 1 && (
               <>
-                <SectionTitle>Profesional</SectionTitle>
+                <SectionTitle>{v.member}</SectionTitle>
                 <div className="flex flex-wrap gap-2">
                   {[
                     { id: "", displayName: "Sin preferencia" },
@@ -988,9 +996,7 @@ export default function PublicPage({
                     </p>
                   )}
                   {unpriced && (
-                    <p className="text-gray-600">
-                      Los servicios sin precio se pagan en el local.
-                    </p>
+                    <p className="text-gray-600">{v.unpricedServicesNote}</p>
                   )}
                 </dl>
               )}

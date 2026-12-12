@@ -92,12 +92,14 @@ export function ServicePicker({
   onToggle,
   maxReached = false,
   title,
+  emptyText,
 }: {
   services: PublicService[];
   selectedIds: string[];
   onToggle: (id: string) => void;
   maxReached?: boolean; // ya se eligió el máximo: no se pueden sumar más
   title: React.ReactNode; // el título de la sección, que se ensancha con la grilla
+  emptyText: string; // sin servicios (según el rubro: lib/vocabulary.ts)
 }) {
   // Por lista: si alguno tiene foto, los que no la tienen dejan ese espacio
   // vacío, así el texto queda alineado. Una lista sin fotos va sin ese espacio
@@ -180,7 +182,7 @@ export function ServicePicker({
     return (
       <>
         {title}
-        <p className="text-sm text-gray-600">Sin servicios disponibles.</p>
+        <p className="text-sm text-gray-600">{emptyText}</p>
       </>
     );
 

@@ -28,7 +28,14 @@ export class ManageBookingService {
           select: { service: { select: { name: true, durationMin: true } } },
         },
         business: {
-          select: { name: true, timezone: true, phone: true, address: true },
+          // kind: los textos de la página según el rubro
+          select: {
+            name: true,
+            timezone: true,
+            phone: true,
+            address: true,
+            kind: true,
+          },
         },
         // El pago, si se cobra al reservar. La dirección para pagar solo
         // mientras está por pagar
