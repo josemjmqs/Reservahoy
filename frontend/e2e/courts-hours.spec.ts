@@ -5,11 +5,12 @@ import {
   type APIRequestContext,
 } from "@playwright/test";
 import { closeDb, deleteBusinessBySlug } from "./db";
+import { newBookingsRadios } from "./helpers";
 
 // Quien no atiende (el dueño de unas canchas) no tiene horario propio: en
 // Horario elige de qué cancha es, y "Copiar a todas las canchas" lo pone en
-// todas. En la Agenda, el filtro ofrece solo las canchas. Un negocio de
-// canchas propio, creado por la API
+// todas. En la Agenda, el filtro ofrece solo las canchas, y en Ajustes los
+// avisos son solo recibir o no. Un negocio de canchas propio, creado por la API
 
 const run = Date.now().toString(36);
 const slug = `horario-${run}`;
@@ -129,4 +130,19 @@ test("a 280 px, los dos botones fijos no tapan el domingo", async ({
       () => document.documentElement.scrollWidth <= window.innerWidth,
     ),
   ).toBe(true);
+});
+
+// Ajustes: quien no atiende no tiene reservas propias, así que aunque haya
+// varias canchas solo elige recibir los avisos o no
+test("en Ajustes, el dueño que no atiende elige solo Recibir o No recibir", async ({
+  page,
+}) => {
+  await page.context().addCookies((await owner.storageState()).cookies);
+  await page.goto("/dashboard/settings");
+  const radios = newBookingsRadios(page);
+  await expect(radios).toHaveCount(2);
+  await expect(page.getByRole("radio", { name: /^Recibir/ })).toBeChecked();
+  await expect(
+    page.getByRole("radio", { name: /No recibir/ }),
+  ).not.toBeChecked();
 });

@@ -93,12 +93,20 @@ export class MembersService {
         });
       }
       if (dto.active === false) await this.revokeAccess(tx, id);
+      // Un dueño que deja de atender no tiene reservas propias: con "solo las
+      // que atiendo" (OWN) no le llegaría ningún aviso, y en Ajustes solo elige
+      // recibir o no. Pasa a recibir las de todo el negocio (ALL)
+      const ownerStopsAttending =
+        dto.bookable === false &&
+        member.role === 'OWNER' &&
+        member.newBookingsScope === 'OWN';
       return tx.member.update({
         where: { id },
         data: {
           displayName: dto.displayName,
           active: dto.active,
           bookable: dto.bookable,
+          ...(ownerStopsAttending && { newBookingsScope: 'ALL' }),
         },
         select: { id: true, displayName: true, active: true, bookable: true },
       });

@@ -546,7 +546,7 @@ export default function SettingsPage() {
   const owner = isOwner(me);
   const myMemberId = me.membership.memberId;
   const [settings, setSettings] = useState<Settings | null>(null);
-  // Cuántos miembros activos hay además de uno (solo se pide para un dueño)
+  // Cuántos otros miembros activos atienden (solo se pide para un dueño)
   const [others, setOthers] = useState<number | null>(null);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
@@ -563,16 +563,22 @@ export default function SettingsPage() {
     if (!owner) return;
     api<TeamMember[]>("/members")
       .then((list) =>
-        setOthers(list.filter((m) => m.active && m.id !== myMemberId).length),
+        setOthers(
+          list.filter((m) => m.active && m.bookable && m.id !== myMemberId)
+            .length,
+        ),
       )
       // Sin saber del equipo, se muestran todas las opciones
       .catch(() => setOthers(1));
   }, [owner, myMemberId]);
 
-  // Un dueño sin equipo atiende todas las reservas: "todas" y "las que atiendo
-  // yo" son lo mismo, así que solo elige recibirlas o no. "Recibir" guarda ALL
-  // para que, al sumar a alguien, siga recibiendo las de todo el negocio
-  const alone = owner && others === 0;
+  // Un dueño sin nadie más que atienda atiende todas las reservas: "todas" y
+  // "las que atiendo yo" son lo mismo, así que solo elige recibirlas o no. Lo
+  // mismo si no atiende (el dueño de unas canchas): no tiene reservas propias.
+  // "Recibir" guarda ALL para que, al sumar a alguien, siga recibiendo las de
+  // todo el negocio
+  const attends = me.membership.bookable !== false;
+  const alone = owner && (!attends || others === 0);
   const ready = settings !== null && (!owner || others !== null);
   const isChecked = (value: NotifyScope) =>
     alone
