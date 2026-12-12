@@ -200,7 +200,8 @@ function AgendaContent() {
   useEffect(() => {
     if (!owner) return;
     api<TeamMember[]>("/members")
-      .then((list) => setMembers(list.filter((m) => m.active)))
+      // Para filtrar, solo quienes atienden (no el dueño de unas canchas)
+      .then((list) => setMembers(list.filter((m) => m.active && m.bookable)))
       .catch(() => {});
   }, [owner]);
 

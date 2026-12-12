@@ -35,6 +35,9 @@ export interface Vocabulary {
   // Horario de un miembro, visto por el dueño
   hoursTitle: string;
   hoursIntro: string;
+  // Quien no atiende elige en Horario de quién es y puede ponerlo en todos
+  copyHoursToAll: string;
+  copyHoursToAllConfirm: string;
   // Servicios
   services: string;
   // [singular, plural], en minúscula: "1 servicio", "3 servicios". Por ahora
@@ -103,6 +106,9 @@ export const DEFAULT_VOCABULARY: Vocabulary = {
   hoursTitle: "Horario de atención",
   hoursIntro:
     "Marca los días en que atiende y define su horario. El almuerzo corta el día: esa franja no se ofrece a los clientes.",
+  copyHoursToAll: "Copiar a todos los profesionales",
+  copyHoursToAllConfirm:
+    "¿Poner este horario a todos los profesionales? Reemplaza el horario de cada uno.",
   services: "Servicios",
   serviceNoun: ["servicio", "servicios"],
   newService: "Nuevo servicio",
@@ -171,6 +177,9 @@ const COURTS: Partial<Vocabulary> = {
   hoursTitle: "Horario de la cancha",
   hoursIntro:
     "Marca los días en que se arrienda y define su horario. El almuerzo corta el día: esa franja no se ofrece a los clientes.",
+  copyHoursToAll: "Copiar a todas las canchas",
+  copyHoursToAllConfirm:
+    "¿Poner este horario a todas las canchas? Reemplaza el horario de cada una.",
   services: "Arriendos",
   serviceNoun: ["arriendo", "arriendos"],
   newService: "Nuevo arriendo",
