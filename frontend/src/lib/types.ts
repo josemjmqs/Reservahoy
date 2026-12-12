@@ -184,6 +184,8 @@ export interface ManagedPayment {
 // RECEPTION ve toda la agenda sin atender (docs/plan-recepcion.md). Qué puede
 // cada uno se decide con isOwner, nunca comparando con un rol
 export type MemberRole = "OWNER" | "STAFF" | "RECEPTION";
+// Con qué rol se invita a quien no atiende (a quien atiende, siempre dueño)
+export type InviteRole = "OWNER" | "RECEPTION";
 
 export interface TeamMember {
   id: string;
@@ -195,7 +197,9 @@ export interface TeamMember {
   // 'active': tiene cuenta; 'invited': invitación vigente; 'none': sin cuenta
   account: "active" | "invited" | "none";
   // Solo llega cuando quien pide es el dueño
-  invitation?: { email: string; expiresAt: string } | null;
+  // role: con qué rol queda al aceptar (opcional: un backend anterior no lo
+  // manda; sin él, dueño)
+  invitation?: { email: string; expiresAt: string; role?: InviteRole } | null;
 }
 
 // GET /auth/me: la cuenta y su membresía activa (sin ella responde 403)
@@ -230,6 +234,8 @@ export interface InvitationPreview {
   memberName: string;
   email: string;
   expiresAt: string;
+  // Con qué rol entrará; un backend anterior no lo manda (sin él, dueño)
+  role?: MemberRole;
 }
 
 export interface TimeBlock {

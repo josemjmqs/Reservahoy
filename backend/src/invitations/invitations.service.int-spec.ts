@@ -355,7 +355,7 @@ describe('aceptar la invitación', () => {
     expect(member.displayName).toBe('Eli'); // el nombre público no cambia
     // como dueño, recibe los avisos de todas las reservas, igual que al registrarse
     expect(member.newBookingsScope).toBe('ALL');
-    // Por ahora quien acepta queda como dueño, con los mismos permisos
+    // Sin rol en la invitación, queda como dueño, con los mismos permisos
     expect((await getMembership(db, user.id)).role).toBe('OWNER');
 
     const payload = await jwt.verifyAsync<{ sub: string; sv: number }>(
@@ -468,5 +468,92 @@ describe('aceptar la invitación', () => {
     expect(results.filter((r) => r.status === 'fulfilled')).toHaveLength(1);
     expect(results.filter((r) => r.status === 'rejected')).toHaveLength(1);
     expect(await prisma.user.count({ where: { email } })).toBe(1);
+  });
+});
+
+describe('invitar como recepción', () => {
+  // Alguien que no atiende, sin cuenta
+  const desk = async (name: string) =>
+    (
+      await prisma.member.create({
+        data: { role: 'STAFF', displayName: name, bookable: false, businessId },
+      })
+    ).id;
+
+  it('sin rol la invitación es de dueño (un panel anterior no lo manda)', async () => {
+    const memberId = await desk('Sin Rol');
+    const res = await invitations.create(users.owner, memberId, mail('sinrol'));
+    expect(res.role).toBe('OWNER');
+    const [saved] = await invitationsOf(memberId);
+    expect(saved.role).toBe('OWNER');
+    expect(sent.at(-1)!.role).toBe('OWNER');
+    expect(await invitations.lookup(sent.at(-1)!.token)).toMatchObject({
+      role: 'OWNER',
+    });
+  });
+
+  it('a quien no atiende: queda con ese rol, recibe todas las reservas y no invita', async () => {
+    const memberId = await desk('Rosa');
+    const email = mail('rosa');
+    await invitations.create(users.owner, memberId, email, 'RECEPTION');
+    expect(sent.at(-1)).toMatchObject({ to: email, role: 'RECEPTION' });
+    const [saved] = await invitationsOf(memberId);
+    expect(saved.role).toBe('RECEPTION');
+    // Equipo muestra con qué rol se invitó
+    expect(
+      (await members.list(users.owner)).find((m) => m.id === memberId),
+    ).toMatchObject({
+      account: 'invited',
+      invitation: { email, role: 'RECEPTION' },
+    });
+
+    const token = sent.at(-1)!.token;
+    expect(await invitations.lookup(token)).toMatchObject({
+      memberName: 'Rosa',
+      role: 'RECEPTION',
+    });
+    await invitations.accept(token, 'Rosa Pérez', 'clave-segura');
+    const user = await prisma.user.findUniqueOrThrow({ where: { email } });
+    expect((await getMembership(db, user.id)).role).toBe('RECEPTION');
+    const member = await prisma.member.findUniqueOrThrow({
+      where: { id: memberId },
+    });
+    expect(member).toMatchObject({
+      role: 'RECEPTION',
+      newBookingsScope: 'ALL',
+      bookable: false,
+    });
+
+    // Recepción no invita: eso sigue siendo de los dueños
+    await expect(
+      invitations.create(user.id, await desk('Otra'), mail('otra'), 'OWNER'),
+    ).rejects.toBeInstanceOf(ForbiddenException);
+  });
+
+  it('a quien atiende no se le invita como recepción (400), como dueño sí', async () => {
+    const memberId = await staff('Atiende');
+    await expect(
+      invitations.create(users.owner, memberId, mail('atiende'), 'RECEPTION'),
+    ).rejects.toBeInstanceOf(BadRequestException);
+    expect(await invitationsOf(memberId)).toHaveLength(0);
+    await invitations.create(users.owner, memberId, mail('atiende'), 'OWNER');
+    expect((await invitationsOf(memberId))[0].role).toBe('OWNER');
+  });
+
+  it('reenviar con otro rol deja vigente solo la nueva', async () => {
+    const memberId = await desk('Cambia');
+    await invitations.create(users.owner, memberId, mail('cambia'), 'OWNER');
+    await invitations.create(
+      users.owner,
+      memberId,
+      mail('cambia'),
+      'RECEPTION',
+    );
+    const token = sent.at(-1)!.token;
+    await invitations.accept(token, 'Cambia', 'clave-segura');
+    const user = await prisma.user.findUniqueOrThrow({
+      where: { email: mail('cambia') },
+    });
+    expect((await getMembership(db, user.id)).role).toBe('RECEPTION');
   });
 });

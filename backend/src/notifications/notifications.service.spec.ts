@@ -693,6 +693,23 @@ describe('NotificationsService: verificación de correo e invitación', () => {
     expect(html).toContain('Carla &quot;La jefa&quot; te invitó');
     expect(html).toContain('<strong>Taller &amp; Cía</strong>');
     expect(html).toContain('href="https://reservahoy.cl/invitacion/f00d"');
+    expect(html).toContain('administrar la agenda y el negocio');
+  });
+
+  it('la invitación como recepción dice que manejará la agenda', async () => {
+    const { service, calls } = setup();
+    await service.memberInvitation({
+      to: 'rita@test.local',
+      memberName: 'Rita',
+      businessName: 'Peluquería',
+      inviterName: 'Camila',
+      role: 'RECEPTION',
+      token: 'f00d',
+    });
+    const html = calls[0].html ?? '';
+    expect(html).toContain('<strong>Peluquería</strong> como recepción');
+    expect(html).toContain('manejar la agenda de todo el equipo');
+    expect(html).not.toContain('administrar la agenda y el negocio');
   });
 });
 

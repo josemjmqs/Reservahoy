@@ -163,6 +163,8 @@ export interface MemberInvitationEmailData {
   memberName: string;
   businessName: string;
   inviterName: string;
+  // Con qué rol entra: cambia lo que dice que podrá hacer. Sin él, dueño
+  role?: 'OWNER' | 'RECEPTION';
   token: string;
 }
 
@@ -506,8 +508,13 @@ export class NotificationsService {
       subject: `Te invitaron a ${data.businessName} en Reservahoy`,
       html: `<p>Hola ${escapeHtml(data.memberName)},</p>
         <p>${escapeHtml(data.inviterName)} te invitó a unirte al equipo de
-        <strong>${escapeHtml(data.businessName)}</strong>. Crea tu cuenta para
-        administrar la agenda y el negocio en el panel (el enlace vale 7 días):</p>
+        <strong>${escapeHtml(data.businessName)}</strong>${
+          data.role === 'RECEPTION' ? ' como recepción' : ''
+        }. Crea tu cuenta para ${
+          data.role === 'RECEPTION'
+            ? 'manejar la agenda de todo el equipo'
+            : 'administrar la agenda y el negocio'
+        } en el panel (el enlace vale 7 días):</p>
         <p><a href="${link}">Crear mi cuenta</a></p>
         <p>Si no esperabas esta invitación, ignora este mensaje.</p>`,
     });
