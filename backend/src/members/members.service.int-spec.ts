@@ -209,6 +209,42 @@ describe('MembersService', () => {
     await update(ownerMemberId, { bookable: true });
   });
 
+  it('un dueño que deja de atender con "solo las mías" pasa a recibir todas', async () => {
+    const scope = async (id: string) =>
+      (
+        await prisma.member.findUniqueOrThrow({
+          where: { id },
+          select: { newBookingsScope: true },
+        })
+      ).newBookingsScope;
+    const staff = await members.create(ownerUserId, { displayName: 'Lu' });
+    await prisma.member.updateMany({
+      where: { id: { in: [ownerMemberId, staff.id] } },
+      data: { newBookingsScope: 'OWN' },
+    });
+    try {
+      await members.update(ownerUserId, ownerMemberId, { bookable: false });
+      expect(await scope(ownerMemberId)).toBe('ALL');
+      // Un profesional no puede recibir todas: queda como estaba
+      await members.update(ownerUserId, staff.id, { bookable: false });
+      expect(await scope(staff.id)).toBe('OWN');
+      // "Ninguna" se respeta, y volver a atender no cambia nada
+      await prisma.member.update({
+        where: { id: ownerMemberId },
+        data: { bookable: true, newBookingsScope: 'NONE' },
+      });
+      await members.update(ownerUserId, ownerMemberId, { bookable: false });
+      expect(await scope(ownerMemberId)).toBe('NONE');
+      await members.update(ownerUserId, ownerMemberId, { bookable: true });
+      expect(await scope(ownerMemberId)).toBe('NONE');
+    } finally {
+      await prisma.member.update({
+        where: { id: ownerMemberId },
+        data: { bookable: true, newBookingsScope: 'OWN' },
+      });
+    }
+  });
+
   it('sin mandar bookable, uno nuevo atiende', async () => {
     const { bookable } = await members.create(ownerUserId, {
       displayName: 'Cancha 1',
