@@ -23,6 +23,15 @@ export interface Vocabulary {
   teamIntro: string;
   backToTeam: string;
   inviteAccess: string;
+  // Equipo sin nadie que atienda (un negocio de canchas recién registrado)
+  noMembers: string;
+  // Al editar: si atiende (aparece para reservar) o pasa al bloque de
+  // quienes no atienden
+  bookableToggle: string;
+  // El bloque de quienes no atienden: entran al panel y no se reservan
+  nonBookableTitle: string;
+  nonBookableIntro: string;
+  nonBookableNamePlaceholder: string;
   // Horario de un miembro, visto por el dueño
   hoursTitle: string;
   hoursIntro: string;
@@ -85,6 +94,12 @@ export const DEFAULT_VOCABULARY: Vocabulary = {
   backToTeam: "← Volver al equipo",
   inviteAccess:
     "Al aceptar tendrá acceso a todo el panel, igual que tú: agenda, servicios, equipo y datos del negocio.",
+  noMembers: "Aún no hay profesionales.",
+  bookableToggle: "Atiende clientes",
+  nonBookableTitle: "No atienden",
+  nonBookableIntro:
+    "Tienen acceso al panel, pero no aparecen para reservar ni tienen horario.",
+  nonBookableNamePlaceholder: "Nombre de la persona",
   hoursTitle: "Horario de atención",
   hoursIntro:
     "Marca los días en que atiende y define su horario. El almuerzo corta el día: esa franja no se ofrece a los clientes.",
@@ -148,6 +163,11 @@ const COURTS: Partial<Vocabulary> = {
   backToTeam: "← Volver a las canchas",
   inviteAccess:
     "Al aceptar tendrá acceso a todo el panel, igual que tú: agenda, arriendos, canchas y datos del negocio.",
+  noMembers: "Aún no tienes canchas. Agrega la primera arriba.",
+  bookableToggle: "Es una cancha",
+  nonBookableTitle: "Personas con acceso",
+  nonBookableIntro:
+    "Entran al panel para ver la agenda y administrar el negocio. No se arriendan.",
   hoursTitle: "Horario de la cancha",
   hoursIntro:
     "Marca los días en que se arrienda y define su horario. El almuerzo corta el día: esa franja no se ofrece a los clientes.",

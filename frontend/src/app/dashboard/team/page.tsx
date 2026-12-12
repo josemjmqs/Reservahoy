@@ -14,6 +14,9 @@ const fetchTeam = () =>
 // Botones de una tarjeta: 40 px de alto en el celular, compactos desde sm
 const ACTION = 'h-10 px-3 py-0 sm:h-auto sm:py-1';
 
+const LIST =
+  'divide-y divide-gray-200 rounded-card border border-line bg-white';
+
 // "21 nov." en la zona del negocio
 const shortDate = (iso: string) =>
   new Date(iso).toLocaleDateString('es-CL', {
@@ -31,9 +34,11 @@ export default function TeamPage() {
   const [members, setMembers] = useState<TeamMember[]>([]);
   const [services, setServices] = useState<Service[]>([]);
   const [name, setName] = useState('');
+  const [personName, setPersonName] = useState('');
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editName, setEditName] = useState('');
   const [editServices, setEditServices] = useState<string[]>([]);
+  const [editBookable, setEditBookable] = useState(true);
   const [error, setError] = useState('');
   // Invitación por correo: a quién se le está escribiendo y el aviso de envío
   const [invitingId, setInvitingId] = useState<string | null>(null);
@@ -56,15 +61,24 @@ export default function TeamPage() {
       .catch((e) => setError(e.message));
   }, [apply]);
 
-  async function create(e: React.FormEvent) {
+  // Agrega a alguien que atiende (una cancha, un profesional) o, con
+  // bookable false, a una persona que solo entra al panel
+  async function create(
+    e: React.FormEvent,
+    displayName: string,
+    bookable: boolean,
+  ) {
     e.preventDefault();
     setError('');
     try {
       await api('/members', {
         method: 'POST',
-        body: JSON.stringify({ displayName: name }),
+        body: JSON.stringify(
+          bookable ? { displayName } : { displayName, bookable: false },
+        ),
       });
-      setName('');
+      if (bookable) setName('');
+      else setPersonName('');
       await load();
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Error inesperado');
@@ -76,6 +90,7 @@ export default function TeamPage() {
     setEditingId(m.id);
     setEditName(m.displayName);
     setEditServices(m.services.map((s) => s.serviceId));
+    setEditBookable(m.bookable);
   }
 
   function toggleService(id: string) {
@@ -84,14 +99,16 @@ export default function TeamPage() {
     );
   }
 
-  async function save(id: string) {
+  async function save(m: TeamMember) {
     setError('');
     try {
-      await api(`/members/${id}`, {
+      await api(`/members/${m.id}`, {
         method: 'PATCH',
         body: JSON.stringify({
           displayName: editName,
           serviceIds: editServices,
+          // Solo si cambió: pasa al otro bloque
+          ...(editBookable !== m.bookable && { bookable: editBookable }),
         }),
       });
       setEditingId(null);
@@ -168,14 +185,230 @@ export default function TeamPage() {
     }
   }
 
+  const attending = members.filter((m) => m.bookable);
+  const others = members.filter((m) => !m.bookable);
+
+  const row = (m: TeamMember) =>
+    editingId === m.id ? (
+      <li key={m.id} className="p-4">
+        <form
+          onSubmit={(e) => {
+            e.preventDefault();
+            save(m);
+          }}
+          className="space-y-3"
+        >
+          <Field label="Nombre">
+            <Input
+              value={editName}
+              onChange={(e) => setEditName(e.target.value)}
+              required
+            />
+          </Field>
+          {/* Pasar a alguien entre los dos bloques: quien no atiende
+             conserva sus servicios y su horario por si vuelve */}
+          <label className="flex items-start gap-2 text-sm">
+            <input
+              type="checkbox"
+              className="mt-0.5 accent-indigo-600"
+              checked={editBookable}
+              onChange={(e) => setEditBookable(e.target.checked)}
+            />
+            <span>
+              <span className="font-medium text-gray-700">
+                {v.bookableToggle}
+              </span>
+              <span className="block text-gray-500">
+                Aparece para reservar en tu página.
+              </span>
+            </span>
+          </label>
+          <div hidden={!editBookable}>
+            <p className="mb-1 text-sm font-medium text-gray-700">
+              {v.memberServices}
+            </p>
+            <div className="flex flex-wrap gap-3">
+              {services.map((s) => (
+                <label key={s.id} className="flex items-center gap-2 text-sm">
+                  <input
+                    type="checkbox"
+                    className="accent-indigo-600"
+                    checked={editServices.includes(s.id)}
+                    onChange={() => toggleService(s.id)}
+                  />
+                  {s.name}
+                </label>
+              ))}
+              {services.length === 0 && (
+                <p className="text-sm text-gray-500">{v.createServicesFirst}</p>
+              )}
+            </div>
+          </div>
+          <div className="flex gap-2">
+            <Button className={ACTION}>Guardar</Button>
+            <Button
+              type="button"
+              variant="secondary"
+              className={ACTION}
+              onClick={() => setEditingId(null)}
+            >
+              Cancelar
+            </Button>
+          </div>
+        </form>
+      </li>
+    ) : (
+      <li
+        key={m.id}
+        // En el celular los botones van siempre debajo, así todas las
+        // tarjetas se ven iguales; desde sm, al lado si caben
+        className="flex flex-col gap-3 p-4 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between"
+      >
+        <div className={m.active ? '' : 'opacity-50'}>
+          <p className="font-medium">
+            {m.displayName}
+            {isMe(m) && (
+              <span className="font-normal text-gray-500"> (tú)</span>
+            )}
+            {/* Igual que isOwner: cualquier rol que no sea dueño se
+               muestra como profesional (si no atiende, sin etiqueta) */}
+            {m.role === 'OWNER' ? (
+              <span className="ml-2 rounded-full bg-indigo-50 px-2 py-0.5 text-xs text-indigo-700">
+                Dueño
+              </span>
+            ) : (
+              m.bookable && (
+                <span className="ml-2 rounded-full bg-gray-100 px-2 py-0.5 text-xs text-gray-700">
+                  {v.staffRole}
+                </span>
+              )
+            )}
+          </p>
+          {m.bookable ? (
+            <p className="text-sm text-gray-600">
+              {m.services.length === 0 && m.active ? (
+                <span className="text-amber-700">{v.noMemberServices}</span>
+              ) : (
+                countLabel(m.services.length, v.serviceNoun)
+              )}
+              {!m.active && ' · Inactivo'}
+            </p>
+          ) : (
+            !m.active && <p className="text-sm text-gray-600">Inactivo</p>
+          )}
+          {!isMe(m) && m.active && (
+            <p className="mt-1 text-sm">
+              {m.account === 'active' && (
+                <span className="rounded-full bg-green-50 px-2 py-0.5 text-xs text-green-700">
+                  Con acceso
+                </span>
+              )}
+              {m.account === 'invited' && (
+                <span className="text-gray-600">
+                  {m.invitation
+                    ? `Invitación enviada a ${m.invitation.email} · vence el ${shortDate(m.invitation.expiresAt)}`
+                    : 'Invitación enviada'}
+                </span>
+              )}
+              {m.account === 'none' && (
+                <span className="text-gray-500">Sin cuenta</span>
+              )}
+            </p>
+          )}
+        </div>
+        <div className="flex flex-wrap gap-2">
+          {m.active && m.account !== 'active' && (
+            <Button
+              variant="secondary"
+              className={ACTION}
+              onClick={() => startInvite(m)}
+            >
+              {m.account === 'invited' ? 'Reenviar' : 'Invitar'}
+            </Button>
+          )}
+          {m.account === 'invited' && m.invitation && (
+            <Button
+              variant="secondary"
+              className={ACTION}
+              onClick={() => revokeInvite(m)}
+            >
+              Anular
+            </Button>
+          )}
+          {m.bookable && (
+            <Link
+              href={`/dashboard/hours?memberId=${m.id}`}
+              className={buttonClass(
+                'secondary',
+                `inline-flex items-center ${ACTION}`,
+              )}
+            >
+              Horario
+            </Link>
+          )}
+          <Button
+            variant="secondary"
+            className={ACTION}
+            onClick={() => startEdit(m)}
+          >
+            Editar
+          </Button>
+          {/* En el celular va siempre en su propia fila: con "Invitar"
+             o "Reenviar" + "Anular" no cabe, y así queda en el mismo
+             lugar en todas las tarjetas y lejos de los botones de uso
+             frecuente. Desde sm, al lado de los demás */}
+          {!isMe(m) && (
+            <div className="w-full sm:w-auto">
+              <Button
+                variant={m.active ? 'danger' : 'secondary'}
+                className={ACTION}
+                onClick={() => toggleActive(m)}
+              >
+                {m.active ? 'Desactivar' : 'Activar'}
+              </Button>
+            </div>
+          )}
+        </div>
+        {invitingId === m.id && (
+          <form
+            onSubmit={(e) => sendInvite(e, m.id)}
+            className="flex w-full flex-wrap gap-2"
+          >
+            <p className="w-full text-sm text-gray-600">{v.inviteAccess}</p>
+            <Input
+              type="email"
+              placeholder={`Correo de ${m.displayName}`}
+              value={inviteEmail}
+              onChange={(e) => setInviteEmail(e.target.value)}
+              className="min-w-0 flex-1 basis-56"
+              autoFocus
+              required
+            />
+            <Button className={ACTION} disabled={sending}>
+              {sending ? 'Enviando...' : 'Enviar invitación'}
+            </Button>
+            <Button
+              type="button"
+              variant="secondary"
+              className={ACTION}
+              onClick={() => setInvitingId(null)}
+            >
+              Cancelar
+            </Button>
+          </form>
+        )}
+      </li>
+    );
+
   return (
     <div>
       <h1 className="text-xl font-semibold tracking-tight">{v.team}</h1>
       <p className="mt-1 text-sm text-gray-600">{v.teamIntro}</p>
 
       <Card className="my-4">
-        <form onSubmit={create} className="flex gap-2">
+        <form onSubmit={(e) => create(e, name, true)} className="flex gap-2">
           <Input
+            aria-label={v.memberNamePlaceholder}
             placeholder={v.memberNamePlaceholder}
             value={name}
             onChange={(e) => setName(e.target.value)}
@@ -192,200 +425,39 @@ export default function TeamPage() {
         </p>
       )}
 
-      <ul className="divide-y divide-gray-200 rounded-card border border-line bg-white">
-        {members.map((m) =>
-          editingId === m.id ? (
-            <li key={m.id} className="p-4">
-              <form
-                onSubmit={(e) => {
-                  e.preventDefault();
-                  save(m.id);
-                }}
-                className="space-y-3"
-              >
-                <Field label="Nombre">
-                  <Input
-                    value={editName}
-                    onChange={(e) => setEditName(e.target.value)}
-                    required
-                  />
-                </Field>
-                <div>
-                  <p className="mb-1 text-sm font-medium text-gray-700">
-                    {v.memberServices}
-                  </p>
-                  <div className="flex flex-wrap gap-3">
-                    {services.map((s) => (
-                      <label key={s.id} className="flex items-center gap-2 text-sm">
-                        <input
-                          type="checkbox"
-                          className="accent-indigo-600"
-                          checked={editServices.includes(s.id)}
-                          onChange={() => toggleService(s.id)}
-                        />
-                        {s.name}
-                      </label>
-                    ))}
-                    {services.length === 0 && (
-                      <p className="text-sm text-gray-500">
-                        {v.createServicesFirst}
-                      </p>
-                    )}
-                  </div>
-                </div>
-                <div className="flex gap-2">
-                  <Button className={ACTION}>Guardar</Button>
-                  <Button
-                    type="button"
-                    variant="secondary"
-                    className={ACTION}
-                    onClick={() => setEditingId(null)}
-                  >
-                    Cancelar
-                  </Button>
-                </div>
-              </form>
-            </li>
-          ) : (
-            <li
-              key={m.id}
-              // En el celular los botones van siempre debajo, así todas las
-              // tarjetas se ven iguales; desde sm, al lado si caben
-              className="flex flex-col gap-3 p-4 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between"
+      {attending.length ? (
+        <ul className={LIST}>{attending.map(row)}</ul>
+      ) : (
+        <p className="text-sm text-gray-500">{v.noMembers}</p>
+      )}
+
+      {/* Quienes no atienden (el dueño de unas canchas, un encargado): entran
+          al panel y no aparecen para reservar. El bloque aparece si hay
+          alguno; uno que atiende pasa aquí al editarlo */}
+      {others.length > 0 && (
+        <section className="mt-8">
+          <h2 className="text-lg font-semibold tracking-tight">
+            {v.nonBookableTitle}
+          </h2>
+          <p className="mt-1 text-sm text-gray-600">{v.nonBookableIntro}</p>
+          <Card className="my-4">
+            <form
+              onSubmit={(e) => create(e, personName, false)}
+              className="flex gap-2"
             >
-              <div className={m.active ? '' : 'opacity-50'}>
-                <p className="font-medium">
-                  {m.displayName}
-                  {isMe(m) && (
-                    <span className="font-normal text-gray-500"> (tú)</span>
-                  )}
-                  {/* Igual que isOwner: cualquier rol que no sea dueño se
-                      muestra como profesional */}
-                  {m.role === 'OWNER' ? (
-                    <span className="ml-2 rounded-full bg-indigo-50 px-2 py-0.5 text-xs text-indigo-700">
-                      Dueño
-                    </span>
-                  ) : (
-                    <span className="ml-2 rounded-full bg-gray-100 px-2 py-0.5 text-xs text-gray-700">
-                      {v.staffRole}
-                    </span>
-                  )}
-                </p>
-                <p className="text-sm text-gray-600">
-                  {m.services.length === 0 && m.active && m.bookable ? (
-                    <span className="text-amber-700">
-                      {v.noMemberServices}
-                    </span>
-                  ) : (
-                    countLabel(m.services.length, v.serviceNoun)
-                  )}
-                  {!m.active && ' · Inactivo'}
-                </p>
-                {!isMe(m) && m.active && (
-                  <p className="mt-1 text-sm">
-                    {m.account === 'active' && (
-                      <span className="rounded-full bg-green-50 px-2 py-0.5 text-xs text-green-700">
-                        Con acceso
-                      </span>
-                    )}
-                    {m.account === 'invited' && (
-                      <span className="text-gray-600">
-                        {m.invitation
-                          ? `Invitación enviada a ${m.invitation.email} · vence el ${shortDate(m.invitation.expiresAt)}`
-                          : 'Invitación enviada'}
-                      </span>
-                    )}
-                    {m.account === 'none' && (
-                      <span className="text-gray-500">Sin cuenta</span>
-                    )}
-                  </p>
-                )}
-              </div>
-              <div className="flex flex-wrap gap-2">
-                {m.active && m.account !== 'active' && (
-                  <Button
-                    variant="secondary"
-                    className={ACTION}
-                    onClick={() => startInvite(m)}
-                  >
-                    {m.account === 'invited' ? 'Reenviar' : 'Invitar'}
-                  </Button>
-                )}
-                {m.account === 'invited' && m.invitation && (
-                  <Button
-                    variant="secondary"
-                    className={ACTION}
-                    onClick={() => revokeInvite(m)}
-                  >
-                    Anular
-                  </Button>
-                )}
-                <Link
-                  href={`/dashboard/hours?memberId=${m.id}`}
-                  className={buttonClass(
-                    'secondary',
-                    `inline-flex items-center ${ACTION}`,
-                  )}
-                >
-                  Horario
-                </Link>
-                <Button
-                  variant="secondary"
-                  className={ACTION}
-                  onClick={() => startEdit(m)}
-                >
-                  Editar
-                </Button>
-                {/* En el celular va siempre en su propia fila: con "Invitar"
-                    o "Reenviar" + "Anular" no cabe, y así queda en el mismo
-                    lugar en todas las tarjetas y lejos de los botones de uso
-                    frecuente. Desde sm, al lado de los demás */}
-                {!isMe(m) && (
-                  <div className="w-full sm:w-auto">
-                    <Button
-                      variant={m.active ? 'danger' : 'secondary'}
-                      className={ACTION}
-                      onClick={() => toggleActive(m)}
-                    >
-                      {m.active ? 'Desactivar' : 'Activar'}
-                    </Button>
-                  </div>
-                )}
-              </div>
-              {invitingId === m.id && (
-                <form
-                  onSubmit={(e) => sendInvite(e, m.id)}
-                  className="flex w-full flex-wrap gap-2"
-                >
-                  <p className="w-full text-sm text-gray-600">
-                    {v.inviteAccess}
-                  </p>
-                  <Input
-                    type="email"
-                    placeholder={`Correo de ${m.displayName}`}
-                    value={inviteEmail}
-                    onChange={(e) => setInviteEmail(e.target.value)}
-                    className="min-w-0 flex-1 basis-56"
-                    autoFocus
-                    required
-                  />
-                  <Button className={ACTION} disabled={sending}>
-                    {sending ? 'Enviando...' : 'Enviar invitación'}
-                  </Button>
-                  <Button
-                    type="button"
-                    variant="secondary"
-                    className={ACTION}
-                    onClick={() => setInvitingId(null)}
-                  >
-                    Cancelar
-                  </Button>
-                </form>
-              )}
-            </li>
-          ),
-        )}
-      </ul>
+              <Input
+                aria-label={v.nonBookableNamePlaceholder}
+                placeholder={v.nonBookableNamePlaceholder}
+                value={personName}
+                onChange={(e) => setPersonName(e.target.value)}
+                required
+              />
+              <Button>Agregar</Button>
+            </form>
+          </Card>
+          <ul className={LIST}>{others.map(row)}</ul>
+        </section>
+      )}
     </div>
   );
 }
