@@ -31,6 +31,27 @@ describe('RegisterDto', () => {
     },
   );
 
+  it('el rubro es opcional (un frontend anterior no lo manda)', async () => {
+    const dto = plainToInstance(RegisterDto, valid);
+    expect(await errorsFor(dto)).toEqual([]);
+    expect(dto.kind).toBeUndefined();
+  });
+
+  it.each(['HAIR', 'COURTS', 'OTHER'])('acepta el rubro %p', async (kind) => {
+    expect(
+      await errorsFor(plainToInstance(RegisterDto, { ...valid, kind })),
+    ).toEqual([]);
+  });
+
+  it.each(['hair', 'FOOD', '', null, 1])(
+    'rechaza el rubro %p',
+    async (kind) => {
+      expect(
+        await errorsFor(plainToInstance(RegisterDto, { ...valid, kind })),
+      ).toEqual(['kind']);
+    },
+  );
+
   it('rechaza contraseñas de menos de 8 caracteres', async () => {
     expect(await registerErrors({ password: '1234567' })).toEqual(['password']);
   });

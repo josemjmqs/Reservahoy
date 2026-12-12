@@ -1,9 +1,12 @@
+import { BusinessKind } from '@prisma/client';
 import {
   IsEmail,
+  IsEnum,
   IsNotIn,
   IsString,
   Matches,
   MinLength,
+  ValidateIf,
 } from 'class-validator';
 import { Transform } from 'class-transformer';
 
@@ -50,4 +53,10 @@ export class RegisterDto {
   })
   @IsNotIn(RESERVED_SLUGS, { message: 'Ese slug no está disponible' })
   slug: string;
+
+  // Rubro del negocio. Opcional para que un frontend anterior siga registrando
+  // mientras se despliega (queda en OTHER), pero no null
+  @ValidateIf((_, v) => v !== undefined)
+  @IsEnum(BusinessKind, { message: 'Rubro desconocido' })
+  kind?: BusinessKind;
 }

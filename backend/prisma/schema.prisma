@@ -18,6 +18,18 @@ enum PublicStyle {
   SHOWCASE
 }
 
+// Rubro del negocio (docs/tipos-de-negocio.md): elige los textos que ven el
+// panel, la página pública y los correos. El código nunca pregunta por el rubro
+// para decidir qué hacer: pregunta por un ajuste concreto
+enum BusinessKind {
+  HAIR // barbería y peluquería
+  BEAUTY // estética
+  DENTAL // dentista
+  MECHANIC
+  COURTS // canchas
+  OTHER
+}
+
 enum NotifyScope {
   ALL // todas las del negocio (solo un dueño)
   OWN // solo las que atiende
@@ -46,6 +58,9 @@ model Business {
   // Estilo de la página pública: CLASSIC (franja de color arriba) o SHOWCASE
   // ("Vitrina": toldo y página teñidos con el color de marca). Lo elige el dueño
   publicStyle PublicStyle @default(CLASSIC)
+  // Rubro: lo elige el dueño al registrarse y lo cambia en Ajustes. Los
+  // negocios anteriores a él quedan en OTHER
+  kind       BusinessKind @default(OTHER)
   // Pago al reservar (docs/plan-pagos.md): porcentaje que se paga en línea,
   // 10 a 100; null = se paga en el local, como siempre. Pide una cuenta de
   // Mercado Pago conectada y la política de devolución

@@ -20,6 +20,7 @@ const SELECT = {
   instagram: true,
   brandColor: true,
   publicStyle: true,
+  kind: true,
   logoKey: true,
   logoFullKey: true,
   depositPercent: true,
@@ -76,6 +77,7 @@ export class BusinessService {
           ...(dto.publicStyle !== undefined && {
             publicStyle: dto.publicStyle,
           }),
+          ...(dto.kind !== undefined && { kind: dto.kind }),
           ...(dto.depositPercent !== undefined && {
             depositPercent: dto.depositPercent,
           }),

@@ -92,6 +92,22 @@ describe('registro', () => {
     expect(user.members[0].role).toBe('OWNER');
     expect(user.members[0].newBookingsScope).toBe('ALL');
     expect(user.members[0].business.slug).toBe(slug);
+    // Sin rubro (un frontend anterior), queda en OTHER
+    expect(user.members[0].business.kind).toBe('OTHER');
+  });
+
+  it('guarda el rubro elegido al registrarse', async () => {
+    const kindSlug = `${slug}-rubro`;
+    extraSlugs.push(kindSlug);
+    await register({
+      email: `auth-rubro-${run}@test.local`,
+      slug: kindSlug,
+      kind: 'DENTAL',
+    });
+    const business = await prisma.business.findUniqueOrThrow({
+      where: { slug: kindSlug },
+    });
+    expect(business.kind).toBe('DENTAL');
   });
 
   it('rechaza un correo ya registrado', async () => {
@@ -338,7 +354,13 @@ describe('acceso desactivado', () => {
       membership: {
         memberId: ownerMember.id,
         role: 'OWNER',
-        business: { id: ownerMember.businessId, slug, name: 'Negocio Auth' },
+        business: {
+          id: ownerMember.businessId,
+          slug,
+          name: 'Negocio Auth',
+          demo: false,
+          kind: 'OTHER',
+        },
       },
     });
     const me = await auth.me(staffUserId);
