@@ -18,6 +18,15 @@ test("un negocio nuevo se registra y queda esperando confirmar su correo", async
   await page.getByPlaceholder("Link de tu negocio").fill(slug);
   // Ve cómo queda su link antes de crear la cuenta
   await expect(page.getByText(`reservahoy.cl/${slug}`)).toBeVisible();
+  // El rubro se elige siempre: sin él, el formulario no se envía
+  const kind = page.getByRole("combobox", { name: "Rubro del negocio" });
+  await expect(kind).toHaveValue("");
+  await page.getByRole("button", { name: "Crear cuenta" }).click();
+  await expect(page).toHaveURL(/\/register$/);
+  expect(
+    await kind.evaluate((el: HTMLSelectElement) => el.validity.valid),
+  ).toBe(false);
+  await kind.selectOption({ label: "Mecánico" });
   await page.getByRole("button", { name: "Crear cuenta" }).click();
 
   // Entra a su panel, con el aviso para confirmar el correo
@@ -29,6 +38,10 @@ test("un negocio nuevo se registra y queda esperando confirmar su correo", async
   // Sin equipo, el correo de reservas nuevas es recibirlo o no (con equipo
   // elige entre todas, las suyas o ninguna: staff-panel.spec.ts)
   await page.getByRole("link", { name: "Ajustes" }).click();
+  // El rubro que eligió al registrarse
+  await expect(page.getByRole("combobox", { name: "Rubro" })).toHaveValue(
+    "MECHANIC",
+  );
   await expect(newBookingsRadios(page)).toHaveCount(2);
   await expect(page.getByRole("radio", { name: /^Recibir/ })).toBeChecked();
   await expect(page.getByRole("radio", { name: /^No recibir/ })).toBeVisible();

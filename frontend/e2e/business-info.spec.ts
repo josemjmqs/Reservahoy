@@ -152,3 +152,53 @@ test("el dueño pone su Instagram y se ve en su página, en los dos estilos", as
     });
   }
 });
+
+// El dueño cambia el rubro en Ajustes: se guarda, el panel sigue funcionando y
+// solo se manda si cambió (un backend anterior no lo conocería)
+test("el dueño cambia el rubro de su negocio en Ajustes", async ({ page }) => {
+  await loginAsDemo(page);
+  await page.request.patch("/api/business", { data: { kind: "HAIR" } });
+  await page.goto("/dashboard/settings");
+  const kind = page.getByRole("combobox", { name: "Rubro" });
+  await expect(kind).toHaveValue("HAIR");
+  // Están todos los rubros, con sus nombres
+  await expect(kind.getByRole("option")).toHaveText([
+    "Barbería y peluquería",
+    "Estética",
+    "Dentista",
+    "Mecánico",
+    "Canchas",
+    "Otro",
+  ]);
+
+  try {
+    // Sin cambiar el rubro, no se manda
+    const unchanged = page.waitForRequest(
+      (r) => r.url().endsWith("/api/business") && r.method() === "PATCH",
+    );
+    await page.getByRole("button", { name: "Guardar", exact: true }).click();
+    expect((await unchanged).postDataJSON()).not.toHaveProperty("kind");
+    await expect(
+      page.getByRole("status").filter({ hasText: "Guardado." }),
+    ).toBeVisible();
+
+    await kind.selectOption({ label: "Dentista" });
+    const changed = page.waitForRequest(
+      (r) => r.url().endsWith("/api/business") && r.method() === "PATCH",
+    );
+    await page.getByRole("button", { name: "Guardar", exact: true }).click();
+    expect((await changed).postDataJSON()).toMatchObject({ kind: "DENTAL" });
+    await expect(
+      page.getByRole("status").filter({ hasText: "Guardado." }),
+    ).toBeVisible();
+
+    await page.reload();
+    await expect(kind).toHaveValue("DENTAL");
+    expect(
+      (await (await page.request.get("/api/auth/me")).json()).membership
+        .business.kind,
+    ).toBe("DENTAL");
+  } finally {
+    await page.request.patch("/api/business", { data: { kind: "HAIR" } });
+  }
+});

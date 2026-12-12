@@ -660,7 +660,7 @@ test("los datos del negocio A siguen intactos", async () => {
   expect(await (await ownerA.get("/business")).json()).toMatchObject({
     name: "Peluquería Demo",
     phone: "+56 9 1234 5678",
-    kind: "OTHER",
+    kind: "HAIR",
   });
   const blocks = (await (await ownerA.get("/time-blocks")).json()).blocks;
   expect(blocks.map((b: { id: string }) => b.id)).toContain(a.block);

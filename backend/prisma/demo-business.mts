@@ -121,6 +121,7 @@ export async function createBusiness(prisma: PrismaClient, spec: BusinessSpec) {
     data: {
       name: 'Peluquería Demo',
       slug: spec.slug,
+      kind: 'HAIR',
       demo: spec.demo,
       phone: '+56 9 1234 5678',
       address: 'Av. Providencia 1234, Providencia',
