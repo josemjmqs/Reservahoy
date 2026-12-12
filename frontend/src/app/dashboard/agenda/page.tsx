@@ -4,7 +4,7 @@ import { Suspense, useCallback, useEffect, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import { api } from "@/lib/api";
 import { capitalize, formatTime } from "@/lib/format";
-import { isOwner, useMe } from "@/lib/me";
+import { isOwner, useMe, useVocabulary } from "@/lib/me";
 import { completeBooking } from "@/lib/image";
 import { formatPrice } from "@/lib/payments";
 import { syncDrafts } from "@/lib/photo-drafts";
@@ -193,6 +193,8 @@ function AgendaContent() {
   // Solo el dueño elige profesional: el profesional ve únicamente su agenda,
   // sin el filtro ni el "Con {nombre}" (ambos aparecen con más de un miembro)
   const me = useMe();
+  const v = useVocabulary();
+  const labels = { ...LABELS, COMPLETED: v.completed };
   const owner = isOwner(me);
   useEffect(() => {
     if (!owner) return;
@@ -410,7 +412,7 @@ function AgendaContent() {
           <span
             className={`shrink-0 rounded-full px-2.5 py-0.5 text-xs font-medium ring-1 ring-inset ${BADGE[b.status]}`}
           >
-            {unpaid ? "Por pagar" : LABELS[b.status]}
+            {unpaid ? "Por pagar" : labels[b.status]}
           </span>
         </div>
 
@@ -449,7 +451,7 @@ function AgendaContent() {
                 setToComplete(b)
               }
             >
-              Completada
+              {v.completed}
             </Button>
             {b.status !== "NO_SHOW" && (
               <>
@@ -516,12 +518,12 @@ function AgendaContent() {
         </div>
         {members.length > 1 && (
           <select
-            aria-label="Profesional"
+            aria-label={v.member}
             value={memberId}
             onChange={(e) => setMemberId(e.target.value)}
             className="w-full rounded-control border border-gray-300 bg-white px-3 py-2 text-base sm:w-auto sm:pointer-fine:text-sm"
           >
-            <option value="">Todos los profesionales</option>
+            <option value="">{v.allMembers}</option>
             {members.map((m) => (
               <option key={m.id} value={m.id}>
                 {m.displayName}

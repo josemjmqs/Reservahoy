@@ -19,6 +19,7 @@ import { ServiceThumb } from "@/components/ServiceThumb";
 import { CatalogOrder } from "@/components/CatalogOrder";
 import { categoryPath } from "@/lib/services";
 import { scrollFieldUp } from "@/lib/scroll-field";
+import { useVocabulary } from "@/lib/me";
 import type { Service } from "@/lib/types";
 
 const NO_CATEGORY = "Sin categoría";
@@ -61,6 +62,7 @@ function ServiceFields({
   paths: string[][]; // categoría y subcategorías de los servicios existentes
   editing?: boolean;
 }) {
+  const v = useVocabulary();
   const set = (patch: Partial<ServiceForm>) => onChange({ ...value, ...patch });
   const range = value.totalRange && value.totalMin !== "";
   return (
@@ -73,18 +75,18 @@ function ServiceFields({
         <NameInput
           value={value.name}
           onChange={(name) => set({ name })}
-          placeholder="Ej. Corte clásico"
+          placeholder={v.serviceNamePlaceholder}
         />
       </Field>
       <CategoryFields
         value={value}
         onChange={set}
         paths={paths}
-        hint={`Utilízalo para agrupar servicios${editing ? ". Vacío = sin categoría" : ""}`}
-        placeholder="Ej. Cortes de pelo"
-        subPlaceholder="Ej. Hombre"
+        hint={`${v.serviceCategoryHint}${editing ? ". Vacío = sin categoría" : ""}`}
+        placeholder={v.serviceCategoryPlaceholder}
+        subPlaceholder={v.serviceSubcategoryPlaceholder}
       />
-      <Field label="Tiempo de atención (min)" hint="Bloquea la agenda">
+      <Field label={v.serviceDuration} hint="Bloquea la agenda">
         <Input
           type="number"
           min={5}
@@ -98,9 +100,9 @@ function ServiceFields({
       <div className="flex min-w-0 flex-col gap-2">
         <Field
           label={
-            range ? "Duración total, desde" : "Duración total del servicio"
+            range ? "Duración total, desde" : v.serviceTotalDuration
           }
-          hint="Opcional, solo necesario si el servicio tiene una duración mayor al tiempo de atención"
+          hint={v.serviceTotalDurationHint}
         >
           <DurationInput
             value={value.totalMin}
@@ -140,7 +142,7 @@ function ServiceFields({
       </Field>
       <Field
         label="Información adicional"
-        hint={`Opcional. Indica en qué consiste el servicio · ${value.description.length}/${DESCRIPTION_MAX}`}
+        hint={`${v.serviceDescriptionHint} · ${value.description.length}/${DESCRIPTION_MAX}`}
         className="sm:col-span-3"
       >
         <Textarea
@@ -158,6 +160,7 @@ function ServiceFields({
 }
 
 export default function ServicesPage() {
+  const v = useVocabulary();
   const [services, setServices] = useState<Service[]>([]);
   const [form, setForm] = useState(empty);
   // El formulario de servicio nuevo abre con un botón: cerrado, la lista queda
@@ -235,9 +238,7 @@ export default function ServicesPage() {
         await uploadServiceImage(created.id, newPhoto.file);
       } catch (err) {
         const reason = err instanceof Error ? err.message : "Error inesperado";
-        setError(
-          `El servicio se creó, pero la foto no se pudo subir: ${reason}`,
-        );
+        setError(`${v.servicePhotoFailed}: ${reason}`);
       }
       clearNewPhoto();
     }
@@ -329,6 +330,7 @@ export default function ServicesPage() {
       <li key={s.id} className="flex flex-col gap-3 bg-gray-50 p-4">
         <ServiceFields value={edit} onChange={setEdit} paths={paths} editing />
         <PhotoPicker
+          alt={v.servicePhotoAlt}
           imageUrl={s.imageUrl}
           busy={photoBusyId === s.id}
           onPick={(file) => changePhoto(s.id, file)}
@@ -401,7 +403,7 @@ export default function ServicesPage() {
       {!ordering && <CatalogSwitch current="services" />}
       <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
         <h1 className="text-xl font-semibold tracking-tight">
-          {ordering ? "Ordenar servicios" : "Servicios"}
+          {ordering ? v.orderServices : v.services}
         </h1>
         {!adding && !ordering && (
           <div className="flex flex-wrap gap-2">
@@ -416,7 +418,7 @@ export default function ServicesPage() {
                 Ordenar
               </Button>
             )}
-            <Button onClick={() => setAdding(true)}>Nuevo servicio</Button>
+            <Button onClick={() => setAdding(true)}>{v.newService}</Button>
           </div>
         )}
       </div>
@@ -425,10 +427,11 @@ export default function ServicesPage() {
         <Card className="mb-4">
           <form onSubmit={create} className="flex flex-col gap-3">
             <h2 className="text-sm font-semibold text-gray-900">
-              Nuevo servicio
+              {v.newService}
             </h2>
             <ServiceFields value={form} onChange={setForm} paths={paths} />
             <PhotoPicker
+              alt={v.servicePhotoAlt}
               imageUrl={newPhoto?.preview ?? null}
               onPick={pickNewPhoto}
               onRemove={clearNewPhoto}
@@ -449,7 +452,7 @@ export default function ServicesPage() {
         <CatalogOrder
           items={services}
           endpoint="/services/order"
-          noun={["servicio", "servicios"]}
+          noun={v.serviceNoun}
           note="Así se verán en tu página de reservas."
           fallback={NO_CATEGORY}
           onDone={(saved) => {
@@ -459,13 +462,13 @@ export default function ServicesPage() {
         />
       ) : services.length === 0 ? (
         <Card className="p-6 text-center text-sm text-gray-500">
-          Aún no tienes servicios.
+          {v.noServices}
         </Card>
       ) : (
         <CatalogGroups
           items={services}
           fallback={NO_CATEGORY}
-          noun={["servicio", "servicios"]}
+          noun={v.serviceNoun}
           renderRow={renderRow}
         />
       )}

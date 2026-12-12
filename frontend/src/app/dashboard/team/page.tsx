@@ -3,7 +3,8 @@
 import { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
 import { api } from '@/lib/api';
-import { useMe } from '@/lib/me';
+import { useMe, useVocabulary } from '@/lib/me';
+import { countLabel } from '@/lib/vocabulary';
 import { Button, Card, Field, Input, buttonClass } from '@/components/ui';
 import type { Service, TeamMember } from '@/lib/types';
 
@@ -12,9 +13,6 @@ const fetchTeam = () =>
 
 // Botones de una tarjeta: 40 px de alto en el celular, compactos desde sm
 const ACTION = 'h-10 px-3 py-0 sm:h-auto sm:py-1';
-
-const servicesLabel = (n: number) =>
-  n === 0 ? 'Sin servicios' : n === 1 ? '1 servicio' : `${n} servicios`;
 
 // "21 nov." en la zona del negocio
 const shortDate = (iso: string) =>
@@ -28,6 +26,7 @@ export default function TeamPage() {
   // Puede haber varios dueños (quien acepta una invitación queda como dueño):
   // a cualquiera se le puede quitar el acceso, salvo a uno mismo
   const { membership } = useMe();
+  const v = useVocabulary();
   const isMe = (m: TeamMember) => m.id === membership.memberId;
   const [members, setMembers] = useState<TeamMember[]>([]);
   const [services, setServices] = useState<Service[]>([]);
@@ -171,15 +170,13 @@ export default function TeamPage() {
 
   return (
     <div>
-      <h1 className="text-xl font-semibold tracking-tight">Equipo</h1>
-      <p className="mt-1 text-sm text-gray-600">
-        Agrega profesionales, define qué servicios hace cada uno y su horario.
-      </p>
+      <h1 className="text-xl font-semibold tracking-tight">{v.team}</h1>
+      <p className="mt-1 text-sm text-gray-600">{v.teamIntro}</p>
 
       <Card className="my-4">
         <form onSubmit={create} className="flex gap-2">
           <Input
-            placeholder="Nombre del profesional"
+            placeholder={v.memberNamePlaceholder}
             value={name}
             onChange={(e) => setName(e.target.value)}
             required
@@ -215,7 +212,7 @@ export default function TeamPage() {
                 </Field>
                 <div>
                   <p className="mb-1 text-sm font-medium text-gray-700">
-                    Servicios que realiza
+                    {v.memberServices}
                   </p>
                   <div className="flex flex-wrap gap-3">
                     {services.map((s) => (
@@ -231,7 +228,7 @@ export default function TeamPage() {
                     ))}
                     {services.length === 0 && (
                       <p className="text-sm text-gray-500">
-                        Primero crea servicios.
+                        {v.createServicesFirst}
                       </p>
                     )}
                   </div>
@@ -270,17 +267,17 @@ export default function TeamPage() {
                     </span>
                   ) : (
                     <span className="ml-2 rounded-full bg-gray-100 px-2 py-0.5 text-xs text-gray-700">
-                      Profesional
+                      {v.staffRole}
                     </span>
                   )}
                 </p>
                 <p className="text-sm text-gray-600">
                   {m.services.length === 0 && m.active && m.bookable ? (
                     <span className="text-amber-700">
-                      Sin servicios: no recibe reservas
+                      {v.noMemberServices}
                     </span>
                   ) : (
-                    servicesLabel(m.services.length)
+                    countLabel(m.services.length, v.serviceNoun)
                   )}
                   {!m.active && ' · Inactivo'}
                 </p>
@@ -361,8 +358,7 @@ export default function TeamPage() {
                   className="flex w-full flex-wrap gap-2"
                 >
                   <p className="w-full text-sm text-gray-600">
-                    Al aceptar tendrá acceso a todo el panel, igual que tú:
-                    agenda, servicios, equipo y datos del negocio.
+                    {v.inviteAccess}
                   </p>
                   <Input
                     type="email"

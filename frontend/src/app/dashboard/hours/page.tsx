@@ -4,7 +4,7 @@ import { Suspense, useEffect, useState } from 'react';
 import { useSearchParams } from 'next/navigation';
 import Link from 'next/link';
 import { api } from '@/lib/api';
-import { isOwner, useMe } from '@/lib/me';
+import { isOwner, useMe, useVocabulary } from '@/lib/me';
 import { Button } from '@/components/ui';
 import { TimePicker } from '@/components/TimePicker';
 import { dayError, type DayHours } from '@/lib/hours';
@@ -47,6 +47,7 @@ const emptyWeek = () =>
 function HoursContent() {
   const memberId = useSearchParams().get('memberId');
   const me = useMe();
+  const v = useVocabulary();
   // El profesional ve su horario en solo lectura: lo define el dueño
   const readOnly = !isOwner(me);
   // Sin ?memberId= es el horario propio (de quien entró); con él, el del
@@ -159,11 +160,11 @@ function HoursContent() {
           href="/dashboard/team"
           className="text-sm text-indigo-600 hover:underline"
         >
-          ← Volver al equipo
+          {v.backToTeam}
         </Link>
       )}
       <h1 className="mt-1 text-xl font-semibold tracking-tight">
-        {readOnly ? 'Mi horario' : 'Horario de atención'}
+        {readOnly ? 'Mi horario' : v.hoursTitle}
         {memberName && ` · ${memberName}`}
       </h1>
       {readOnly ? (
@@ -176,10 +177,7 @@ function HoursContent() {
           .
         </p>
       ) : (
-        <p className="mt-1 text-sm text-gray-600">
-          Marca los días en que atiende y define su horario. El almuerzo corta
-          el día: esa franja no se ofrece a los clientes.
-        </p>
+        <p className="mt-1 text-sm text-gray-600">{v.hoursIntro}</p>
       )}
 
       {!loaded && !error && (

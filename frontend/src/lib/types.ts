@@ -1,3 +1,5 @@
+import type { BusinessKind } from "./business-kind";
+
 export interface Service {
   id: string;
   name: string;
@@ -202,6 +204,9 @@ export interface Me {
       slug: string;
       // Panel de demostración: solo lectura (el backend rechaza los cambios)
       demo: boolean;
+      // Rubro: elige los textos (useVocabulary). Opcional porque un backend
+      // anterior no lo manda
+      kind?: BusinessKind;
     };
   };
 }

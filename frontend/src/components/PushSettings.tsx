@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { Button } from "@/components/ui";
-import { useMe } from "@/lib/me";
+import { useMe, useVocabulary } from "@/lib/me";
 import {
   disablePush,
   enablePush,
@@ -16,6 +16,7 @@ import type { NotifyScope } from "@/lib/types";
 // reservas avisa lo decide la opción de correo de arriba (newBookings)
 export function PushSettings({ newBookings }: { newBookings: NotifyScope }) {
   const memberId = useMe().membership.memberId;
+  const v = useVocabulary();
   const [state, setState] = useState<PushState | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -99,10 +100,7 @@ export function PushSettings({ newBookings }: { newBookings: NotifyScope }) {
   return (
     <div className="mt-4 border-t border-line pt-4">
       <p className="font-medium">Avisos en este dispositivo</p>
-      <p className="mt-0.5 text-sm text-gray-600">
-        Una notificación por cada reserva que te llega por correo, con el
-        servicio, el día y la hora (sin los datos del cliente).
-      </p>
+      <p className="mt-0.5 text-sm text-gray-600">{v.pushDetails}</p>
       {newBookings === "NONE" && (state === "on" || state === "off") && (
         <p className="mt-2 text-sm text-amber-800">
           Con <strong>Ninguna</strong> elegido arriba, tampoco te llegan avisos.
