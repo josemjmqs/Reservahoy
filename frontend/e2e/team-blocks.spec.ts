@@ -1,0 +1,129 @@
+import {
+  expect,
+  request,
+  test,
+  type APIRequestContext,
+} from "@playwright/test";
+import { closeDb, deleteBusinessBySlug } from "./db";
+import { loginAsDemo } from "./helpers";
+
+// Equipo en dos bloques: quienes atienden (en canchas, "Canchas") y quienes
+// no atienden ("Personas con acceso"), que entran al panel y no se reservan.
+// Un negocio de canchas propio, creado por la API: al registrarse, el dueño
+// queda sin atender (kindDefaults)
+
+const run = Date.now().toString(36);
+const slug = `equipo-${run}`;
+const email = `equipo-${run}@test.local`;
+
+let owner: APIRequestContext;
+
+test.describe.configure({ mode: "serial" });
+
+test.beforeAll(async () => {
+  // IP propia: registrarse tiene un límite de 5 por minuto
+  owner = await request.newContext({
+    baseURL: process.env.E2E_API_URL ?? "http://localhost:3000",
+    extraHTTPHeaders: { "X-Forwarded-For": "203.0.113.51" },
+  });
+  const registered = await owner.post("/auth/register", {
+    data: {
+      name: "Pedro Canchas",
+      email,
+      password: "password123",
+      businessName: "Canchas Equipo",
+      slug,
+      kind: "COURTS",
+    },
+  });
+  expect(registered.status()).toBe(201);
+});
+
+test.afterAll(async () => {
+  await owner?.dispose();
+  await deleteBusinessBySlug(slug);
+  await closeDb();
+});
+
+const bookableOf = async (name: string) =>
+  (await (await owner.get("/members")).json()).find(
+    (m: { displayName: string }) => m.displayName === name,
+  ).bookable;
+
+test("en canchas, el dueño va en Personas con acceso y las canchas arriba", async ({
+  page,
+}) => {
+  await page.context().addCookies((await owner.storageState()).cookies);
+  await page.goto("/dashboard/team");
+
+  const courts = page.getByRole("list").first();
+  const people = page
+    .locator("section")
+    .filter({
+      has: page.getByRole("heading", { name: "Personas con acceso" }),
+    });
+
+  await expect(
+    page.getByText("Aún no tienes canchas. Agrega la primera arriba."),
+  ).toBeVisible();
+  const me = people.getByRole("listitem").filter({ hasText: "(tú)" });
+  await expect(me).toContainText("Dueño");
+  // Quien no atiende no tiene horario ni arriendos
+  await expect(me.getByRole("link", { name: "Horario" })).toHaveCount(0);
+  await expect(me).not.toContainText("arriendo");
+
+  // Una cancha, en el bloque de arriba
+  await page.getByLabel("Ej. Cancha 1").fill("Cancha 1");
+  await page.getByRole("button", { name: "Agregar" }).first().click();
+  const court = courts.getByRole("listitem").filter({ hasText: "Cancha 1" });
+  await expect(court).toContainText("Sin arriendos: no recibe reservas");
+  await expect(court.getByRole("link", { name: "Horario" })).toBeVisible();
+  expect(await bookableOf("Cancha 1")).toBe(true);
+
+  // Una persona, en el de abajo
+  await people.getByLabel("Nombre de la persona").fill("Encargada");
+  await people.getByRole("button", { name: "Agregar" }).click();
+  const person = people.getByRole("listitem").filter({ hasText: "Encargada" });
+  await expect(person.getByRole("button", { name: "Invitar" })).toBeVisible();
+  await expect(person.getByRole("link", { name: "Horario" })).toHaveCount(0);
+  expect(await bookableOf("Encargada")).toBe(false);
+
+  // Al editar, la cancha pasa al otro bloque y vuelve; sin atender no se
+  // eligen arriendos
+  await court.getByRole("button", { name: "Editar" }).click();
+  const form = page
+    .getByRole("listitem")
+    .filter({ has: page.getByLabel("Es una cancha") });
+  await expect(form.getByText("Arriendos que ofrece")).toBeVisible();
+  await form.getByLabel("Es una cancha").uncheck();
+  await expect(form.getByText("Arriendos que ofrece")).toBeHidden();
+  await form.getByRole("button", { name: "Guardar" }).click();
+  await expect(
+    people.getByRole("listitem").filter({ hasText: "Cancha 1" }),
+  ).toBeVisible();
+  expect(await bookableOf("Cancha 1")).toBe(false);
+
+  await people
+    .getByRole("listitem")
+    .filter({ hasText: "Cancha 1" })
+    .getByRole("button", { name: "Editar" })
+    .click();
+  await page.getByLabel("Es una cancha").check();
+  await page.getByRole("button", { name: "Guardar" }).click();
+  await expect(
+    courts.getByRole("listitem").filter({ hasText: "Cancha 1" }),
+  ).toBeVisible();
+  expect(await bookableOf("Cancha 1")).toBe(true);
+});
+
+test("si todos atienden, el bloque de quienes no atienden no aparece", async ({
+  page,
+}) => {
+  await loginAsDemo(page);
+  await page.goto("/dashboard/team");
+  await expect(page.getByRole("heading", { name: "Equipo" })).toBeVisible();
+  await expect(page.getByRole("listitem").first()).toBeVisible();
+  await expect(page.getByRole("heading", { name: "No atienden" })).toHaveCount(
+    0,
+  );
+});

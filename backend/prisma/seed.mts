@@ -11,7 +11,9 @@
 // También crea la demo de solo lectura (/demo, la misma de producción) para
 // probar "Ver el panel de demostración" en /login, y un negocio con un
 // catálogo grande (/demo-catalogo, catalogo@reservahoy.local / demo1234) para
-// ver la página pública con muchas categorías y servicios
+// ver la página pública con muchas categorías y servicios, y uno de canchas
+// (/demo-canchas, canchas@reservahoy.local / demo1234) donde los dueños no
+// atienden y lo que se reserva son las canchas
 import { PrismaClient } from '@prisma/client';
 import {
   createBusiness,
@@ -20,6 +22,7 @@ import {
   type BusinessSpec,
 } from './demo-business.mts';
 import { CATALOG, createCatalogBusiness } from './catalog-business.mts';
+import { COURTS, createCourtsBusiness } from './courts-business.mts';
 
 const SEED: BusinessSpec = {
   slug: 'demo-peluqueria',
@@ -83,12 +86,16 @@ async function main() {
   await createProducts(SEED.slug);
   await recreateDemo(prisma);
   const catalogServices = await createCatalogBusiness(prisma);
+  await createCourtsBusiness(prisma);
 
   console.log(
     `Negocio demo listo: entra con ${SEED.owner.email} (dueña) o ${SEED.staff.email} (profesional), contraseña ${SEED.password} (página pública: /${SEED.slug}). Demo de solo lectura: /demo y "Ver el panel de demostración" en /login`,
   );
   console.log(
     `Catálogo grande (${catalogServices} servicios): /${CATALOG.slug}, panel con ${CATALOG.owner.email} / ${CATALOG.password}`,
+  );
+  console.log(
+    `Canchas: /${COURTS.slug}, panel con ${COURTS.owner.email} / ${COURTS.password}`,
   );
 }
 
