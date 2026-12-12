@@ -321,7 +321,7 @@ describe('servicios, equipo y datos del negocio', () => {
     ).rejects.toBeInstanceOf(ServiceUnavailableException);
   });
 
-  it('crea, cambia y desactiva productos', async () => {
+  it('crea, cambia, ordena y desactiva productos', async () => {
     const created = await products.create(sociaUserId, {
       name: 'Filtro',
       price: 8990,
@@ -330,6 +330,15 @@ describe('servicios, equipo y datos del negocio', () => {
     expect(
       (await products.update(sociaUserId, created.id, { price: 9990 })).price,
     ).toBe(9990);
+    const second = await products.create(sociaUserId, {
+      name: 'Aceite',
+      price: 12990,
+    });
+    expect(
+      (
+        await products.reorder(sociaUserId, { ids: [second.id, created.id] })
+      ).map((p) => p.id),
+    ).toEqual([second.id, created.id]);
     expect(
       (await products.update(sociaUserId, created.id, { active: false }))
         .active,

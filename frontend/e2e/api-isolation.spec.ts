@@ -212,6 +212,12 @@ const PANEL_ROUTES: Record<
     other: 201,
     staff: 403,
   },
+  "PUT /products/order": {
+    // ordenar los productos de B con uno de A
+    call: (c, a) => c.put("/products/order", { data: { ids: [a.product] } }),
+    other: 404,
+    staff: 403,
+  },
   "PATCH /products/:id": {
     call: (c, a) =>
       c.patch(`/products/${a.product}`, {

@@ -12,6 +12,8 @@ import {
   normalizeText,
   updatedCategoryPath,
 } from '../catalog/catalog-fields';
+import { CatalogOrderDto } from '../catalog/catalog-order.dto';
+import { assertFullOrder } from '../catalog/catalog-order';
 import { PrismaService } from '../prisma/prisma.service';
 import { detectImageType } from '../storage/image-type';
 import { StorageService } from '../storage/storage.service';
@@ -51,6 +53,28 @@ export class ProductsService {
       orderBy: PRODUCT_ORDER,
     });
     return products.map((p) => this.withImageUrl(p));
+  }
+
+  // El dueño elige el orden de los productos y, con él, el de sus categorías
+  // (salen en el orden de su primer producto), como en servicios
+  async reorder(userId: string, { ids }: CatalogOrderDto) {
+    const businessId = await this.ownerBusinessId(userId);
+    const existing = await this.prisma.product.findMany({
+      where: { businessId },
+      select: { id: true },
+    });
+    assertFullOrder(ids, new Set(existing.map((p) => p.id)), {
+      repeated: 'Hay productos repetidos en el orden',
+      notFound: 'Producto no encontrado',
+      changed:
+        'Los productos cambiaron mientras ordenabas. Recarga la página e inténtalo de nuevo',
+    });
+    await this.prisma.$transaction(
+      ids.map((id, position) =>
+        this.prisma.product.update({ where: { id }, data: { position } }),
+      ),
+    );
+    return this.findAll(userId);
   }
 
   async create(userId: string, dto: CreateProductDto) {

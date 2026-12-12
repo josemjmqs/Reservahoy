@@ -1,5 +1,6 @@
 import {
   BadRequestException,
+  ConflictException,
   NotFoundException,
   ServiceUnavailableException,
 } from '@nestjs/common';
@@ -258,6 +259,54 @@ describe('listar productos', () => {
     });
     const ids = (await products.findAll(userId)).map((p) => p.id);
     expect(ids.indexOf(x.id)).toBeLessThan(ids.indexOf(y.id));
+  });
+});
+
+describe('ordenar productos', () => {
+  const ids = async (user = userId) =>
+    (await products.findAll(user)).map((p) => p.id);
+
+  it('guarda el orden elegido, también con desactivados', async () => {
+    const off = await products.create(userId, { name: 'Orden off', price: 1 });
+    await products.update(userId, off.id, { active: false });
+    const before = await ids();
+    expect(before).toContain(off.id);
+    const reversed = [...before].reverse();
+    const result = await products.reorder(userId, { ids: reversed });
+    expect(result.map((p) => p.id)).toEqual(reversed);
+    expect(await ids()).toEqual(reversed);
+
+    // el que se crea después sigue yendo al final
+    const created = await products.create(userId, {
+      name: 'Orden nuevo',
+      price: 1,
+    });
+    expect((await ids()).at(-1)).toBe(created.id);
+  });
+
+  it('un producto de otro negocio responde 404 y no cambia nada', async () => {
+    const before = await ids();
+    const foreign = await products.create(otherUserId, {
+      name: 'Ajeno',
+      price: 1,
+    });
+    await notFound(
+      products.reorder(userId, { ids: [...before.slice(1), foreign.id] }),
+    );
+    // y el otro negocio tampoco puede ordenar los de este
+    await notFound(
+      products.reorder(otherUserId, { ids: [foreign.id, before[0]] }),
+    );
+    expect(await ids()).toEqual(before);
+  });
+
+  it('una lista incompleta responde 409 y una con repetidos 400', async () => {
+    const before = await ids();
+    await expect(
+      products.reorder(userId, { ids: before.slice(1) }),
+    ).rejects.toBeInstanceOf(ConflictException);
+    await badRequest(products.reorder(userId, { ids: [before[0], ...before] }));
+    expect(await ids()).toEqual(before);
   });
 });
 

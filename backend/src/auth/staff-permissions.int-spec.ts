@@ -395,9 +395,10 @@ describe('productos para un profesional', () => {
     expect(ids(await products.findAll(anaUserId))).toEqual([productId]);
   });
 
-  it('no crea, cambia, desactiva ni cambia la foto de un producto, y nada se guarda', async () => {
+  it('no crea, cambia, ordena, desactiva ni cambia la foto de un producto, y nada se guarda', async () => {
     await forbidden(products.create(anaUserId, { name: 'Nuevo', price: 1000 }));
     await forbidden(products.update(anaUserId, productId, { name: 'X' }));
+    await forbidden(products.reorder(anaUserId, { ids: [productId] }));
     await forbidden(products.update(anaUserId, productId, { active: false }));
     await forbidden(products.removeImage(anaUserId, productId));
     // Sin R2 el dueño recibiría 503; el profesional recibe 403 antes
