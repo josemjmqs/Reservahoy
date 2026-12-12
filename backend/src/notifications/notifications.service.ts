@@ -255,6 +255,12 @@ export interface NewBusinessEmailData {
   ownerEmail: string;
 }
 
+// Cómo se nombra el rol de quien escribe a ayuda (los demás, profesional)
+const ROLE_LABEL: Record<string, string> = {
+  OWNER: 'dueño',
+  RECEPTION: 'recepción',
+};
+
 const SUPPORT_KIND_LABEL: Record<SupportRequestEmailData['kind'], string> = {
   PROBLEM: 'Problema',
   SUGGESTION: 'Sugerencia',
@@ -645,7 +651,7 @@ export class NotificationsService {
     })
       .setLocale('es')
       .toFormat("d 'de' LLLL yyyy, HH:mm");
-    const role = data.role === 'OWNER' ? 'dueño' : 'profesional';
+    const role = ROLE_LABEL[data.role] ?? 'profesional';
     const page = `${this.frontendUrl}/${data.businessSlug}`;
     const firstLine = data.message.split(/\r?\n/)[0];
     const preview =

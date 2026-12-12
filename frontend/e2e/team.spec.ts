@@ -32,7 +32,13 @@ test("el dueño agrega un profesional, le cambia el nombre y le asigna servicios
   const createdRes = page.waitForResponse(
     (r) => r.url().endsWith("/api/members") && r.request().method() === "POST",
   );
-  await page.getByRole("button", { name: "Agregar" }).click();
+  // El del bloque de quienes atienden (el seed también tiene a alguien que no
+  // atiende: recepción, con su propio "Agregar")
+  await page
+    .locator("form")
+    .filter({ has: input })
+    .getByRole("button", { name: "Agregar" })
+    .click();
   const res = await createdRes;
   expect(res.status()).toBe(201);
   const { id } = await res.json();

@@ -19,7 +19,10 @@ import {
 // - con la sesión de otro negocio, nunca se ve ni se cambia nada ajeno (404 / 400)
 // - con la sesión de un profesional (STAFF) del negocio A, solo ve y cambia lo
 //   suyo: lo de otro profesional responde 404 y lo que es solo del dueño, 403
-// Negocio A = demo del seed (dueña Camila y profesional Diego, ambos con cuenta).
+// - con la sesión de recepción (RECEPTION) del negocio A, ve y cambia la agenda
+//   y los bloqueos de todos, y lo que es solo del dueño responde 403
+// Negocio A = demo del seed (dueña Camila, profesional Diego y recepción Rita,
+// los tres con cuenta).
 // Negocio B = uno nuevo registrado por la prueba.
 
 const API = process.env.E2E_API_URL ?? "http://localhost:3000";
@@ -43,6 +46,7 @@ const OWNER_EMAIL = "demo@reservahoy.local";
 // Equipo con avisos push de la dueña: los demás no lo pueden renovar ni borrar
 const ownerEndpoint = `https://fcm.googleapis.com/fcm/send/e2e-owner-${run}`;
 const STAFF_EMAIL = "diego@reservahoy.local";
+const RECEPTION_EMAIL = "recepcion@reservahoy.local";
 
 interface Ids {
   member: string;
@@ -55,7 +59,9 @@ interface Ids {
 type Call = (ctx: APIRequestContext, a: Ids) => Promise<APIResponse>;
 // Estado esperado (o varios aceptables) o una revisión propia de la respuesta
 type Outcome =
-  number | number[] | ((res: APIResponse, a: Ids) => Promise<void>);
+  | number
+  | number[]
+  | ((res: APIResponse, a: Ids) => Promise<void>);
 
 async function expectOutcome(res: APIResponse, expected: Outcome, a: Ids) {
   if (typeof expected === "function") {
@@ -90,11 +96,15 @@ const PUBLIC_ROUTES = [
 ];
 
 // Rutas del panel: cómo llamarlas apuntando a recursos de la dueña del negocio A
-// y qué debe responder cada sesión: `other` (dueño del negocio B) y `staff`
-// (profesional del negocio A). Ambos son obligatorios en cada ruta nueva
+// y qué debe responder cada sesión: `other` (dueño del negocio B), `staff`
+// (profesional del negocio A) y `reception` (recepción del negocio A). Los tres
+// son obligatorios en cada ruta nueva. Recepción sí puede cambiar la agenda y
+// los bloqueos de otros: sus llamadas apuntan a una reserva y un bloqueo propios
+// de la prueba (`forReception`), así la reserva y el bloqueo que se revisan al
+// final siguen intactos
 const PANEL_ROUTES: Record<
   string,
-  { call: Call; other: Outcome; staff: Outcome }
+  { call: Call; other: Outcome; staff: Outcome; reception: Outcome }
 > = {
   "GET /auth/me": {
     call: (c) => c.get("/auth/me"),
@@ -106,33 +116,52 @@ const PANEL_ROUTES: Record<
       expect(me.email).toBe(STAFF_EMAIL);
       expect(me.membership.role).toBe("STAFF");
     },
+    reception: async (res) => {
+      const me = await res.json();
+      expect(me.email).toBe(RECEPTION_EMAIL);
+      expect(me.membership.role).toBe("RECEPTION");
+    },
   },
   "POST /auth/resend-verification": {
     // B reenvía su propio correo: no toca nada de A
     call: (c) => c.post("/auth/resend-verification"),
     other: [200, 429],
     staff: [200, 429],
+    reception: [200, 429],
   },
   "GET /agenda": {
     call: (c, a) => c.get(`/agenda?${range}&memberId=${a.member}`),
     other: 404,
     staff: 404, // la agenda de otro profesional
+    // la agenda de otro miembro (la dueña tiene reservas en el rango)
+    reception: async (res, a) => {
+      const members = (await res.json()).map(
+        (b: { member: { id: string } }) => b.member.id,
+      );
+      expect(members.length).toBeGreaterThan(0);
+      expect(new Set(members)).toEqual(new Set([a.member]));
+    },
   },
   "GET /agenda/next": {
     call: (c, a) => c.get(`/agenda/next?memberId=${a.member}`),
     other: 404,
     staff: 404,
+    reception: 200,
   },
   "PATCH /agenda/:id/status": {
     call: (c, a) =>
       c.patch(`/agenda/${a.booking}/status`, { data: { status: "CANCELLED" } }),
     other: 404,
     staff: 404, // una reserva de la dueña
+    reception: async (res) => {
+      expect((await res.json()).status).toBe("CANCELLED");
+    },
   },
   "POST /agenda/:id/complete": {
     call: (c, a) => c.post(`/agenda/${a.booking}/complete`),
     other: 404,
     staff: 404, // una reserva de la dueña
+    reception: 201, // la reserva de la prueba, ya cancelada: queda sin aviso
   },
   "GET /agenda/unmatched": {
     // Los pagos sin reserva de su propio negocio (ninguno): nada de A
@@ -141,11 +170,13 @@ const PANEL_ROUTES: Record<
       expect(await res.json()).toEqual([]);
     },
     staff: 403, // solo los dueños: traen datos de clientes de todo el negocio
+    reception: 403, // como el profesional: solo los dueños
   },
   "POST /agenda/unmatched/:id/resolve": {
     call: (c, a) => c.post(`/agenda/unmatched/${a.booking}/resolve`),
     other: 404,
     staff: 403,
+    reception: 403,
   },
   "GET /services": {
     call: (c) => c.get("/services"),
@@ -157,6 +188,10 @@ const PANEL_ROUTES: Record<
       const ids = (await res.json()).map((s: { id: string }) => s.id);
       expect(ids).toContain(a.service);
     },
+    reception: async (res, a) => {
+      const ids = (await res.json()).map((s: { id: string }) => s.id);
+      expect(ids).toContain(a.service);
+    },
   },
   "POST /services": {
     // crea un servicio en B; no hay id de A que apuntar
@@ -164,34 +199,40 @@ const PANEL_ROUTES: Record<
       c.post("/services", { data: { name: "Servicio B", durationMin: 30 } }),
     other: 201,
     staff: 403,
+    reception: 403,
   },
   "PUT /services/order": {
     // ordenar los servicios de B con uno de A
     call: (c, a) => c.put("/services/order", { data: { ids: [a.service] } }),
     other: 404,
     staff: 403,
+    reception: 403,
   },
   "PATCH /services/:id": {
     call: (c, a) =>
       c.patch(`/services/${a.service}`, { data: { name: "Hackeado" } }),
     other: 404,
     staff: 403,
+    reception: 403,
   },
   "POST /services/:id/image": {
     // sin R2 configurado responde 503 antes de mirar el dueño; nunca 2xx
     call: (c, a) => c.post(`/services/${a.service}/image`),
     other: [404, 503],
     staff: 403, // el rol se revisa antes que R2
+    reception: 403,
   },
   "DELETE /services/:id/image": {
     call: (c, a) => c.delete(`/services/${a.service}/image`),
     other: 404,
     staff: 403,
+    reception: 403,
   },
   "DELETE /services/:id": {
     call: (c, a) => c.delete(`/services/${a.service}`),
     other: 404,
     staff: 403,
+    reception: 403,
   },
   "GET /products": {
     call: (c) => c.get("/products"),
@@ -204,6 +245,10 @@ const PANEL_ROUTES: Record<
       const ids = (await res.json()).map((p: { id: string }) => p.id);
       expect(ids).toContain(a.product);
     },
+    reception: async (res, a) => {
+      const ids = (await res.json()).map((p: { id: string }) => p.id);
+      expect(ids).toContain(a.product);
+    },
   },
   "POST /products": {
     // crea un producto en B; no hay id de A que apuntar
@@ -211,12 +256,14 @@ const PANEL_ROUTES: Record<
       c.post("/products", { data: { name: "Producto B", price: 1000 } }),
     other: 201,
     staff: 403,
+    reception: 403,
   },
   "PUT /products/order": {
     // ordenar los productos de B con uno de A
     call: (c, a) => c.put("/products/order", { data: { ids: [a.product] } }),
     other: 404,
     staff: 403,
+    reception: 403,
   },
   "PATCH /products/:id": {
     call: (c, a) =>
@@ -225,17 +272,20 @@ const PANEL_ROUTES: Record<
       }),
     other: 404,
     staff: 403,
+    reception: 403,
   },
   "POST /products/:id/image": {
     // sin R2 configurado responde 503 antes de mirar el dueño; nunca 2xx
     call: (c, a) => c.post(`/products/${a.product}/image`),
     other: [404, 503],
     staff: 403, // el rol se revisa antes que R2
+    reception: 403,
   },
   "DELETE /products/:id/image": {
     call: (c, a) => c.delete(`/products/${a.product}/image`),
     other: 404,
     staff: 403,
+    reception: 403,
   },
   "GET /members": {
     call: (c) => c.get("/members"),
@@ -244,6 +294,10 @@ const PANEL_ROUTES: Record<
       expect(ids).not.toContain(a.member);
     },
     staff: async (res, a) => {
+      const ids = (await res.json()).map((m: { id: string }) => m.id);
+      expect(ids).toContain(a.member);
+    },
+    reception: async (res, a) => {
       const ids = (await res.json()).map((m: { id: string }) => m.id);
       expect(ids).toContain(a.member);
     },
@@ -256,12 +310,14 @@ const PANEL_ROUTES: Record<
       }),
     other: 400,
     staff: 403,
+    reception: 403,
   },
   "PATCH /members/:id": {
     call: (c, a) =>
       c.patch(`/members/${a.member}`, { data: { active: false } }),
     other: 404,
     staff: 403,
+    reception: 403,
   },
   "POST /members/:id/invitation": {
     // invitar a un miembro de A: solo su dueño puede (no sale ningún correo)
@@ -271,16 +327,19 @@ const PANEL_ROUTES: Record<
       }),
     other: 404,
     staff: 403,
+    reception: 403,
   },
   "DELETE /members/:id/invitation": {
     call: (c, a) => c.delete(`/members/${a.member}/invitation`),
     other: 404,
     staff: 403,
+    reception: 403,
   },
   "GET /working-hours": {
     call: (c, a) => c.get(`/working-hours?memberId=${a.member}`),
     other: 404,
     staff: 404, // el horario de otro profesional
+    reception: 200, // ve el horario de todos, sin cambiarlo
   },
   "PUT /working-hours": {
     call: (c, a) =>
@@ -292,6 +351,7 @@ const PANEL_ROUTES: Record<
       }),
     other: 404,
     staff: 403, // el horario lo cambia solo el dueño
+    reception: 403,
   },
   "GET /time-blocks": {
     call: (c) => c.get("/time-blocks"),
@@ -306,6 +366,12 @@ const PANEL_ROUTES: Record<
       expect(ids).toContain(a.block);
       expect(ids).not.toContain(a.ownerBlock);
     },
+    // todos: los del negocio y los de cada miembro
+    reception: async (res, a) => {
+      const ids = (await res.json()).blocks.map((b: { id: string }) => b.id);
+      expect(ids).toContain(a.block);
+      expect(ids).toContain(a.ownerBlock);
+    },
   },
   "POST /time-blocks": {
     call: (c, a) =>
@@ -319,11 +385,13 @@ const PANEL_ROUTES: Record<
       }),
     other: 404,
     staff: 403, // solo bloquea su propio horario
+    reception: 201, // bloquea a otro miembro; afterAll lo borra
   },
   "DELETE /time-blocks/:id": {
     call: (c, a) => c.delete(`/time-blocks/${a.block}`),
     other: 404,
     staff: 404, // un bloqueo de todo el negocio
+    reception: 200, // el bloqueo de todo el negocio de la prueba
   },
   "GET /business": {
     call: (c) => c.get("/business"),
@@ -331,6 +399,9 @@ const PANEL_ROUTES: Record<
       expect((await res.json()).name).not.toBe("Peluquería Demo");
     },
     staff: async (res) => {
+      expect((await res.json()).name).toBe("Peluquería Demo");
+    },
+    reception: async (res) => {
       expect((await res.json()).name).toBe("Peluquería Demo");
     },
   },
@@ -346,18 +417,21 @@ const PANEL_ROUTES: Record<
       }),
     other: 200,
     staff: 403,
+    reception: 403,
   },
   "POST /business/logo": {
     // B sube a su propio negocio: sin R2 responde 503 y con R2, sin archivo, 400
     call: (c) => c.post("/business/logo"),
     other: [400, 503],
     staff: 403, // el rol se revisa antes que R2
+    reception: 403,
   },
   "DELETE /business/logo": {
     // B quita su propio logo; el de A no tiene cómo apuntarse
     call: (c) => c.delete("/business/logo"),
     other: 200,
     staff: 403,
+    reception: 403,
   },
   "GET /settings": {
     call: (c) => c.get("/settings"),
@@ -367,12 +441,16 @@ const PANEL_ROUTES: Record<
     staff: async (res) => {
       expect((await res.json()).email).toBe(STAFF_EMAIL);
     },
+    reception: async (res) => {
+      expect((await res.json()).email).toBe(RECEPTION_EMAIL);
+    },
   },
   "PATCH /settings": {
     // B cambia sus propios ajustes; al final se revisa que los de A sigan igual
     call: (c) => c.patch("/settings", { data: { newBookings: "NONE" } }),
     other: 200,
     staff: 200, // sus propios ajustes; afterAll los deja como estaban
+    reception: 200, // afterAll los deja como estaban
   },
   "POST /support": {
     // Cada miembro escribe por su cuenta (dueño o profesional): el negocio
@@ -383,6 +461,7 @@ const PANEL_ROUTES: Record<
       }),
     other: 201,
     staff: 201, // afterAll borra su mensaje
+    reception: 201, // afterAll borra su mensaje
   },
   // Avisos push: cada miembro activa y quita los de sus propios equipos. El
   // negocio sale de su membresía; un endpoint de otro no se puede tomar sin
@@ -391,6 +470,7 @@ const PANEL_ROUTES: Record<
     call: (c) => c.get("/push/key"),
     other: 200,
     staff: 200,
+    reception: 200,
   },
   "POST /push/subscriptions": {
     call: (c) =>
@@ -403,6 +483,7 @@ const PANEL_ROUTES: Record<
       }),
     other: 200,
     staff: 200, // afterAll borra los suyos
+    reception: 200, // afterAll borra los suyos
   },
   "POST /push/subscriptions/renew": {
     call: (c) =>
@@ -415,12 +496,16 @@ const PANEL_ROUTES: Record<
     staff: async (res) => {
       expect(await res.json()).toEqual({ active: false });
     },
+    reception: async (res) => {
+      expect(await res.json()).toEqual({ active: false });
+    },
   },
   "DELETE /push/subscriptions": {
     call: (c) =>
       c.delete("/push/subscriptions", { data: { endpoint: ownerEndpoint } }),
     other: 200,
     staff: 200, // responde igual, pero el de la dueña sigue (afterAll lo revisa)
+    reception: 200, // el de la dueña sigue (afterAll lo revisa)
   },
   // Cuenta de Mercado Pago: solo un dueño, y siempre la de su propio negocio
   // (no hay id que apuntar; los cruces, en payments.service.int-spec.ts). Sin
@@ -431,11 +516,13 @@ const PANEL_ROUTES: Record<
       expect((await res.json()).account).toBeNull();
     },
     staff: 403,
+    reception: 403,
   },
   "POST /payments/connect/start": {
     call: (c) => c.post("/payments/connect/start"),
     other: [200, 503],
     staff: 403,
+    reception: 403,
   },
   "POST /payments/connect": {
     call: (c) =>
@@ -444,11 +531,13 @@ const PANEL_ROUTES: Record<
       }),
     other: [400, 503],
     staff: 403,
+    reception: 403,
   },
   "DELETE /payments/account": {
     call: (c) => c.delete("/payments/account"),
     other: 200,
     staff: 403,
+    reception: 403,
   },
 };
 
@@ -474,20 +563,26 @@ let anon: APIRequestContext;
 let ownerA: APIRequestContext;
 let ownerB: APIRequestContext;
 let staffA: APIRequestContext;
+let receptionA: APIRequestContext;
 const a = {} as Ids;
+// Los recursos de A con una reserva y un bloqueo de todo el negocio propios,
+// que recepción sí puede cancelar y borrar
+const forReception = {} as Ids;
 let bookingStatus: string;
 
 test.beforeAll(async () => {
-  [anon, ownerA, ownerB, staffA] = await Promise.all([
+  [anon, ownerA, ownerB, staffA, receptionA] = await Promise.all([
     context("203.0.113.10"),
     context("203.0.113.11"),
     context("203.0.113.12"),
     context("203.0.113.13"),
+    context("203.0.113.14"),
   ]);
 
   for (const [ctx, email] of [
     [ownerA, OWNER_EMAIL],
     [staffA, STAFF_EMAIL],
+    [receptionA, RECEPTION_EMAIL],
   ] as const) {
     const login = await ctx.post("/auth/login", {
       data: { email, password: "demo1234" },
@@ -564,27 +659,92 @@ test.beforeAll(async () => {
       })
     ).json()
   ).id;
+
+  // Para recepción: una reserva nueva, lejos de las del seed, y otro bloqueo
+  // de todo el negocio
+  Object.assign(forReception, a);
+  for (
+    let day = 30;
+    !forReception.booking || forReception.booking === a.booking;
+    day++
+  ) {
+    expect(
+      day,
+      "no hay horas libres para la reserva de recepción",
+    ).toBeLessThan(45);
+    const { slots } = await (
+      await anon.get(`/public/demo-peluqueria/availability`, {
+        params: { serviceId: a.service, date: dateIn(day) },
+      })
+    ).json();
+    if (!slots?.length) continue;
+    const booked = await anon.post("/public/demo-peluqueria/bookings", {
+      data: {
+        serviceIds: [a.service],
+        startsAt: slots[0],
+        name: "Cliente e2e recepción",
+        email: `e2e-recepcion-${run}@test.local`,
+      },
+    });
+    expect(booked.status()).toBe(201);
+    forReception.booking = (await booked.json()).id;
+  }
+  forReception.block = (
+    await (
+      await ownerA.post("/time-blocks", {
+        data: {
+          startDate: "2033-01-12",
+          endDate: "2033-01-12",
+          allDay: true,
+          reason: "e2e recepción",
+        },
+      })
+    ).json()
+  ).id;
 });
 
 test.afterAll(async () => {
   await ownerA?.delete(`/time-blocks/${a.block}`);
   await ownerA?.delete(`/time-blocks/${a.ownerBlock}`);
+  // Recepción ya lo borró; si su prueba falló, queda aquí
+  if (forReception.block) {
+    await ownerA?.delete(`/time-blocks/${forReception.block}`);
+  }
+  // El que creó recepción para la dueña (POST /time-blocks)
+  if (ownerA) {
+    const { blocks } = await (await ownerA.get("/time-blocks")).json();
+    for (const b of blocks as { id: string; startsAt: string }[]) {
+      if (b.startsAt.startsWith("2033-02-01")) {
+        await ownerA.delete(`/time-blocks/${b.id}`);
+      }
+    }
+  }
   if (a.product) await deleteProduct(a.product);
   // PATCH /settings del profesional cambió sus propios avisos: se restauran
   await staffA?.patch("/settings", { data: { newBookings: "OWN" } });
-  // POST /support del profesional dejó un mensaje (cuenta para su máximo por hora)
+  await receptionA?.patch("/settings", { data: { newBookings: "OWN" } });
+  // POST /support del profesional y de recepción dejó un mensaje (cuenta para
+  // su máximo por hora)
   await deleteSupportRequestsByEmail(STAFF_EMAIL);
+  await deleteSupportRequestsByEmail(RECEPTION_EMAIL);
   // El equipo de la dueña sigue con sus avisos: nadie más lo renovó ni lo borró
   const renewed = await ownerA?.post("/push/subscriptions/renew", {
     data: { endpoint: ownerEndpoint },
   });
   expect(await renewed?.json()).toEqual({ active: true });
   // Los equipos de prueba no deben recibir los avisos de reservas futuras
-  for (const email of [OWNER_EMAIL, STAFF_EMAIL, `e2e-${run}@test.local`]) {
+  for (const email of [
+    OWNER_EMAIL,
+    STAFF_EMAIL,
+    RECEPTION_EMAIL,
+    `e2e-${run}@test.local`,
+  ]) {
     await deletePushSubscriptionsByEmail(email);
   }
   await closeDb();
-  await Promise.all([anon, ownerA, ownerB, staffA].map((c) => c?.dispose()));
+  await Promise.all(
+    [anon, ownerA, ownerB, staffA, receptionA].map((c) => c?.dispose()),
+  );
 });
 
 test("cada ruta del backend está clasificada como pública o del panel", () => {
@@ -622,6 +782,16 @@ for (const [route, { call, staff }] of Object.entries(PANEL_ROUTES)) {
   });
 }
 
+for (const [route, { call, reception }] of Object.entries(PANEL_ROUTES)) {
+  test(`recepción: ${route} ve todo el negocio y no cambia lo del dueño`, async () => {
+    await expectOutcome(
+      await call(receptionA, forReception),
+      reception,
+      forReception,
+    );
+  });
+}
+
 // Un parámetro repetido llega como lista: es una consulta mal hecha (400), no
 // un profesional que no existe (sin DTO respondía 404)
 test("un memberId repetido en GET /working-hours responde 400", async () => {
@@ -635,10 +805,11 @@ test("un memberId repetido en GET /working-hours responde 400", async () => {
   ).toBe(200);
 });
 
-// Se revisa después de los intentos del otro negocio y del profesional
+// Se revisa después de los intentos del otro negocio, del profesional y de
+// recepción
 test("los datos del negocio A siguen intactos", async () => {
   const agenda = await (await ownerA.get(`/agenda?${range}`)).json();
-  // Ni cancelada ni completada por el otro negocio o el profesional
+  // Ni cancelada ni completada por el otro negocio, el profesional o recepción
   expect(agenda.find((b: { id: string }) => b.id === a.booking).status).toBe(
     bookingStatus,
   );

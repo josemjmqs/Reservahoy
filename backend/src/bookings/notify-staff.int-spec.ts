@@ -308,3 +308,53 @@ describe('BookingsService.notifyStaff con un dueño que elige solo las suyas', (
     expect(sent.map((s) => s.recipientName)).toEqual(['eli']);
   });
 });
+
+// Recepción (docs/plan-recepcion.md) maneja la agenda de todo el negocio: con
+// "Recibir" (ALL) le llegan todas, y el push lleva el nombre del profesional
+describe('BookingsService.notifyStaff a recepción', () => {
+  let ritaId: string;
+
+  beforeAll(async () => {
+    const ritaUser = await prisma.user.create({
+      data: {
+        email: `notify-rita-${run}@test.local`,
+        name: 'rita',
+        password: 'x',
+      },
+    });
+    userIds.push(ritaUser.id);
+    ritaId = (
+      await prisma.member.create({
+        data: {
+          role: 'RECEPTION',
+          bookable: false,
+          newBookingsScope: 'ALL',
+          displayName: 'Rita',
+          userId: ritaUser.id,
+          businessId,
+        },
+      })
+    ).id;
+  });
+
+  beforeEach(() => {
+    sent.length = 0;
+    pushed.length = 0;
+  });
+
+  it('con ALL recibe el correo y el push de cualquier reserva', async () => {
+    await bookings.notifyStaff(bookingId);
+    expect(sent.map((m) => m.to)).toContain(`notify-rita-${run}@test.local`);
+    const toRita = pushed.find((p) => p.memberIds.includes(ritaId));
+    expect(toRita?.message.body).toContain('Ana');
+  });
+
+  it('con NONE no recibe nada', async () => {
+    await setScope('Rita', 'NONE');
+    await bookings.notifyStaff(bookingId);
+    expect(sent.map((m) => m.to)).not.toContain(
+      `notify-rita-${run}@test.local`,
+    );
+    expect(pushed.some((p) => p.memberIds.includes(ritaId))).toBe(false);
+  });
+});

@@ -5,7 +5,7 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import type { TimeBlock } from '@prisma/client';
-import { getMembership, isOwner } from '../auth/membership';
+import { can, getMembership } from '../auth/membership';
 import { PrismaService } from '../prisma/prisma.service';
 import { CreateTimeBlockDto } from './dto/create-time-block.dto';
 import { exceedsDays, isAllDay, resolveBlockRange } from './block-range';
@@ -46,9 +46,10 @@ export class TimeBlocksService {
     return new Map(members.map((m) => [m.id, m.displayName]));
   }
 
-  // Bloqueos vigentes o futuros (los que ya terminaron no se muestran). Un
-  // profesional ve los suyos y los de todo el negocio, que también cierran su
-  // agenda; los de otros profesionales (y su motivo) no
+  // Bloqueos vigentes o futuros (los que ya terminaron no se muestran). El
+  // dueño y recepción (allBlocks) ven todos. Un profesional ve los suyos y los
+  // de todo el negocio, que también cierran su agenda; los de otros
+  // profesionales (y su motivo) no
   async list(userId: string) {
     const m = await getMembership(this.prisma, userId);
     const { businessId, timezone } = m;
@@ -56,7 +57,7 @@ export class TimeBlocksService {
       where: {
         businessId,
         endsAt: { gt: new Date() },
-        ...(!isOwner(m) && {
+        ...(!can(m, 'allBlocks') && {
           OR: [{ memberId: m.memberId }, { memberId: null }],
         }),
       },
@@ -78,8 +79,8 @@ export class TimeBlocksService {
     const { businessId, timezone } = m;
 
     // Un profesional (STAFF) solo bloquea su propio horario, nunca el de otro
-    // ni el de todo el negocio
-    if (!isOwner(m) && dto.memberId !== m.memberId) {
+    // ni el de todo el negocio (el dueño y recepción, sí)
+    if (!can(m, 'allBlocks') && dto.memberId !== m.memberId) {
       throw new ForbiddenException('Solo puedes bloquear tu propio horario');
     }
 
@@ -144,12 +145,13 @@ export class TimeBlocksService {
 
   async remove(userId: string, id: string) {
     const m = await getMembership(this.prisma, userId);
-    // Un profesional solo borra sus propios bloqueos; los demás, 404
+    // Un profesional solo borra sus propios bloqueos; los demás, 404 (el dueño
+    // y recepción borran cualquiera)
     const block = await this.prisma.timeBlock.findFirst({
       where: {
         id,
         businessId: m.businessId,
-        ...(!isOwner(m) && { memberId: m.memberId }),
+        ...(!can(m, 'allBlocks') && { memberId: m.memberId }),
       },
       select: { id: true },
     });

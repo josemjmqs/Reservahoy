@@ -11,6 +11,7 @@ import { DateTime } from 'luxon';
 import * as Sentry from '@sentry/nestjs';
 import {
   assertOwner,
+  can,
   getMembership,
   isOwner,
   scopeMemberId,
@@ -225,7 +226,7 @@ export class AgendaService {
       where: {
         id,
         businessId: m.businessId,
-        ...(!isOwner(m) && { memberId: m.memberId }),
+        ...(!can(m, 'wholeAgenda') && { memberId: m.memberId }),
       },
       select: {
         id: true,

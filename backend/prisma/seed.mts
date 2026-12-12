@@ -6,7 +6,8 @@
 //   SEED_TODAY=1 npx prisma db seed    → también agrega reservas para hoy
 //
 // Panel: demo@reservahoy.local / demo1234 (dueña) y diego@reservahoy.local /
-// demo1234 (profesional, STAFF) · página pública: /demo-peluqueria
+// demo1234 (profesional, STAFF) y recepcion@reservahoy.local / demo1234
+// (recepción: ve toda la agenda sin atender) · página pública: /demo-peluqueria
 //
 // También crea la demo de solo lectura (/demo, la misma de producción) para
 // probar "Ver el panel de demostración" en /login, y un negocio con un
@@ -15,6 +16,7 @@
 // (/demo-canchas, canchas@reservahoy.local / demo1234) donde los dueños no
 // atienden y lo que se reserva son las canchas
 import { PrismaClient } from '@prisma/client';
+import bcrypt from 'bcrypt';
 import {
   createBusiness,
   recreateDemo,
@@ -80,16 +82,59 @@ async function createProducts(slug: string) {
   });
 }
 
+// Recepción (docs/plan-recepcion.md): ve toda la agenda y no atiende. Solo en
+// este negocio local: demo-business.mts también arma la demo de producción
+const RECEPTION = { email: 'recepcion@reservahoy.local', name: 'Rita Morales' };
+
+async function createReception(slug: string) {
+  const { id: businessId } = await prisma.business.findUniqueOrThrow({
+    where: { slug },
+  });
+  const user = await prisma.user.create({
+    data: {
+      email: RECEPTION.email,
+      name: RECEPTION.name,
+      password: await bcrypt.hash(SEED.password!, 10),
+      emailVerifiedAt: new Date(),
+    },
+  });
+  await prisma.member.create({
+    data: {
+      role: 'RECEPTION',
+      bookable: false,
+      displayName: RECEPTION.name.split(' ')[0],
+      userId: user.id,
+      businessId,
+    },
+  });
+}
+
+// removeBusiness ya borró su membresía con el negocio; queda la cuenta
+async function removeReception() {
+  const user = await prisma.user.findUnique({
+    where: { email: RECEPTION.email },
+  });
+  if (!user) return;
+  await prisma.passwordResetToken.deleteMany({ where: { userId: user.id } });
+  await prisma.emailVerificationToken.deleteMany({
+    where: { userId: user.id },
+  });
+  await prisma.member.deleteMany({ where: { userId: user.id } });
+  await prisma.user.delete({ where: { id: user.id } });
+}
+
 async function main() {
   await removeBusiness(prisma, SEED);
+  await removeReception();
   await createBusiness(prisma, SEED);
   await createProducts(SEED.slug);
+  await createReception(SEED.slug);
   await recreateDemo(prisma);
   const catalogServices = await createCatalogBusiness(prisma);
   await createCourtsBusiness(prisma);
 
   console.log(
-    `Negocio demo listo: entra con ${SEED.owner.email} (dueña) o ${SEED.staff.email} (profesional), contraseña ${SEED.password} (página pública: /${SEED.slug}). Demo de solo lectura: /demo y "Ver el panel de demostración" en /login`,
+    `Negocio demo listo: entra con ${SEED.owner.email} (dueña) o ${SEED.staff.email} (profesional) o ${RECEPTION.email} (recepción), contraseña ${SEED.password} (página pública: /${SEED.slug}). Demo de solo lectura: /demo y "Ver el panel de demostración" en /login`,
   );
   console.log(
     `Catálogo grande (${catalogServices} servicios): /${CATALOG.slug}, panel con ${CATALOG.owner.email} / ${CATALOG.password}`,

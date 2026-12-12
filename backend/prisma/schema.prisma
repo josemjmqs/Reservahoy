@@ -10,6 +10,9 @@ datasource db {
 enum MemberRole {
   OWNER
   STAFF
+  // Recepción: maneja la agenda de todo el negocio sin atender ni administrar
+  // (permisos en auth/membership.ts, plan en docs/plan-recepcion.md)
+  RECEPTION
 }
 
 // Qué reservas nuevas recibe un miembro por correo

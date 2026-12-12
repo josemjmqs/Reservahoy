@@ -256,6 +256,15 @@ describe('NotificationsService: ayuda y sugerencias', () => {
     expect(calls[0].html).toContain('Mozilla/5.0 (Android)');
   });
 
+  it('dice el rol de quien escribe: dueño o recepción', async () => {
+    const { service, calls } = setup([]);
+    Object.assign(service, { supportEmail: 'equipo@test.local' });
+    await service.supportRequest({ ...data, role: 'OWNER' });
+    await service.supportRequest({ ...data, role: 'RECEPTION' });
+    expect(calls[0].html).toContain('dueño de');
+    expect(calls[1].html).toContain('recepción de');
+  });
+
   it('acorta un asunto largo', async () => {
     const { service, calls } = setup([]);
     Object.assign(service, { supportEmail: 'equipo@test.local' });
