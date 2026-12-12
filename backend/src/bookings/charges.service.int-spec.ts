@@ -418,6 +418,57 @@ describe('reservar con cobro', () => {
     expect(held).toBeLessThan(21 * 60_000);
   });
 
+  it('con productos: el total y el abono los suman por su cantidad', async () => {
+    const filtro = await prisma.product.create({
+      data: { name: 'Filtro', price: 8990, businessId },
+    });
+    const r = await book('10:30', {
+      products: [{ productId: filtro.id, quantity: 2 }],
+    });
+    // Corte $20.000 + Lavado sin precio + 2 × $8.990 = $37.980; 30% = $11.394
+    expect(r.status).toBe('PENDING');
+    expect('payment' in r && r.payment).toMatchObject({
+      amount: 11394,
+      total: 37980,
+    });
+    expect(await paymentOf(r.id)).toMatchObject({
+      amount: 11394,
+      total: 37980,
+    });
+    // A Mercado Pago, como siempre, solo el monto y el negocio
+    expect(mp.created.at(-1)).toMatchObject({
+      total_amount: '11394',
+      items: [{ title: 'Reserva en Peluquería Sol', unit_price: '11394' }],
+    });
+    expect(JSON.stringify(mp.created.at(-1))).not.toContain('Filtro');
+  });
+
+  it('un producto basta para llegar al mínimo de Mercado Pago', async () => {
+    try {
+      await prisma.service.update({
+        where: { id: corte },
+        data: { price: 500 },
+      });
+      const cera = await prisma.product.create({
+        data: { name: 'Cera', price: 600, businessId },
+      });
+      // $500 solo no se cobra en línea; con la cera ($1.100) sí, el mínimo
+      const r = await book('11:00', {
+        products: [{ productId: cera.id, quantity: 1 }],
+      });
+      expect(r.status).toBe('PENDING');
+      expect('payment' in r && r.payment).toMatchObject({
+        amount: 1000,
+        total: 1100,
+      });
+    } finally {
+      await prisma.service.update({
+        where: { id: corte },
+        data: { price: 20000 },
+      });
+    }
+  });
+
   it('a Mercado Pago solo van el monto y el negocio, sin datos del cliente', async () => {
     const r = await book('09:30');
     const sent = JSON.stringify(mp.created.at(-1));

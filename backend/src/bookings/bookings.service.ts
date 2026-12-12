@@ -22,7 +22,7 @@ import { BookingProductDto, CreateBookingDto } from './dto/create-booking.dto';
 import { NotificationsService } from '../notifications/notifications.service';
 import { newBookingPush } from '../push/push-message';
 import { PushService } from '../push/push.service';
-import { ChargesService, HOLD_MS } from './charges.service';
+import { bookingAmounts, ChargesService, HOLD_MS } from './charges.service';
 
 @Injectable()
 export class BookingsService {
@@ -102,7 +102,10 @@ export class BookingsService {
     const quote =
       (await this.charges?.quote(
         business,
-        services.map((s) => s.price),
+        bookingAmounts(
+          services.map((s) => s.price),
+          products,
+        ),
       )) ?? null;
     // Una sola reserva por pagar por correo: la anterior se suelta antes de
     // buscar la hora, que puede ser la misma

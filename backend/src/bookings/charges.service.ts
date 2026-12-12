@@ -41,8 +41,19 @@ const UNAVAILABLE =
 // puedo pagar", revisada el 5 de diciembre de 2026)
 export const MIN_CHARGE = 1000;
 
+// Lo que suma una reserva: cada servicio con su precio (null si no tiene) y
+// cada producto por su cantidad (docs/plan-productos.md). Igual que
+// bookingAmounts en lib/payments.ts del frontend
+export function bookingAmounts(
+  servicePrices: (number | null)[],
+  products: { price: number; quantity: number }[],
+): (number | null)[] {
+  return [...servicePrices, ...products.map((p) => p.price * p.quantity)];
+}
+
 // Lo que se paga al reservar: el porcentaje sobre la suma de los servicios con
-// precio (los que no tienen no suman), redondeado al peso. Un abono menor que
+// precio (los que no tienen no suman) y los productos (bookingAmounts),
+// redondeado al peso. Un abono menor que
 // MIN_CHARGE sube a MIN_CHARGE, y si la reserva entera cuesta menos, no se
 // cobra nada en línea (amount 0: se paga en el local), porque Mercado Pago lo
 // rechazaría y la hora quedaría retenida sin que nadie pueda pagarla

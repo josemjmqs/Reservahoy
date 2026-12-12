@@ -594,3 +594,35 @@ test("el pago mínimo de Mercado Pago: sube el abono, o se paga en el local si c
   ).toBeVisible();
   await expect(page.locator("form dl")).toHaveCount(0);
 });
+
+// docs/plan-productos.md, PR 2b: los productos de una reserva suman al total y
+// al abono (la página pública todavía no deja elegirlos: se reserva por la API)
+test("con productos: el total y el abono los suman por su cantidad", async () => {
+  test.skip(!charging, "el negocio no quedó cobrando (primera prueba)");
+  const product = await owner.post("/products", {
+    data: { name: "Filtro", price: 8990 },
+  });
+  expect(product.ok()).toBe(true);
+  const { slots } = await (
+    await anon.get(`/public/${slug}/availability`, {
+      params: { serviceId, date },
+    })
+  ).json();
+  const booked = await anon.post(`/public/${slug}/bookings`, {
+    data: {
+      serviceIds: [serviceId],
+      startsAt: slots[0],
+      products: [{ productId: (await product.json()).id, quantity: 2 }],
+      name: "Cliente Productos",
+      email: `productos-${run}@test.local`,
+    },
+  });
+  expect(booked.status()).toBe(201);
+  const { payment } = await booked.json();
+  // Corte $20.000 + 2 × $8.990 = $37.980; el 30 % = $11.394
+  expect(payment).toMatchObject({ total: 37980, amount: 11394 });
+  // Y eso es lo que pide Mercado Pago
+  const checkout = await (await fetch(payment.checkoutUrl)).text();
+  expect(checkout).toContain("Total: <strong>$11.394</strong>");
+  expect(checkout).not.toContain("Filtro");
+});

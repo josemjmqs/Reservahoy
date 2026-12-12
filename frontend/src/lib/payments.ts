@@ -5,8 +5,19 @@
 // charges.service.ts
 export const MIN_CHARGE = 1000;
 
+// Lo que suma una reserva: cada servicio con su precio (null si no tiene) y
+// cada producto por su cantidad. Igual que bookingAmounts en
+// charges.service.ts
+export function bookingAmounts(
+  servicePrices: (number | null)[],
+  products: { price: number; quantity: number }[],
+): (number | null)[] {
+  return [...servicePrices, ...products.map((p) => p.price * p.quantity)];
+}
+
 // Lo que se paga al reservar: el porcentaje sobre la suma de los servicios con
-// precio (los que no tienen no suman), redondeado al peso; un abono menor que
+// precio (los que no tienen no suman) y los productos (bookingAmounts),
+// redondeado al peso; un abono menor que
 // MIN_CHARGE sube a MIN_CHARGE, y una reserva que cuesta menos se paga entera
 // en el local (amount 0). Igual que depositFor en charges.service.ts, que es
 // el que cobra

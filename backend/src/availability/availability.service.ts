@@ -224,9 +224,10 @@ export class AvailabilityService {
     } = business;
     return {
       ...rest,
-      // Si se paga al reservar: el porcentaje sobre los servicios con precio
-      // (depositFor) y la política del negocio, que el cliente acepta. null si
-      // no se cobra (sin porcentaje, sin cuenta conectada o cobros apagados)
+      // Si se paga al reservar: el porcentaje sobre los servicios con precio y
+      // los productos (depositFor) y la política del negocio, que el cliente
+      // acepta. null si no se cobra (sin porcentaje, sin cuenta conectada o
+      // cobros apagados)
       deposit:
         charges && depositPercent !== null
           ? { percent: depositPercent, policy: paymentPolicy ?? '' }

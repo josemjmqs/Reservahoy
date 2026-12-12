@@ -2,6 +2,7 @@ import { BookingStatus } from '@prisma/client';
 import { dayError } from '../../frontend/src/lib/hours';
 import { mapsUrl as frontendMapsUrl } from '../../frontend/src/lib/maps';
 import {
+  bookingAmounts as frontendBookingAmounts,
   depositFor as frontendDepositFor,
   HOLD_MIN,
   MIN_CHARGE as FRONTEND_MIN_CHARGE,
@@ -11,6 +12,7 @@ import { canComplete } from '../../frontend/src/lib/types';
 import { whatsappUrl as frontendWhatsappUrl } from '../../frontend/src/lib/whatsapp';
 import { COMPLETABLE } from './agenda/agenda.service';
 import {
+  bookingAmounts,
   depositFor,
   HOLD_MS,
   MIN_CHARGE,
@@ -58,6 +60,33 @@ describe('reglas repetidas en el frontend', () => {
         depositFor(prices, percent),
       );
     }
+  });
+
+  it('bookingAmounts suma los productos por su cantidad, igual que el cobro', () => {
+    const cases: [(number | null)[], { price: number; quantity: number }[]][] =
+      [
+        [[20000, null], []],
+        [[20000], [{ price: 8990, quantity: 2 }]],
+        [
+          [null],
+          [
+            { price: 12990, quantity: 1 },
+            { price: 500, quantity: 20 },
+          ],
+        ],
+        [[], []],
+      ];
+    for (const [prices, products] of cases) {
+      expect(frontendBookingAmounts(prices, products)).toEqual(
+        bookingAmounts(prices, products),
+      );
+    }
+    // y el abono con productos también es el mismo
+    const amounts = bookingAmounts(
+      [20000, null],
+      [{ price: 8990, quantity: 2 }],
+    );
+    expect(frontendDepositFor(amounts, 30)).toEqual(depositFor(amounts, 30));
   });
 
   it('el pago mínimo de Mercado Pago es el mismo', () => {

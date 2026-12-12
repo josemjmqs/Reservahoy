@@ -404,7 +404,7 @@ model Payment {
   id                String        @id @default(cuid()) // external_reference de la order
   status            PaymentStatus @default(PENDING)
   amount            Int // lo que se paga al reservar, en pesos
-  total             Int // la suma de los servicios con precio
+  total             Int // la suma de los servicios con precio y los productos (precio × cantidad)
   policyText        String // la política de devolución que vio el cliente
   orderId           String?       @unique
   checkoutUrl       String?
