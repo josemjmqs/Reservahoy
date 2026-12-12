@@ -47,7 +47,7 @@ El aviso de servicio listo (al marcar una reserva Completada) partió como un aj
 
 **Ajustes por defecto.** `kindDefaults(kind)` en el backend da los valores iniciales de los ajustes de un rubro. Se aplican al registrarse; al cambiar de rubro nunca se pisa lo que el dueño ya eligió. No se crea vacío: llega con el primer ajuste que dependa del rubro.
 
-**Estado**: hecho el primer paso completo (PR 1 a 5). Lo que sigue es decidir qué cambia en cada rubro ("Textos de cada rubro").
+**Estado**: hecho el primer paso completo (PR 1 a 5) y los textos de Canchas ("Textos de cada rubro"). Lo que sigue es decidir los de los demás rubros y el paso de canchas (sección 2).
 
 **PR**, en orden. Los PR 1 a 4 no cambian nada visible: las e2e que ya existen siguen en verde con los mismos textos, y eso prueba que no se rompió nada. La mezcla del vocabulario se prueba con una unitaria; la e2e de "otro rubro muestra otros textos" llega con el primer rubro que tenga diferencias.
 
@@ -59,7 +59,7 @@ El aviso de servicio listo (al marcar una reserva Completada) partió como un aj
 
 ### Textos de cada rubro
 
-Se deciden después del primer paso, de a un rubro. Ejemplos de lo que podría cambiar:
+Se deciden de a un rubro. Ejemplos de lo que podría cambiar:
 
 | Concepto | Barbería y peluquería | Dentista | Mecánico | Canchas | Otro |
 |---|---|---|---|---|---|
@@ -68,7 +68,14 @@ Se deciden después del primer paso, de a un rubro. Ejemplos de lo que podría c
 | Servicio | Servicio | Atención | Trabajo | Arriendo | Servicio |
 | Completada | Completada | Atendida | Listo para retirar | Jugada | Completada |
 
-En canchas, el vocabulario llega también a la página pública ("Elige tu cancha", "Ninguna cancha tiene todos estos arriendos") y a los correos al cliente, que hoy hablan de quién lo atiende.
+**Canchas** (hecho): `COURTS` en `BY_KIND` de `lib/vocabulary.ts` y de `notifications/vocabulary.ts`.
+
+- Lo que se reserva es una cancha (femenino): "Cancha", "Todas las canchas", la pestaña y la pantalla Equipo pasan a "Canchas" ("Agrega tus canchas, define qué arriendos ofrece cada una y su horario."), "Horario de la cancha".
+- Los servicios son arriendos (masculino, así `CatalogOrder` sigue escribiendo "los arriendos"): la pestaña "Arriendos", "Nuevo arriendo", "Ordenar arriendos", los ejemplos del formulario ("Futbolito 1 hora", "Futbolito", "Techada"), "Duración del arriendo (min)" y en la lista "60 min" en vez de "60 min de atención".
+- La página pública: "Hoy abre de … a …" / "Hoy cerrado", el título "Cancha", la fila "Arriendo(s)" del comprobante, "Se juegan seguidos, en este orden y en la misma cancha.", "Ninguna cancha tiene todos estos arriendos seguidos…" y "Los arriendos sin precio se pagan en el recinto.".
+- "Completada" es "Jugada". Como no hay nada que pasar a buscar, el correo agradece ("Gracias por jugar en {negocio}", "{negocio} te agradece por tu {arriendo}. ¡Te esperamos de vuelta!", y las fotos "del partido") y el diálogo lo dice ("Avisar que terminó el arriendo", "Marcar jugada y avisar"). Sigue saliendo siempre: si vuelve a ser un ajuste es otra decisión (sección 9).
+- Quedan igual las frases de quien tiene la cuenta ("Solo las que atiendo yo") y lo que no nombra esos conceptos. Mientras no llegue el paso de canchas, el dueño sigue siendo un miembro reservable y aparece en la lista de "Canchas" con su nombre (sin arriendos no recibe reservas).
+- `vocabulary.spec.ts` revisa que ningún texto propio de canchas diga "servicio" ni "profesional" y que cada plantilla use los mismos nombres que la de siempre; la e2e (`courts-vocabulary.spec.ts`) crea un negocio de canchas y recorre el panel, la página pública y "Jugada".
 
 ### Ajustes por defecto
 
