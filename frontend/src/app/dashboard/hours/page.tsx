@@ -263,7 +263,7 @@ function HoursContent() {
         </p>
       )}
 
-      {!loaded && !error && target !== null && (
+      {!loaded && !error && (attends || target) && (
         <p className="my-4 text-sm text-gray-500">Cargando horario...</p>
       )}
       <ul
