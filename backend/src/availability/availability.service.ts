@@ -7,6 +7,7 @@ import {
 import { DateTime } from 'luxon';
 import { PaymentsService } from '../payments/payments.service';
 import { PrismaService } from '../prisma/prisma.service';
+import { PRODUCT_ORDER } from '../products/product-order';
 import { SERVICE_ORDER } from '../services/service-order';
 import { StorageService } from '../storage/storage.service';
 import { MAX_SERVICES_PER_BOOKING } from './booking-limits';
@@ -170,6 +171,20 @@ export class AvailabilityService {
             imageKey: true,
           },
         },
+        // Para sumarlos a una reserva (docs/plan-productos.md, PR 2)
+        products: {
+          where: { active: true },
+          orderBy: PRODUCT_ORDER,
+          select: {
+            id: true,
+            name: true,
+            description: true,
+            category: true,
+            subcategories: true,
+            price: true,
+            imageKey: true,
+          },
+        },
         members: {
           where: { active: true, bookable: true },
           orderBy: { id: 'asc' },
@@ -195,6 +210,10 @@ export class AvailabilityService {
       ...s,
       imageUrl: this.storage.urlFor(imageKey),
     }));
+    const products = business.products.map(({ imageKey, ...p }) => ({
+      ...p,
+      imageUrl: this.storage.urlFor(imageKey),
+    }));
     const {
       id: _,
       logoKey,
@@ -216,6 +235,7 @@ export class AvailabilityService {
       // Original con su proporción, para la Vitrina (null en logos anteriores)
       logoFullUrl: this.storage.urlFor(logoFullKey),
       services,
+      products,
       acceptsBookings,
       todayHours: days[0].hours,
       // Días de la grilla en que nadie atiende ("YYYY-MM-DD", zona del negocio)
