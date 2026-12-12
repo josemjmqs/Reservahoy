@@ -159,6 +159,19 @@ describe('NotificationsService: servicio listo', () => {
     );
   });
 
+  it('el asunto lleva el nombre del negocio sin escapar (es texto plano)', async () => {
+    const { service, calls } = setup([]);
+    await service.bookingCompleted(data);
+    expect(calls[0].subject).toBe('Tu servicio en Taller & Cía está listo');
+    expect(calls[0].html).toContain('. Ya puedes pasar a buscarlo.');
+  });
+
+  it('con rubro usa sus textos (hoy, los de siempre en todos)', async () => {
+    const { service, calls } = setup([]);
+    await service.bookingCompleted({ ...data, businessKind: 'MECHANIC' });
+    expect(calls[0].subject).toBe('Tu servicio en Taller & Cía está listo');
+  });
+
   it('las fotos van dentro del correo (cid) y como adjuntos en línea', async () => {
     const { service, calls } = setup([]);
     const jpg = Buffer.from([0xff, 0xd8, 0xff]);

@@ -348,7 +348,7 @@ export class AgendaService {
         select: {
           customer: { select: { name: true, email: true } },
           business: {
-            select: { name: true, phone: true, address: true },
+            select: { name: true, phone: true, address: true, kind: true },
           },
           items: {
             orderBy: { position: 'asc' },
@@ -360,6 +360,7 @@ export class AgendaService {
         to: b.customer.email,
         customerName: b.customer.name,
         businessName: b.business.name,
+        businessKind: b.business.kind,
         businessPhone: b.business.phone,
         businessAddress: b.business.address,
         serviceName: b.items.map((i) => i.service.name).join(' + '),

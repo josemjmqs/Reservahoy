@@ -46,6 +46,11 @@ export interface Vocabulary {
   servicePhotoFailed: string;
   // Estado COMPLETED de una reserva y su botón
   completed: string;
+  // Aviso de servicio listo (CompleteBookingDialog y la Agenda). Plantillas:
+  // {customer} y {email} los pone la pantalla (fill, templateParts)
+  completeDialogTitle: string;
+  completeDialogBody: string;
+  completedNoticeSent: string;
   // Página pública y de la reserva
   todayOpenFrom: string; // "Hoy atiende de 10:00 a 19:00"
   todayClosed: string;
@@ -97,6 +102,11 @@ export const DEFAULT_VOCABULARY: Vocabulary = {
   servicePhotoAlt: "Foto del servicio",
   servicePhotoFailed: "El servicio se creó, pero la foto no se pudo subir",
   completed: "Completada",
+  completeDialogTitle: "Avisar que está listo",
+  completeDialogBody:
+    "Le estás avisando a {customer} que su servicio está terminado. Le enviaremos un correo a {email} para que pase a buscarlo.",
+  completedNoticeSent:
+    "Le avisamos a {customer} por correo que su servicio está listo.",
   todayOpenFrom: "Hoy atiende de",
   todayClosed: "Hoy no atiende",
   serviceLabel: ["Servicio", "Servicios"],
@@ -137,3 +147,15 @@ export function vocabularyFor(
 // "Sin servicios", "1 servicio", "3 servicios"
 export const countLabel = (n: number, [one, many]: [string, string]) =>
   n === 0 ? `Sin ${many}` : n === 1 ? `1 ${one}` : `${n} ${many}`;
+
+// Reemplaza {nombre} por su valor; un nombre sin valor queda tal cual
+export function fill(template: string, values: Record<string, string>) {
+  return template.replace(/\{(\w+)\}/g, (match, key: string) =>
+    Object.hasOwn(values, key) ? values[key] : match,
+  );
+}
+
+// Una plantilla en partes, para poner algo que no es texto (un <strong>) en
+// cada {nombre}: los índices pares son texto y los impares, nombres
+export const templateParts = (template: string) =>
+  template.split(/\{(\w+)\}/);

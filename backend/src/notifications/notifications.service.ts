@@ -5,6 +5,8 @@ import { DateTime } from 'luxon';
 import { Resend } from 'resend';
 import * as Sentry from '@sentry/nestjs';
 import { scrubText } from '../monitoring/scrub';
+import type { BusinessKind } from '@prisma/client';
+import { emailVocabularyFor, fill } from './vocabulary';
 
 type EmailOptions = Parameters<Resend['emails']['send']>[0];
 interface SendError {
@@ -148,6 +150,8 @@ export interface CompletedEmailData {
   to: string;
   customerName: string;
   businessName: string;
+  // Rubro: elige los textos del correo (notifications/vocabulary.ts)
+  businessKind?: BusinessKind;
   businessPhone: string | null;
   businessAddress: string | null;
   serviceName: string;
@@ -417,15 +421,19 @@ export class NotificationsService {
           .join('')}`
       : '';
 
+    const v = emailVocabularyFor(data.businessKind);
     await this.send('servicio listo', {
       from: this.from,
       to: data.to,
-      subject: `Tu servicio en ${data.businessName} está listo`,
+      // el asunto es texto plano: no se escapa
+      subject: fill(v.completedSubject, { business: data.businessName }),
       ...(photos.length && { attachments: photos }),
       html: `
           <p>Hola ${escapeHtml(data.customerName)},</p>
-          <p><strong>${escapeHtml(data.businessName)}</strong> terminó tu
-          <strong>${escapeHtml(data.serviceName)}</strong>. Ya puedes pasar a buscarlo.</p>
+          <p>${fill(v.completedBody, {
+            business: `<strong>${escapeHtml(data.businessName)}</strong>`,
+            service: `<strong>${escapeHtml(data.serviceName)}</strong>`,
+          })}</p>
           ${gallery}
           ${address}
           ${questionsLine(data.businessPhone)}
