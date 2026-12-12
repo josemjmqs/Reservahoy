@@ -7,7 +7,7 @@ import { useMe, useVocabulary } from '@/lib/me';
 import { countLabel } from '@/lib/vocabulary';
 import { kindFeatures } from '@/lib/business-kind';
 import { Button, Card, Field, Input, buttonClass } from '@/components/ui';
-import type { Service, TeamMember } from '@/lib/types';
+import type { InviteRole, Service, TeamMember } from '@/lib/types';
 
 const fetchTeam = () =>
   Promise.all([api<TeamMember[]>('/members'), api<Service[]>('/services')]);
@@ -48,6 +48,9 @@ export default function TeamPage() {
   // Invitación por correo: a quién se le está escribiendo y el aviso de envío
   const [invitingId, setInvitingId] = useState<string | null>(null);
   const [inviteEmail, setInviteEmail] = useState('');
+  // A quien no atiende se le elige el rol (sin uno marcado: es una decisión
+  // de permisos, no un valor por defecto); a quien atiende, siempre dueño
+  const [inviteRole, setInviteRole] = useState<InviteRole | null>(null);
   const [sending, setSending] = useState(false);
   const [notice, setNotice] = useState('');
 
@@ -128,18 +131,22 @@ export default function TeamPage() {
     setNotice('');
     setInvitingId(m.id);
     setInviteEmail(m.invitation?.email ?? '');
+    setInviteRole(m.bookable ? null : (m.invitation?.role ?? null));
   }
 
   // Invita o reenvía (la invitación nueva anula la anterior)
-  async function sendInvite(e: React.FormEvent, id: string) {
+  async function sendInvite(e: React.FormEvent, m: TeamMember) {
     e.preventDefault();
     setError('');
     setNotice('');
     setSending(true);
     try {
-      const res = await api<{ email: string }>(`/members/${id}/invitation`, {
+      const res = await api<{ email: string }>(`/members/${m.id}/invitation`, {
         method: 'POST',
-        body: JSON.stringify({ email: inviteEmail }),
+        body: JSON.stringify({
+          email: inviteEmail,
+          ...(!m.bookable && inviteRole && { role: inviteRole }),
+        }),
       });
       setInvitingId(null);
       setNotice(`Invitación enviada a ${res.email}`);
@@ -281,6 +288,10 @@ export default function TeamPage() {
               <span className="ml-2 rounded-full bg-indigo-50 px-2 py-0.5 text-xs text-indigo-700">
                 Dueño
               </span>
+            ) : m.role === 'RECEPTION' ? (
+              <span className="ml-2 rounded-full bg-gray-100 px-2 py-0.5 text-xs text-gray-700">
+                Recepción
+              </span>
             ) : (
               m.bookable && (
                 <span className="ml-2 rounded-full bg-gray-100 px-2 py-0.5 text-xs text-gray-700">
@@ -311,7 +322,7 @@ export default function TeamPage() {
               {m.account === 'invited' && (
                 <span className="text-gray-600">
                   {m.invitation
-                    ? `Invitación enviada a ${m.invitation.email} · vence el ${shortDate(m.invitation.expiresAt)}`
+                    ? `Invitación enviada a ${m.invitation.email}${m.invitation.role === 'RECEPTION' ? ' como recepción' : ''} · vence el ${shortDate(m.invitation.expiresAt)}`
                     : 'Invitación enviada'}
                 </span>
               )}
@@ -376,10 +387,47 @@ export default function TeamPage() {
         </div>
         {invitingId === m.id && (
           <form
-            onSubmit={(e) => sendInvite(e, m.id)}
+            onSubmit={(e) => sendInvite(e, m)}
             className="flex w-full flex-wrap gap-2"
           >
-            <p className="w-full text-sm text-gray-600">{v.inviteAccess}</p>
+            {m.bookable ? (
+              <p className="w-full text-sm text-gray-600">{v.inviteAccess}</p>
+            ) : (
+              <fieldset className="flex w-full min-w-0 flex-col gap-2">
+                <legend className="mb-1 text-sm font-medium text-gray-700">
+                  ¿Con qué acceso entra?
+                </legend>
+                {(
+                  [
+                    ['RECEPTION', 'Recepción', v.inviteReceptionAccess],
+                    ['OWNER', 'Dueño', v.inviteAccess],
+                  ] as const
+                ).map(([role, label, description]) => (
+                  <label
+                    key={role}
+                    className="flex min-w-0 cursor-pointer gap-2 rounded-card border border-line p-3 transition hover:border-gray-300 has-checked:border-accent has-checked:ring-1 has-checked:ring-accent"
+                  >
+                    <input
+                      type="radio"
+                      name={`invite-role-${m.id}`}
+                      value={role}
+                      checked={inviteRole === role}
+                      onChange={() => setInviteRole(role)}
+                      className="mt-1 shrink-0 accent-accent"
+                      required
+                    />
+                    <span className="min-w-0">
+                      <span className="block text-sm font-medium text-ink">
+                        {label}
+                      </span>
+                      <span className="block text-sm text-gray-600">
+                        {description}
+                      </span>
+                    </span>
+                  </label>
+                ))}
+              </fieldset>
+            )}
             <Input
               type="email"
               placeholder={`Correo de ${m.displayName}`}

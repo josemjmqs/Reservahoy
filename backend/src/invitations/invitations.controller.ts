@@ -29,7 +29,7 @@ export class InvitationsController {
     @Param('id') id: string,
     @Body() dto: InviteMemberDto,
   ) {
-    return this.invitations.create(req.user.userId, id, dto.email);
+    return this.invitations.create(req.user.userId, id, dto.email, dto.role);
   }
 
   @Delete(':id/invitation')

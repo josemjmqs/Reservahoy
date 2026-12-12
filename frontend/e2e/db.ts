@@ -38,17 +38,19 @@ function db(): Pool {
   return pool;
 }
 
-// Crea una invitación vigente (7 días) y devuelve el token del enlace
+// Crea una invitación vigente (7 días), de dueño o de recepción, y devuelve el
+// token del enlace
 export async function createInvitation(
   memberId: string,
   email: string,
+  role: "OWNER" | "RECEPTION" = "OWNER",
 ): Promise<string> {
   const token = randomBytes(32).toString("hex");
   const tokenHash = createHash("sha256").update(token).digest("hex");
   await db().query(
-    `INSERT INTO "MemberInvitation" (id, email, "tokenHash", "expiresAt", "memberId")
-     VALUES ($1, $2, $3, now() + interval '7 days', $4)`,
-    [randomUUID(), email.trim().toLowerCase(), tokenHash, memberId],
+    `INSERT INTO "MemberInvitation" (id, email, "tokenHash", "expiresAt", "memberId", role)
+     VALUES ($1, $2, $3, now() + interval '7 days', $4, $5::"MemberRole")`,
+    [randomUUID(), email.trim().toLowerCase(), tokenHash, memberId, role],
   );
   return token;
 }

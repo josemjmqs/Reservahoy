@@ -10,12 +10,13 @@ import {
 import { JwtService } from '@nestjs/jwt';
 import { Prisma } from '@prisma/client';
 import * as bcrypt from 'bcrypt';
-import { assertOwner, getMembership } from '../auth/membership';
+import { assertOwner, can, getMembership } from '../auth/membership';
 import { kindFeatures } from '../business/kind-features';
 import { hashToken, newToken } from '../auth/one-time-token';
 import { signSession } from '../auth/session';
 import { NotificationsService } from '../notifications/notifications.service';
 import { PrismaService } from '../prisma/prisma.service';
+import type { InviteRole } from './dto/invite-member.dto';
 
 export const INVITATION_TTL_MS = 7 * 24 * 60 * 60 * 1000; // 7 días
 export const INVITATIONS_MAX_PER_HOUR = 3; // por miembro
@@ -28,9 +29,10 @@ export const pendingInvitation = (now = new Date()) => ({
   expiresAt: { gt: now },
 });
 
-// Invitaciones por correo para que un profesional del equipo cree su cuenta.
-// Solo el dueño invita; el negocio sale siempre de su membresía. Por ahora quien
-// acepta queda como dueño (OWNER), con los mismos permisos que quien lo invitó
+// Invitaciones por correo para que alguien del equipo cree su cuenta. Solo el
+// dueño invita; el negocio sale siempre de su membresía. Quien acepta queda con
+// el rol de la invitación: dueño (OWNER, los mismos permisos que quien lo
+// invitó) o recepción (RECEPTION, solo quien no atiende)
 @Injectable()
 export class InvitationsService {
   constructor(
@@ -53,6 +55,7 @@ export class InvitationsService {
         expiresAt: true,
         usedAt: true,
         revokedAt: true,
+        role: true,
         member: {
           select: {
             id: true,
@@ -85,11 +88,13 @@ export class InvitationsService {
       memberName: inv.member.displayName,
       email: inv.email,
       expiresAt: inv.expiresAt,
+      role: inv.role,
     };
   }
 
   // Crea la cuenta del profesional, verificada (abrir el enlace prueba el
-  // correo), la enlaza a su membresía como dueño y devuelve el token de sesión.
+  // correo), la enlaza a su membresía con el rol de la invitación y devuelve
+  // el token de sesión.
   // Todo en una transacción: dos clics a la vez crean una sola cuenta
   async accept(token: string, name: string, password: string) {
     const hashed = await bcrypt.hash(password, 10);
@@ -116,8 +121,12 @@ export class InvitationsService {
           where: { id: inv.member.id, userId: null, active: true },
           data: {
             userId: created.id,
-            role: 'OWNER',
-            newBookingsScope: 'ALL',
+            role: inv.role,
+            // Dueño y recepción reciben todas las reservas (lo cambian en
+            // Ajustes)
+            newBookingsScope: can({ role: inv.role }, 'allBookingNotices')
+              ? 'ALL'
+              : 'OWN',
           },
         });
         const used = await tx.memberInvitation.updateMany({
@@ -172,10 +181,16 @@ export class InvitationsService {
   }
 
   // Invita o reenvía: la invitación nueva anula la que estaba pendiente
-  async create(userId: string, memberId: string, email: string) {
+  async create(
+    userId: string,
+    memberId: string,
+    email: string,
+    role: InviteRole = 'OWNER',
+  ) {
     const { m, member } = await this.ownerAndMember(userId, memberId);
-    // Quien acepta queda como dueño y verificado: si invitara un dueño sin
-    // verificar, el invitado habilitaría las reservas por él (acceptsBookings).
+    // Quien acepta queda verificado (y dueño, si es su rol): si invitara un
+    // dueño sin verificar, el invitado habilitaría las reservas por él
+    // (acceptsBookings).
     // Va después de buscar al miembro: uno de otro negocio sigue dando 404
     const account = await this.prisma.user.findUniqueOrThrow({
       where: { id: userId },
@@ -197,6 +212,12 @@ export class InvitationsService {
     if (member.bookable && !kindFeatures(member.business.kind).inviteBookable) {
       throw new BadRequestException(
         'En este negocio solo se invita a las personas con acceso',
+      );
+    }
+    // Recepción maneja la agenda de los que atienden, no atiende ella
+    if (role === 'RECEPTION' && member.bookable) {
+      throw new BadRequestException(
+        'Recepción es para alguien que no atiende clientes',
       );
     }
     // Una persona pertenece a un solo negocio: un correo con cuenta no se invita
@@ -227,7 +248,13 @@ export class InvitationsService {
         data: { revokedAt: now },
       }),
       this.prisma.memberInvitation.create({
-        data: { memberId, email, tokenHash: hashToken(token), expiresAt },
+        data: {
+          memberId,
+          email,
+          role,
+          tokenHash: hashToken(token),
+          expiresAt,
+        },
       }),
     ]);
 
@@ -241,9 +268,10 @@ export class InvitationsService {
       memberName: member.displayName,
       businessName: member.business.name,
       inviterName: inviter.displayName,
+      role,
       token,
     });
-    return { status: 'invited' as const, email, expiresAt };
+    return { status: 'invited' as const, email, expiresAt, role };
   }
 
   // Anula la invitación pendiente; si no había, no es un error

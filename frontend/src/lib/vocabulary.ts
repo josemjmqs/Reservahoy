@@ -23,6 +23,8 @@ export interface Vocabulary {
   teamIntro: string;
   backToTeam: string;
   inviteAccess: string;
+  // Al invitar a alguien que no atiende como recepción: lo que podrá hacer
+  inviteReceptionAccess: string;
   // Equipo sin nadie que atienda (un negocio de canchas recién registrado)
   noMembers: string;
   // Al editar: si atiende (aparece para reservar) o pasa al bloque de
@@ -97,6 +99,8 @@ export const DEFAULT_VOCABULARY: Vocabulary = {
   backToTeam: "← Volver al equipo",
   inviteAccess:
     "Al aceptar tendrá acceso a todo el panel, igual que tú: agenda, servicios, equipo y datos del negocio.",
+  inviteReceptionAccess:
+    "Maneja la agenda y los bloqueos de todo el equipo. No cambia servicios, equipo ni datos del negocio.",
   noMembers: "Aún no hay profesionales.",
   bookableToggle: "Atiende clientes",
   nonBookableTitle: "No atienden",
@@ -169,6 +173,8 @@ const COURTS: Partial<Vocabulary> = {
   backToTeam: "← Volver a las canchas",
   inviteAccess:
     "Al aceptar tendrá acceso a todo el panel, igual que tú: agenda, arriendos, canchas y datos del negocio.",
+  inviteReceptionAccess:
+    "Maneja la agenda y los bloqueos de todas las canchas. No cambia arriendos, canchas ni datos del negocio.",
   noMembers: "Aún no tienes canchas. Agrega la primera arriba.",
   bookableToggle: "Es una cancha",
   nonBookableTitle: "Personas con acceso",

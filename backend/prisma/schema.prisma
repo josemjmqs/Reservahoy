@@ -136,6 +136,8 @@ model MemberInvitation {
   expiresAt DateTime // 7 días
   usedAt    DateTime? // aceptada
   revokedAt DateTime? // anulada por el dueño o reemplazada por un reenvío
+  // Con qué rol queda al aceptar: dueño o recepción (solo quien no atiende)
+  role      MemberRole @default(OWNER)
   createdAt DateTime  @default(now())
   memberId  String
   member    Member    @relation(fields: [memberId], references: [id], onDelete: Cascade)

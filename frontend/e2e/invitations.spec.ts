@@ -8,11 +8,15 @@ import { AUTH_FILE, DEMO, loginAsDemo } from "./helpers";
 
 const run = Date.now().toString(36);
 const team = {
-  inviter: { name: `E2E Invitado ${run}`, id: "" }, // invitar y anular desde Equipo
-  joiner: { name: `E2E Nuevo ${run}`, id: "" }, // acepta la invitación
+  inviter: { name: `E2E Invitado ${run}`, id: "", bookable: true }, // invitar y anular desde Equipo
+  joiner: { name: `E2E Nuevo ${run}`, id: "", bookable: true }, // acepta la invitación
+  // No atienden: se invitan eligiendo el rol
+  desk: { name: `E2E Mesón ${run}`, id: "", bookable: false }, // invitar como recepción
+  reception: { name: `E2E Mostrador ${run}`, id: "", bookable: false }, // acepta como recepción
 };
 const inviteEmail = `e2e-invite-${run}@test.local`;
 const joinEmail = `e2e-join-${run}@test.local`;
+const receptionEmail = `e2e-recepcion-${run}@test.local`;
 
 let owner: APIRequestContext;
 
@@ -23,7 +27,7 @@ test.beforeAll(async ({ playwright }, testInfo) => {
   });
   for (const m of Object.values(team)) {
     const res = await owner.post("/api/members", {
-      data: { displayName: m.name },
+      data: { displayName: m.name, bookable: m.bookable },
     });
     expect(res.status()).toBe(201);
     m.id = (await res.json()).id;
@@ -34,6 +38,7 @@ test.beforeAll(async ({ playwright }, testInfo) => {
 test.afterAll(async () => {
   for (const m of Object.values(team)) if (m.id) await deleteMember(m.id);
   await deleteUserByEmail(joinEmail);
+  await deleteUserByEmail(receptionEmail);
   await closeDb();
   await owner?.dispose();
 });
@@ -132,4 +137,85 @@ test("el profesional acepta la invitación, crea su cuenta y entra como dueño",
     (m: { id: string }) => m.id === team.joiner.id,
   );
   expect(joined.account).toBe("active");
+});
+
+test("a quien no atiende, el dueño elige con qué acceso entra: recepción", async ({
+  page,
+}) => {
+  const { name } = team.desk;
+  await loginAsDemo(page);
+  await page.goto("/dashboard/team");
+  const row = page.getByRole("listitem").filter({ hasText: name });
+  await row.getByRole("button", { name: "Invitar" }).click();
+
+  const access = row.getByRole("group", { name: "¿Con qué acceso entra?" });
+  await expect(access.getByRole("radio")).toHaveCount(2);
+  // Ninguno viene marcado: es una decisión de permisos
+  await expect(access.getByRole("radio", { checked: true })).toHaveCount(0);
+  await expect(
+    access.getByText("Maneja la agenda y los bloqueos de todo el equipo"),
+  ).toBeVisible();
+  await expect(
+    access.getByText("Al aceptar tendrá acceso a todo el panel, igual que tú"),
+  ).toBeVisible();
+  await row.getByPlaceholder(`Correo de ${name}`).fill(inviteEmail);
+  // Sin elegir, el navegador no deja enviarla
+  await row.getByRole("button", { name: "Enviar invitación" }).click();
+  await expect(page.getByRole("status")).toHaveCount(0);
+
+  const sent = page.waitForRequest(
+    (r) => r.url().endsWith(`/members/${team.desk.id}/invitation`),
+  );
+  await access.getByRole("radio", { name: /Recepción/ }).check();
+  await row.getByRole("button", { name: "Enviar invitación" }).click();
+  expect((await sent).postDataJSON()).toEqual({
+    email: inviteEmail,
+    role: "RECEPTION",
+  });
+  await expect(page.getByRole("status")).toHaveText(
+    `Invitación enviada a ${inviteEmail}`,
+  );
+  await expect(
+    row.getByText(`Invitación enviada a ${inviteEmail} como recepción · vence el`),
+  ).toBeVisible();
+
+  // Al reenviar viene marcado el rol de la invitación vigente
+  await row.getByRole("button", { name: "Reenviar" }).click();
+  await expect(access.getByRole("radio", { name: /Recepción/ })).toBeChecked();
+  await row.getByRole("button", { name: "Cancelar" }).click();
+
+  page.once("dialog", (d) => d.accept());
+  await row.getByRole("button", { name: "Anular" }).click();
+  await expect(row.getByText("Sin cuenta")).toBeVisible();
+});
+
+test("quien acepta una invitación de recepción entra como recepción", async ({
+  page,
+}) => {
+  const token = await createInvitation(
+    team.reception.id,
+    receptionEmail,
+    "RECEPTION",
+  );
+  await page.goto(`/invitacion/${token}`);
+  await expect(page.getByText("entrarás como recepción")).toBeVisible();
+  await page.getByPlaceholder("Contraseña (mínimo 8 caracteres)").fill("clave-e2e-1");
+  await page.getByPlaceholder("Repite la contraseña").fill("clave-e2e-1");
+  await page.getByRole("button", { name: "Crear mi cuenta" }).click();
+  await page.waitForURL("**/dashboard/agenda");
+
+  const me = await (await page.request.get("/api/auth/me")).json();
+  expect(me.membership).toMatchObject({
+    memberId: team.reception.id,
+    role: "RECEPTION",
+    bookable: false,
+  });
+
+  // En Equipo, el dueño la ve con su etiqueta
+  await page.context().clearCookies();
+  await loginAsDemo(page);
+  await page.goto("/dashboard/team");
+  const row = page.getByRole("listitem").filter({ hasText: team.reception.name });
+  await expect(row).toContainText("Recepción");
+  await expect(row).toContainText("Con acceso");
 });

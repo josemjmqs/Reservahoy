@@ -21,6 +21,20 @@ describe('InviteMemberDto', () => {
     },
   );
 
+  it.each(['OWNER', 'RECEPTION'])('acepta el rol %s', async (role) => {
+    const { dto, errors } = await parse({ email: 'a@b.cl', role });
+    expect(errors).toEqual([]);
+    expect(dto.role).toBe(role);
+  });
+
+  it('el rol es opcional (un panel anterior no lo manda)', async () => {
+    expect((await parse({ email: 'a@b.cl' })).errors).toEqual([]);
+  });
+
+  it.each(['STAFF', 'ADMIN', ''])('rechaza el rol %s', async (role) => {
+    expect((await parse({ email: 'a@b.cl', role })).errors).toEqual(['role']);
+  });
+
   it('exige el correo', async () => {
     expect((await parse({})).errors).toEqual(['email']);
   });

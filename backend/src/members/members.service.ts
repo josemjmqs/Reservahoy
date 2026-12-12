@@ -38,7 +38,7 @@ export class MembersService {
           where: pendingInvitation(),
           orderBy: { createdAt: 'desc' },
           take: 1,
-          select: { email: true, expiresAt: true },
+          select: { email: true, expiresAt: true, role: true },
         },
       },
     });
