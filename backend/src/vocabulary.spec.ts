@@ -2,6 +2,8 @@ import { BusinessKind } from '@prisma/client';
 import {
   countLabel,
   DEFAULT_VOCABULARY,
+  fill,
+  templateParts,
   vocabularyFor,
 } from '../../frontend/src/lib/vocabulary';
 
@@ -50,5 +52,28 @@ describe('vocabulario por rubro', () => {
     expect(countLabel(0, noun)).toBe('Sin servicios');
     expect(countLabel(1, noun)).toBe('1 servicio');
     expect(countLabel(3, noun)).toBe('3 servicios');
+  });
+
+  it('fill pone cada valor y deja tal cual lo que no tiene', () => {
+    expect(
+      fill(DEFAULT_VOCABULARY.completedNoticeSent, { customer: 'Ana' }),
+    ).toBe('Le avisamos a Ana por correo que su servicio está listo.');
+    expect(fill('{a} {toString}', { a: '$&' })).toBe('$& {toString}');
+  });
+
+  it('templateParts deja el texto en los pares y los nombres en los impares', () => {
+    expect(templateParts('Hola {customer}, a {email}.')).toEqual([
+      'Hola ',
+      'customer',
+      ', a ',
+      'email',
+      '.',
+    ]);
+    // Cada plantilla del aviso de servicio listo usa solo sus nombres
+    expect(
+      templateParts(DEFAULT_VOCABULARY.completeDialogBody).filter(
+        (_, i) => i % 2 === 1,
+      ),
+    ).toEqual(['customer', 'email']);
   });
 });

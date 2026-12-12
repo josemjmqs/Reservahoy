@@ -4,6 +4,8 @@ import { useEffect, useRef, useState } from "react";
 import { resizeImage } from "@/lib/image";
 import { deleteDraft, getDraft, saveDraft } from "@/lib/photo-drafts";
 import type { AgendaBooking } from "@/lib/types";
+import { useVocabulary } from "@/lib/me";
+import { templateParts } from "@/lib/vocabulary";
 import { Button } from "./ui";
 
 // Lo mismo que MAX_COMPLETED_PHOTOS en el backend (agenda.service.ts)
@@ -33,6 +35,7 @@ export function CompleteBookingDialog({
   // Lanza si no se pudo: el diálogo sigue abierto y muestra el error
   onConfirm: (photos: Blob[]) => Promise<void>;
 }) {
+  const v = useVocabulary();
   const ref = useRef<HTMLDialogElement>(null);
   const input = useRef<HTMLInputElement>(null);
   const [photos, setPhotos] = useState<Picked[]>([]);
@@ -140,16 +143,25 @@ export function CompleteBookingDialog({
       {booking && (
         <div className="p-5">
           <h2 id="complete-title" className="text-lg font-semibold">
-            Avisar que está listo
+            {v.completeDialogTitle}
           </h2>
           <p className="mt-2 text-sm text-gray-900">
             <strong>{booking.customer.name}</strong> ·{" "}
             {booking.services.map((s) => s.name).join(" + ")}
           </p>
           <p className="mt-3 text-sm text-gray-600">
-            Le estás avisando a <strong>{booking.customer.name}</strong> que su
-            servicio está terminado. Le enviaremos un correo a{" "}
-            <strong>{booking.customer.email}</strong> para que pase a buscarlo.
+            {templateParts(v.completeDialogBody).map((part, i) =>
+              i % 2 === 0 ? (
+                part
+              ) : (
+                <strong key={i}>
+                  {{
+                    customer: booking.customer.name,
+                    email: booking.customer.email,
+                  }[part] ?? `{${part}}`}
+                </strong>
+              ),
+            )}
           </p>
 
           <div className="mt-4">

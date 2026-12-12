@@ -13,6 +13,7 @@ import { CompleteBookingDialog } from "@/components/CompleteBookingDialog";
 import { RefreshIcon } from "@/components/icons";
 import { Button, Input } from "@/components/ui";
 import { canComplete } from "@/lib/types";
+import { fill } from "@/lib/vocabulary";
 import type {
   AgendaBooking,
   BookingStatus,
@@ -344,9 +345,7 @@ function AgendaContent() {
     setToComplete(null);
     setDraftsVersion((v) => v + 1);
     if (notified) {
-      setNotice(
-        `Le avisamos a ${b.customer.name} por correo que su servicio está listo.`,
-      );
+      setNotice(fill(v.completedNoticeSent, { customer: b.customer.name }));
     }
     await load();
   }

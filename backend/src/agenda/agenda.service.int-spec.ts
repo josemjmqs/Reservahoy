@@ -503,6 +503,7 @@ describe('AgendaService.updateStatus', () => {
             to: `agenda-e-${run}@test.local`,
             customerName: 'E',
             businessName: 'Agenda a',
+            businessKind: 'OTHER',
             businessPhone: '+56 9 1111 2222',
             businessAddress: 'Calle 1, Ñuñoa',
             serviceName: 'Color',
