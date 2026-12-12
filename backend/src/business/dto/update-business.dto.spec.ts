@@ -123,6 +123,20 @@ describe('UpdateBusinessDto', () => {
     },
   );
 
+  it.each(['DENTAL', 'COURTS', 'OTHER'])('acepta el rubro %p', async (kind) => {
+    const { dto, errors } = await parse({ kind });
+    expect(errors).toEqual([]);
+    expect(dto.kind).toBe(kind);
+  });
+
+  // FOOD llega con los pedidos, no antes
+  it.each(['dental', 'FOOD', '', null, 1])(
+    'rechaza el rubro %p',
+    async (kind) => {
+      expect((await parse({ kind })).errors).toEqual(['kind']);
+    },
+  );
+
   it('quita espacios al nombre y exige al menos 2 letras', async () => {
     expect((await parse({ name: '  Taller Pérez ' })).dto.name).toBe(
       'Taller Pérez',

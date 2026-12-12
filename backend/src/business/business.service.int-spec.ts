@@ -112,6 +112,7 @@ describe('BusinessService', () => {
       instagram: null,
       brandColor: null,
       publicStyle: 'CLASSIC',
+      kind: 'OTHER',
       depositPercent: null,
       paymentPolicy: null,
       logoUrl: null,
@@ -193,6 +194,25 @@ describe('BusinessService', () => {
     await expect(
       service.update(userIds.staff, { publicStyle: 'SHOWCASE' }),
     ).rejects.toBeInstanceOf(ForbiddenException);
+  });
+});
+
+describe('BusinessService: rubro', () => {
+  it('el dueño cambia el rubro sin tocar el otro negocio ni los demás datos', async () => {
+    expect(
+      await service.update(userIds.owner, { kind: 'MECHANIC' }),
+    ).toMatchObject({ kind: 'MECHANIC', name: 'Taller Pérez' });
+    expect((await service.get(userIds.staff)).kind).toBe('MECHANIC');
+    expect((await service.get(userIds.other)).kind).toBe('OTHER');
+    await service.update(userIds.owner, { kind: 'OTHER' });
+    expect((await service.get(userIds.owner)).kind).toBe('OTHER');
+  });
+
+  it('un miembro que no es dueño no cambia el rubro', async () => {
+    await expect(
+      service.update(userIds.staff, { kind: 'COURTS' }),
+    ).rejects.toBeInstanceOf(ForbiddenException);
+    expect((await service.get(userIds.owner)).kind).toBe('OTHER');
   });
 });
 

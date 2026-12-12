@@ -153,6 +153,7 @@ export class AvailabilityService {
         instagram: true,
         brandColor: true,
         publicStyle: true,
+        kind: true,
         logoKey: true,
         logoFullKey: true,
         services: {

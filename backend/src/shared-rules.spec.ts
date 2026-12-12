@@ -1,4 +1,5 @@
-import { BookingStatus } from '@prisma/client';
+import { BookingStatus, BusinessKind } from '@prisma/client';
+import { BUSINESS_KINDS } from '../../frontend/src/lib/business-kind';
 import { dayError } from '../../frontend/src/lib/hours';
 import { mapsUrl as frontendMapsUrl } from '../../frontend/src/lib/maps';
 import {
@@ -35,6 +36,12 @@ describe('reglas repetidas en el frontend', () => {
         COMPLETABLE.includes(status),
       ]);
     }
+  });
+
+  it('el panel conoce los mismos rubros que la base, en el mismo orden', () => {
+    expect(BUSINESS_KINDS.map((k) => k.value)).toEqual(
+      Object.values(BusinessKind),
+    );
   });
 
   it('depositFor calcula el mismo abono que se cobra', () => {

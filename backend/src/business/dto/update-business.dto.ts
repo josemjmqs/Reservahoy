@@ -1,4 +1,4 @@
-import { PublicStyle } from '@prisma/client';
+import { BusinessKind, PublicStyle } from '@prisma/client';
 import { Transform } from 'class-transformer';
 import {
   IsEnum,
@@ -99,6 +99,12 @@ export class UpdateBusinessDto {
   @ValidateIf((_, v) => v !== undefined)
   @IsEnum(PublicStyle, { message: 'Estilo de página desconocido' })
   publicStyle?: PublicStyle;
+
+  // Rubro del negocio: cambia los textos, no lo que se puede hacer. Se puede
+  // omitir, pero no mandar null
+  @ValidateIf((_, v) => v !== undefined)
+  @IsEnum(BusinessKind, { message: 'Rubro desconocido' })
+  kind?: BusinessKind;
 
   // Porcentaje que el cliente paga al reservar. null = se paga en el local
   @IsOptional()

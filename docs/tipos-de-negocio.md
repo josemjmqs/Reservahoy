@@ -45,11 +45,13 @@ El aviso de servicio listo (al marcar una reserva Completada) partió como un aj
 - Solo pasan al vocabulario los textos que dependen del rubro: "Guardar", "Cancelar" y las páginas legales (`/privacidad`, `/terminos`) quedan como están.
 - Los correos y los avisos push tienen su propia copia en el backend (`notifications/vocabulary.ts`), con sus propias frases: no se comparan con las del frontend. Lo que sí compara `shared-rules.spec.ts` es que la lista de rubros sea la misma en el frontend, en el backend y en el enum de Prisma.
 
-**Ajustes por defecto.** `kindDefaults(kind)` en el backend da los valores iniciales de los ajustes de un rubro. Se aplican al registrarse; al cambiar de rubro nunca se pisa lo que el dueño ya eligió. En el primer paso está vacío.
+**Ajustes por defecto.** `kindDefaults(kind)` en el backend da los valores iniciales de los ajustes de un rubro. Se aplican al registrarse; al cambiar de rubro nunca se pisa lo que el dueño ya eligió. No se crea vacío: llega con el primer ajuste que dependa del rubro.
+
+**Estado**: hecho el PR 1 (backend).
 
 **PR**, en orden. Los PR 1 a 4 no cambian nada visible: las e2e que ya existen siguen en verde con los mismos textos, y eso prueba que no se rompió nada. La mezcla del vocabulario se prueba con una unitaria; la e2e de "otro rubro muestra otros textos" llega con el primer rubro que tenga diferencias.
 
-1. **Backend**: la migración (`BusinessKind`, `Business.kind` con `OTHER` por defecto), `kind` en `/auth/me` (`membership.business.kind`), en `GET /public/:slug` y en `PATCH /business` (solo el dueño), y `kind` opcional en el registro (sin él, `OTHER`: un frontend anterior sigue funcionando mientras se despliega). `kindDefaults` vacío. Pruebas de integración, `api-isolation.spec.ts` y la lista de rubros en `shared-rules.spec.ts`.
+1. **Backend** (hecho): la migración (`BusinessKind`, `Business.kind` con `OTHER` por defecto), `kind` en `/auth/me` (`membership.business.kind`), en `GET /public/:slug`, en `GET /business` y en `PATCH /business` (solo el dueño), y `kind` opcional en el registro (sin él, `OTHER`: un frontend anterior sigue funcionando mientras se despliega). La lista de rubros con sus nombres en `frontend/src/lib/business-kind.ts` (`BUSINESS_KINDS`), que `shared-rules.spec.ts` compara con el enum. Pruebas unitarias de los DTO, de integración y el caso en `api-isolation.spec.ts`.
 2. **Inventario y vocabulario del panel**: la lista de las frases que dependen del rubro (hoy, unas 30 apariciones de "profesional" y otras 30 de "equipo" en el frontend, y muchas más de "servicio", varias de ellas en código) y pasarlas a `useVocabulary()` en Equipo, Horario, Agenda, Bloqueos, Servicios, Ajustes, la navegación (`DashboardShell.tsx`) y la invitación.
 3. **Página pública**: el vocabulario en `/[slug]`, `ServicePicker`, `/reserva/[token]` y `/pago`, en los dos estilos.
 4. **Correos y push**: el vocabulario del backend en `NotificationsService` y `newBookingPush`.

@@ -105,6 +105,19 @@ describe('AvailabilityService.getBusiness (página pública)', () => {
     });
   });
 
+  it('trae el rubro, para que la página elija sus textos', async () => {
+    expect((await availability.getBusiness(slug)).kind).toBe('OTHER');
+    await prisma.business.update({ where: { slug }, data: { kind: 'COURTS' } });
+    try {
+      expect((await availability.getBusiness(slug)).kind).toBe('COURTS');
+    } finally {
+      await prisma.business.update({
+        where: { slug },
+        data: { kind: 'OTHER' },
+      });
+    }
+  });
+
   it('muestra los servicios en el orden que eligió el dueño', async () => {
     const extra = await prisma.service.create({
       data: { name: 'Barba', durationMin: 20, position: -1, businessId },
@@ -140,6 +153,7 @@ describe('AvailabilityService.getBusiness (página pública)', () => {
         'demo',
         'deposit',
         'instagram',
+        'kind',
         'logoFullUrl',
         'logoUrl',
         'members',

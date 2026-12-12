@@ -70,7 +70,7 @@ export class AuthService {
         },
       });
       const business = await tx.business.create({
-        data: { name: dto.businessName, slug: dto.slug },
+        data: { name: dto.businessName, slug: dto.slug, kind: dto.kind },
       });
       await tx.member.create({
         data: {
@@ -121,7 +121,7 @@ export class AuthService {
       select: {
         displayName: true,
         business: {
-          select: { name: true, slug: true, demo: true },
+          select: { name: true, slug: true, demo: true, kind: true },
         },
       },
     });
