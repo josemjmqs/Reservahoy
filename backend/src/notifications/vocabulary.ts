@@ -9,21 +9,36 @@ export interface EmailVocabulary {
   // Aviso de servicio listo (al marcar una reserva Completada)
   completedSubject: string;
   completedBody: string;
+  // Antes de las fotos: [una, varias]
+  completedPhotos: [string, string];
 }
 
 export const DEFAULT_EMAIL_VOCABULARY: EmailVocabulary = {
   completedSubject: 'Tu servicio en {business} está listo',
   completedBody: '{business} terminó tu {service}. Ya puedes pasar a buscarlo.',
+  completedPhotos: [
+    'Te dejamos una foto de cómo quedó:',
+    'Te dejamos fotos de cómo quedó:',
+  ],
 };
 
-// Lo que cambia cada rubro. Vacíos por ahora: qué cambia en cada uno se decide
-// de a uno
+// Lo que cambia cada rubro; los vacíos usan los de siempre. Qué cambia en cada
+// uno se decide de a uno. En canchas no hay nada que pasar a buscar: al marcar
+// la reserva "Jugada", el correo agradece
 const BY_KIND: Record<BusinessKind, Partial<EmailVocabulary>> = {
   HAIR: {},
   BEAUTY: {},
   DENTAL: {},
   MECHANIC: {},
-  COURTS: {},
+  COURTS: {
+    completedSubject: 'Gracias por jugar en {business}',
+    completedBody:
+      '{business} te agradece por tu {service}. ¡Te esperamos de vuelta!',
+    completedPhotos: [
+      'Te dejamos una foto del partido:',
+      'Te dejamos fotos del partido:',
+    ],
+  },
   OTHER: {},
 };
 

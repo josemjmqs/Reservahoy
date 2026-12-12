@@ -7,10 +7,7 @@ import { formatTotalRange } from "@/lib/format";
 import { removeServiceImage, uploadServiceImage } from "@/lib/image";
 import { PhotoPicker } from "@/components/PhotoPicker";
 import { PriceInput } from "@/components/PriceInput";
-import {
-  CategoryFields,
-  formPath,
-} from "@/components/CategoryFields";
+import { CategoryFields, formPath } from "@/components/CategoryFields";
 import { CatalogGroups } from "@/components/CatalogGroups";
 import { CatalogSwitch } from "@/components/CatalogSwitch";
 import { NameInput } from "@/components/NameInput";
@@ -20,6 +17,7 @@ import { CatalogOrder } from "@/components/CatalogOrder";
 import { categoryPath } from "@/lib/services";
 import { scrollFieldUp } from "@/lib/scroll-field";
 import { useVocabulary } from "@/lib/me";
+import { fill } from "@/lib/vocabulary";
 import type { Service } from "@/lib/types";
 
 const NO_CATEGORY = "Sin categoría";
@@ -99,9 +97,7 @@ function ServiceFields({
       {/* el rango va fuera del <label> de la duración: cada campo con el suyo */}
       <div className="flex min-w-0 flex-col gap-2">
         <Field
-          label={
-            range ? "Duración total, desde" : v.serviceTotalDuration
-          }
+          label={range ? "Duración total, desde" : v.serviceTotalDuration}
           hint={v.serviceTotalDurationHint}
         >
           <DurationInput
@@ -367,7 +363,7 @@ export default function ServicesPage() {
             )}
           </div>
           <p className="mt-0.5 text-sm text-gray-600">
-            {s.durationMin} min de atención
+            {fill(v.serviceDurationLine, { min: String(s.durationMin) })}
             {s.totalMin &&
               ` · total ${formatTotalRange(s.totalMin, s.totalMaxMin)}`}
             {s.price !== null && ` · $${s.price.toLocaleString("es-CL")}`}

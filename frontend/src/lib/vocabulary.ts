@@ -38,6 +38,8 @@ export interface Vocabulary {
   serviceCategoryPlaceholder: string;
   serviceSubcategoryPlaceholder: string;
   serviceDuration: string;
+  // En la lista de Servicios: "45 min de atención". Plantilla con {min}
+  serviceDurationLine: string;
   serviceCategoryHint: string;
   serviceTotalDuration: string;
   serviceTotalDurationHint: string;
@@ -50,6 +52,7 @@ export interface Vocabulary {
   // {customer} y {email} los pone la pantalla (fill, templateParts)
   completeDialogTitle: string;
   completeDialogBody: string;
+  completeDialogSubmit: string;
   completedNoticeSent: string;
   // Página pública y de la reserva
   todayOpenFrom: string; // "Hoy atiende de 10:00 a 19:00"
@@ -94,6 +97,7 @@ export const DEFAULT_VOCABULARY: Vocabulary = {
   serviceCategoryPlaceholder: "Ej. Cortes de pelo",
   serviceSubcategoryPlaceholder: "Ej. Hombre",
   serviceDuration: "Tiempo de atención (min)",
+  serviceDurationLine: "{min} min de atención",
   serviceCategoryHint: "Utilízalo para agrupar servicios",
   serviceTotalDuration: "Duración total del servicio",
   serviceTotalDurationHint:
@@ -105,13 +109,15 @@ export const DEFAULT_VOCABULARY: Vocabulary = {
   completeDialogTitle: "Avisar que está listo",
   completeDialogBody:
     "Le estás avisando a {customer} que su servicio está terminado. Le enviaremos un correo a {email} para que pase a buscarlo.",
+  completeDialogSubmit: "Completar y avisar",
   completedNoticeSent:
     "Le avisamos a {customer} por correo que su servicio está listo.",
   todayOpenFrom: "Hoy atiende de",
   todayClosed: "Hoy no atiende",
   serviceLabel: ["Servicio", "Servicios"],
   servicesInRow: "servicios seguidos",
-  sameMemberNote: "Se hacen seguidos, en este orden y con un mismo profesional.",
+  sameMemberNote:
+    "Se hacen seguidos, en este orden y con un mismo profesional.",
   noMemberForServices:
     "Ningún profesional hace todos estos servicios en una misma visita. Quita alguno o resérvalos por separado.",
   noServicesAvailable: "Sin servicios disponibles.",
@@ -124,14 +130,75 @@ export const DEFAULT_VOCABULARY: Vocabulary = {
     "Una notificación por cada reserva que te llega por correo, con el servicio, el día y la hora (sin los datos del cliente).",
 };
 
-// Lo que cambia cada rubro sobre los textos por defecto. Vacíos por ahora: qué
-// cambia en cada uno se decide de a uno (docs/tipos-de-negocio.md)
+// Canchas: lo que se reserva es una cancha (femenino: "Todas las canchas",
+// "Ninguna cancha") y los servicios son arriendos (masculino, como lo que
+// escribe CatalogOrder: "los arriendos"). Al marcar una reserva "Jugada", el
+// correo agradece en vez de decir que pase a buscar algo
+const COURTS: Partial<Vocabulary> = {
+  member: "Cancha",
+  allMembers: "Todas las canchas",
+  memberNamePlaceholder: "Ej. Cancha 1",
+  staffRole: "Cancha",
+  memberServices: "Arriendos que ofrece",
+  noMemberServices: "Sin arriendos: no recibe reservas",
+  createServicesFirst: "Primero crea arriendos.",
+  team: "Canchas",
+  teamIntro:
+    "Agrega tus canchas, define qué arriendos ofrece cada una y su horario.",
+  backToTeam: "← Volver a las canchas",
+  inviteAccess:
+    "Al aceptar tendrá acceso a todo el panel, igual que tú: agenda, arriendos, canchas y datos del negocio.",
+  hoursTitle: "Horario de la cancha",
+  hoursIntro:
+    "Marca los días en que se arrienda y define su horario. El almuerzo corta el día: esa franja no se ofrece a los clientes.",
+  services: "Arriendos",
+  serviceNoun: ["arriendo", "arriendos"],
+  newService: "Nuevo arriendo",
+  orderServices: "Ordenar arriendos",
+  noServices: "Aún no tienes arriendos.",
+  serviceNamePlaceholder: "Ej. Futbolito 1 hora",
+  serviceCategoryPlaceholder: "Ej. Futbolito",
+  serviceSubcategoryPlaceholder: "Ej. Techada",
+  serviceDuration: "Duración del arriendo (min)",
+  serviceDurationLine: "{min} min",
+  serviceCategoryHint: "Utilízalo para agrupar arriendos",
+  serviceTotalDuration: "Duración total del arriendo",
+  serviceTotalDurationHint:
+    "Opcional, solo necesario si el arriendo dura más que el tiempo en la cancha",
+  serviceDescriptionHint: "Opcional. Indica qué incluye el arriendo",
+  servicePhotoAlt: "Foto del arriendo",
+  servicePhotoFailed: "El arriendo se creó, pero la foto no se pudo subir",
+  completed: "Jugada",
+  completeDialogTitle: "Avisar que terminó el arriendo",
+  completeDialogBody:
+    "Le enviaremos a {customer} un correo a {email} para agradecerle por venir.",
+  completeDialogSubmit: "Marcar jugada y avisar",
+  completedNoticeSent:
+    "Le enviamos a {customer} un correo para agradecerle por venir.",
+  todayOpenFrom: "Hoy abre de",
+  todayClosed: "Hoy cerrado",
+  serviceLabel: ["Arriendo", "Arriendos"],
+  servicesInRow: "arriendos seguidos",
+  sameMemberNote: "Se juegan seguidos, en este orden y en la misma cancha.",
+  noMemberForServices:
+    "Ninguna cancha tiene todos estos arriendos seguidos. Quita alguno o resérvalos por separado.",
+  noServicesAvailable: "Sin arriendos disponibles.",
+  unpricedServicesNote: "Los arriendos sin precio se pagan en el recinto.",
+  allBookingsHint: "Las de cualquier cancha.",
+  bookingEmailDetails:
+    "con el arriendo, la hora y los datos de contacto del cliente.",
+  pushDetails:
+    "Una notificación por cada reserva que te llega por correo, con el arriendo, el día y la hora (sin los datos del cliente).",
+};
+
+// Lo que cambia cada rubro sobre los textos por defecto. Qué cambia en cada uno
+// se decide de a uno (docs/tipos-de-negocio.md); los vacíos usan los de siempre
 const BY_KIND: Record<BusinessKind, Partial<Vocabulary>> = {
   HAIR: {},
   BEAUTY: {},
   DENTAL: {},
   MECHANIC: {},
-  COURTS: {},
+  COURTS,
   OTHER: {},
 };
 
@@ -157,5 +224,4 @@ export function fill(template: string, values: Record<string, string>) {
 
 // Una plantilla en partes, para poner algo que no es texto (un <strong>) en
 // cada {nombre}: los índices pares son texto y los impares, nombres
-export const templateParts = (template: string) =>
-  template.split(/\{(\w+)\}/);
+export const templateParts = (template: string) => template.split(/\{(\w+)\}/);
