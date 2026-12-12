@@ -13,7 +13,8 @@ import { PaymentSettings } from "@/components/PaymentSettings";
 import { PushSettings } from "@/components/PushSettings";
 import { LogoCropper } from "@/components/LogoCropper";
 import { PhotoPicker } from "@/components/PhotoPicker";
-import { Button, buttonClass, Field, Input } from "@/components/ui";
+import { Button, buttonClass, Field, Input, Select } from "@/components/ui";
+import { BUSINESS_KINDS, type BusinessKind } from "@/lib/business-kind";
 import { api } from "@/lib/api";
 import { brandStyle, DEFAULT_BRAND } from "@/lib/brand";
 import { removeBusinessLogo, uploadBusinessLogo } from "@/lib/image";
@@ -33,6 +34,7 @@ type BusinessForm = {
   instagram: string;
   brandColor: string;
   publicStyle: PublicStyle;
+  kind: BusinessKind;
 };
 
 const toForm = (b: BusinessInfo): BusinessForm => ({
@@ -42,6 +44,7 @@ const toForm = (b: BusinessInfo): BusinessForm => ({
   instagram: b.instagram ? `@${b.instagram}` : "",
   brandColor: b.brandColor ?? "",
   publicStyle: b.publicStyle ?? "CLASSIC",
+  kind: b.kind ?? "OTHER",
 });
 
 const isHex = (c: string) => /^#[0-9a-f]{6}$/i.test(c);
@@ -369,6 +372,7 @@ function BusinessSection() {
           ...(form.instagram.trim() !== savedForm?.instagram && {
             instagram: form.instagram,
           }),
+          ...(form.kind !== savedForm?.kind && { kind: form.kind }),
         }),
       });
       setForm(toForm(b));
@@ -404,6 +408,23 @@ function BusinessSection() {
                 minLength={2}
                 maxLength={80}
               />
+            </Field>
+            <Field
+              label="Rubro"
+              hint="A qué se dedica tu negocio: nos ayuda a adaptar Reservahoy a él."
+            >
+              <Select
+                value={form.kind}
+                onChange={(e) =>
+                  setForm({ ...form, kind: e.target.value as BusinessKind })
+                }
+              >
+                {BUSINESS_KINDS.map((k) => (
+                  <option key={k.value} value={k.value}>
+                    {k.label}
+                  </option>
+                ))}
+              </Select>
             </Field>
             <Field
               label="Teléfono"

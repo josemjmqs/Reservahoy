@@ -260,6 +260,7 @@ export interface BusinessInfo {
   instagram?: string | null; // sin @; sin el campo (backend anterior), ninguno
   brandColor: string | null;
   publicStyle?: PublicStyle; // sin el campo (backend anterior), el clásico
+  kind?: BusinessKind; // rubro; sin el campo (backend anterior), Otro
   logoUrl: string | null; // el recorte circular (estilo clásico)
   // El original con su proporción (Vitrina); null en un logo subido antes de
   // guardarlo, y sin el campo en un backend anterior: se usa logoUrl

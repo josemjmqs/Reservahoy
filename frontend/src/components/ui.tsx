@@ -74,6 +74,15 @@ export function Input({
   );
 }
 
+// Lista para elegir, con el mismo aspecto (y los mismos 16 px en pantallas
+// táctiles) que los demás campos
+export function Select({
+  className,
+  ...props
+}: ComponentProps<'select'>) {
+  return <select {...props} className={cx(fieldClass, className)} />;
+}
+
 export function Textarea({
   className,
   ...props

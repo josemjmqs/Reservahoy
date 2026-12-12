@@ -304,6 +304,7 @@ export async function createCatalogBusiness(prisma: PrismaClient) {
     data: {
       name: 'Centro Estético Catálogo',
       slug: CATALOG.slug,
+      kind: 'BEAUTY',
       phone: '+56 9 8765 1234',
       address: 'Av. Apoquindo 4500, Las Condes',
       instagram: 'centro.estetico.demo',

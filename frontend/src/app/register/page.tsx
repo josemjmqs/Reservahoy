@@ -4,7 +4,8 @@ import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { api } from "@/lib/api";
-import { Button, Card, Input } from "@/components/ui";
+import { Button, Card, Input, Select } from "@/components/ui";
+import { BUSINESS_KINDS, type BusinessKind } from "@/lib/business-kind";
 
 export default function RegisterPage() {
   const router = useRouter();
@@ -15,6 +16,8 @@ export default function RegisterPage() {
     businessName: "",
     slug: "",
   });
+  // Rubro del negocio: se elige siempre (el select lo pide)
+  const [kind, setKind] = useState<BusinessKind | "">("");
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
   const [slugInfoOpen, setSlugInfoOpen] = useState(false);
@@ -56,7 +59,7 @@ export default function RegisterPage() {
     try {
       await api("/auth/register", {
         method: "POST",
-        body: JSON.stringify(form),
+        body: JSON.stringify({ ...form, kind }),
       });
       router.push("/dashboard");
     } catch (err) {
@@ -154,6 +157,25 @@ export default function RegisterPage() {
                   </>
                 )}
               </div>
+              {field === "businessName" && (
+                <Select
+                  aria-label="Rubro del negocio"
+                  value={kind}
+                  onChange={(e) => setKind(e.target.value as BusinessKind)}
+                  required
+                  // gris mientras muestra la pregunta, como un placeholder
+                  className={`mt-2 ${kind ? "" : "text-gray-400"}`}
+                >
+                  <option value="" disabled>
+                    ¿A qué se dedica tu negocio?
+                  </option>
+                  {BUSINESS_KINDS.map((k) => (
+                    <option key={k.value} value={k.value} className="text-ink">
+                      {k.label}
+                    </option>
+                  ))}
+                </Select>
+              )}
               {field === "slug" && (
                 <>
                   {/* The owner's link, live; a sample one while the field is empty */}
