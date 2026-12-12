@@ -1,8 +1,9 @@
 import Link from "next/link";
+import { useVocabulary } from "@/lib/me";
 
 const PAGES = [
-  { key: "services", href: "/dashboard/services", label: "Servicios" },
-  { key: "products", href: "/dashboard/services/products", label: "Productos" },
+  { key: "services", href: "/dashboard/services" },
+  { key: "products", href: "/dashboard/services/products" },
 ] as const;
 
 // Arriba de Servicios y de Productos (las dos van en la pestaña Servicios):
@@ -12,9 +13,11 @@ export function CatalogSwitch({
 }: {
   current: (typeof PAGES)[number]["key"];
 }) {
+  const v = useVocabulary();
+  const label = { services: v.services, products: "Productos" };
   return (
     <nav
-      aria-label="Servicios o productos"
+      aria-label={`${v.services} o productos`}
       className="mb-4 inline-flex max-w-full rounded-control border border-line bg-paper p-1"
     >
       {PAGES.map((p) => {
@@ -30,7 +33,7 @@ export function CatalogSwitch({
                 : "text-muted hover:text-ink"
             }`}
           >
-            {p.label}
+            {label[p.key]}
           </Link>
         );
       })}

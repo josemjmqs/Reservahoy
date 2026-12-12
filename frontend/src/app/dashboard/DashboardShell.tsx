@@ -15,6 +15,7 @@ import {
   UsersIcon,
 } from "@/components/icons";
 import { isOwner, MeProvider } from "@/lib/me";
+import { vocabularyFor } from "@/lib/vocabulary";
 import { clearDrafts } from "@/lib/photo-drafts";
 import { disablePush, syncPush } from "@/lib/push";
 import { unsubscribeDevice } from "@/lib/push-device";
@@ -25,16 +26,23 @@ import type { Me } from "@/lib/types";
 
 // ownerOnly: pestañas que un profesional no ve (Servicios y Equipo son del
 // dueño; el backend igual responde 403 a sus cambios). Icon: solo en la barra
-// de abajo del celular
+// de abajo del celular. vocab: el nombre depende del rubro (lib/vocabulary.ts)
 const TABS = [
   { href: "/dashboard/agenda", label: "Agenda", Icon: CalendarIcon },
   {
     href: "/dashboard/services",
     label: "Servicios",
+    vocab: "services" as const,
     Icon: TagIcon,
     ownerOnly: true,
   },
-  { href: "/dashboard/team", label: "Equipo", Icon: UsersIcon, ownerOnly: true },
+  {
+    href: "/dashboard/team",
+    label: "Equipo",
+    vocab: "team" as const,
+    Icon: UsersIcon,
+    ownerOnly: true,
+  },
   { href: "/dashboard/hours", label: "Horario", Icon: ClockIcon },
   { href: "/dashboard/blocks", label: "Bloqueos", Icon: BanIcon },
   { href: "/dashboard/settings", label: "Ajustes", Icon: SlidersIcon },
@@ -187,6 +195,7 @@ export function DashboardShell({
   if (!me) return <p className="p-6 text-gray-600">Cargando...</p>;
 
   const owner = isOwner(me);
+  const vocabulary = vocabularyFor(me.membership.business.kind);
   const { business } = me.membership;
   // Mientras se va a la Agenda no se muestra la pantalla del dueño
   const redirecting = !owner && ownerOnly(pathname);
@@ -267,7 +276,7 @@ export function DashboardShell({
                 {/* Bajo 360 px (plegables, letra grande en Android) los nombres van
                     angostos para no juntarse */}
                 <t.Icon className="h-6 w-6 sm:hidden" />
-                {t.label}
+                {t.vocab ? vocabulary[t.vocab] : t.label}
               </Link>
             );
           })}

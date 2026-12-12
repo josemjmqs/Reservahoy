@@ -2,6 +2,7 @@
 
 import { createContext, useContext } from "react";
 import type { Me } from "./types";
+import { vocabularyFor, type Vocabulary } from "./vocabulary";
 
 // Quién entró al panel: lo carga dashboard/DashboardShell.tsx una sola vez (/auth/me)
 // y cada pantalla lo lee con useMe(), sin volver a pedirlo
@@ -19,3 +20,8 @@ export function useMe(): Me {
 // tiene permisos limitados. Nunca comparar con 'STAFF': un rol nuevo debe
 // partir limitado en vez de heredar lo del dueño
 export const isOwner = (me: Me) => me.membership.role === "OWNER";
+
+// Textos del panel según el rubro del negocio (lib/vocabulary.ts)
+export function useVocabulary(): Vocabulary {
+  return vocabularyFor(useMe().membership.business.kind);
+}

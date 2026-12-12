@@ -1,0 +1,119 @@
+import type { BusinessKind } from "./business-kind";
+
+// Textos que dependen del rubro del negocio (docs/tipos-de-negocio.md). Van
+// como frases enteras, no palabras sueltas: en español cambian el género y el
+// número ("Ningún profesional" / "Ninguna cancha"). Las pantallas los leen con
+// useVocabulary() (lib/me.tsx) en el panel. Solo entran las frases que nombran
+// a quien atiende, al equipo, los servicios o "Completada"; "Guardar",
+// "Cancelar", las páginas legales y los textos de Mercado Pago no. Sin React
+// ni dependencias, para que el backend pueda importarlo en sus pruebas
+export interface Vocabulary {
+  // Quien atiende (o lo que se reserva)
+  member: string;
+  allMembers: string;
+  memberNamePlaceholder: string;
+  // Etiqueta del rol que no es dueño, en Equipo
+  staffRole: string;
+  memberServices: string;
+  noMemberServices: string;
+  createServicesFirst: string;
+  // Equipo
+  team: string;
+  teamIntro: string;
+  backToTeam: string;
+  inviteAccess: string;
+  // Horario de un miembro, visto por el dueño
+  hoursTitle: string;
+  hoursIntro: string;
+  // Servicios
+  services: string;
+  // [singular, plural], en minúscula: "1 servicio", "3 servicios". Por ahora
+  // masculino: CatalogOrder escribe "los servicios"
+  serviceNoun: [string, string];
+  newService: string;
+  orderServices: string;
+  noServices: string;
+  serviceNamePlaceholder: string;
+  serviceCategoryPlaceholder: string;
+  serviceSubcategoryPlaceholder: string;
+  serviceDuration: string;
+  serviceCategoryHint: string;
+  serviceTotalDuration: string;
+  serviceTotalDurationHint: string;
+  serviceDescriptionHint: string;
+  servicePhotoAlt: string;
+  servicePhotoFailed: string;
+  // Estado COMPLETED de una reserva y su botón
+  completed: string;
+  // Ajustes: correo y avisos de reservas nuevas
+  allBookingsHint: string;
+  ownBookings: string;
+  bookingEmailDetails: string;
+  pushDetails: string;
+}
+
+export const DEFAULT_VOCABULARY: Vocabulary = {
+  member: "Profesional",
+  allMembers: "Todos los profesionales",
+  memberNamePlaceholder: "Nombre del profesional",
+  staffRole: "Profesional",
+  memberServices: "Servicios que realiza",
+  noMemberServices: "Sin servicios: no recibe reservas",
+  createServicesFirst: "Primero crea servicios.",
+  team: "Equipo",
+  teamIntro:
+    "Agrega profesionales, define qué servicios hace cada uno y su horario.",
+  backToTeam: "← Volver al equipo",
+  inviteAccess:
+    "Al aceptar tendrá acceso a todo el panel, igual que tú: agenda, servicios, equipo y datos del negocio.",
+  hoursTitle: "Horario de atención",
+  hoursIntro:
+    "Marca los días en que atiende y define su horario. El almuerzo corta el día: esa franja no se ofrece a los clientes.",
+  services: "Servicios",
+  serviceNoun: ["servicio", "servicios"],
+  newService: "Nuevo servicio",
+  orderServices: "Ordenar servicios",
+  noServices: "Aún no tienes servicios.",
+  serviceNamePlaceholder: "Ej. Corte clásico",
+  serviceCategoryPlaceholder: "Ej. Cortes de pelo",
+  serviceSubcategoryPlaceholder: "Ej. Hombre",
+  serviceDuration: "Tiempo de atención (min)",
+  serviceCategoryHint: "Utilízalo para agrupar servicios",
+  serviceTotalDuration: "Duración total del servicio",
+  serviceTotalDurationHint:
+    "Opcional, solo necesario si el servicio tiene una duración mayor al tiempo de atención",
+  serviceDescriptionHint: "Opcional. Indica en qué consiste el servicio",
+  servicePhotoAlt: "Foto del servicio",
+  servicePhotoFailed: "El servicio se creó, pero la foto no se pudo subir",
+  completed: "Completada",
+  allBookingsHint: "Las de cualquier profesional.",
+  ownBookings: "Solo las que atiendo yo",
+  bookingEmailDetails:
+    "con el servicio, la hora y los datos de contacto del cliente.",
+  pushDetails:
+    "Una notificación por cada reserva que te llega por correo, con el servicio, el día y la hora (sin los datos del cliente).",
+};
+
+// Lo que cambia cada rubro sobre los textos por defecto. Vacíos por ahora: qué
+// cambia en cada uno se decide de a uno (docs/tipos-de-negocio.md)
+const BY_KIND: Record<BusinessKind, Partial<Vocabulary>> = {
+  HAIR: {},
+  BEAUTY: {},
+  DENTAL: {},
+  MECHANIC: {},
+  COURTS: {},
+  OTHER: {},
+};
+
+// Sin rubro (un backend anterior que no lo manda) o uno desconocido, los
+// textos por defecto
+export function vocabularyFor(
+  kind: BusinessKind | undefined,
+  byKind: Partial<Record<string, Partial<Vocabulary>>> = BY_KIND,
+): Vocabulary {
+  return { ...DEFAULT_VOCABULARY, ...((kind && byKind[kind]) ?? {}) };
+}
+
+// "Sin servicios", "1 servicio", "3 servicios"
+export const countLabel = (n: number, [one, many]: [string, string]) =>
+  n === 0 ? `Sin ${many}` : n === 1 ? `1 ${one}` : `${n} ${many}`;

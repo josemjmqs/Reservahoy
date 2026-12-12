@@ -17,7 +17,7 @@ import { Button, buttonClass, Field, Input } from "@/components/ui";
 import { api } from "@/lib/api";
 import { brandStyle, DEFAULT_BRAND } from "@/lib/brand";
 import { removeBusinessLogo, uploadBusinessLogo } from "@/lib/image";
-import { isOwner, useMe } from "@/lib/me";
+import { isOwner, useMe, useVocabulary } from "@/lib/me";
 import type {
   BusinessInfo,
   NotifyScope,
@@ -521,6 +521,7 @@ function BusinessSection() {
 
 export default function SettingsPage() {
   const me = useMe();
+  const v = useVocabulary();
   const owner = isOwner(me);
   const myMemberId = me.membership.memberId;
   const [settings, setSettings] = useState<Settings | null>(null);
@@ -570,13 +571,13 @@ export default function SettingsPage() {
               {
                 value: "ALL" as const,
                 label: "Todas las reservas del negocio",
-                hint: "Las de cualquier profesional.",
+                hint: v.allBookingsHint,
               },
             ]
           : []),
         {
           value: "OWN",
-          label: "Solo las que atiendo yo",
+          label: v.ownBookings,
           hint: "Cuando un cliente reserva contigo.",
         },
         { value: "NONE", label: "Ninguna", hint: "No te escribimos." },
@@ -622,8 +623,8 @@ export default function SettingsPage() {
               Correo cuando entra una reserva
             </legend>
             <p className="mt-0.5 text-sm text-gray-600">
-              Te escribimos a <strong>{settings.email}</strong> con el servicio,
-              la hora y los datos de contacto del cliente.
+              Te escribimos a <strong>{settings.email}</strong>{" "}
+              {v.bookingEmailDetails}
             </p>
             <div className="mt-3 space-y-2">
               {options.map((o) => (
