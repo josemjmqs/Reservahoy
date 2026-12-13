@@ -143,7 +143,7 @@ export default function RegisterPage() {
                         <p>Crea el link de tu negocio.</p>
                         <p>Usa solo letras minúsculas, números y guiones.</p>
                         <p>
-                          Por ejemplo, si escribes{" "}
+                          Si escribes{" "}
                           <span className="whitespace-nowrap font-medium text-gray-800">
                             taller-perez
                           </span>
