@@ -7,6 +7,7 @@ import { deleteBusiness } from '../business/business-deletion';
 import type { NotificationsService } from '../notifications/notifications.service';
 import type { PrismaService } from '../prisma/prisma.service';
 import type { StorageService } from '../storage/storage.service';
+import { TimeBlocksService } from '../time-blocks/time-blocks.service';
 import { WorkingHoursService } from '../working-hours/working-hours.service';
 import { AvailabilityService } from './availability.service';
 
@@ -25,6 +26,7 @@ const availability = new AvailabilityService(db, storage);
 const bookings = new BookingsService(db, availability, notifications);
 const agenda = new AgendaService(db, notifications);
 const workingHours = new WorkingHoursService(db);
+const timeBlocks = new TimeBlocksService(db);
 
 const run = Date.now().toString(36);
 const tz = 'America/Santiago';
@@ -228,6 +230,43 @@ describe('horario pasada la medianoche', () => {
       monday.set({ hour: 12 }),
     );
     expect(day.hours).toBeNull();
+    await prisma.timeBlock.delete({ where: { id: block.id } });
+  });
+
+  it('bloquear todo el lunes cubre su madrugada, hasta la 01:00 del martes', async () => {
+    const block = await timeBlocks.create(userId, {
+      startDate: mondayDate,
+      endDate: mondayDate,
+      allDay: true,
+    });
+    expect(block).toMatchObject({
+      startsAt: new Date(at(mondayDate, '00:00')),
+      endsAt: new Date(at(tuesdayDate, '01:00')),
+      allDay: true,
+      // La reserva de las 00:00 del martes es de la jornada del lunes
+      conflicts: 1,
+    });
+    const { blocks } = await timeBlocks.list(userId);
+    expect(blocks.find((b) => b.id === block.id)?.allDay).toBe(true);
+
+    // Ni la noche ni la madrugada se ofrecen, y el lunes queda cerrado
+    await prisma.booking.updateMany({
+      where: { businessId },
+      data: { status: 'CANCELLED' },
+    });
+    const { slots } = await availability.getSlots(slug, [arriendo], mondayDate);
+    expect(slots).toEqual([]);
+    const [day] = await availability.dailyHours(
+      { slug, timezone: tz },
+      [memberId],
+      1,
+      monday.set({ hour: 12 }),
+    );
+    expect(day.hours).toBeNull();
+
+    // El martes sigue con su propio horario
+    const tuesday = await availability.getSlots(slug, [arriendo], tuesdayDate);
+    expect(tuesday.slots[0]).toBe(at(tuesdayDate, '10:00'));
     await prisma.timeBlock.delete({ where: { id: block.id } });
   });
 });

@@ -99,6 +99,51 @@ describe('resolveBlockRange', () => {
   });
 });
 
+describe('resolveBlockRange: día completo con horario pasada la medianoche', () => {
+  // El domingo atiende hasta las 02:00 del lunes y el lunes hasta la 01:00
+  // del martes (en diciembre Santiago es UTC-3; el 28 es lunes)
+  const hours = [
+    { weekday: 0, opensAt: '20:00', closesAt: '02:00' },
+    { weekday: 1, opensAt: '20:00', closesAt: '01:00' },
+    { weekday: 2, opensAt: '10:00', closesAt: '19:00' },
+  ];
+  const allDay = (startDate: string, endDate: string) =>
+    resolveBlockRange({
+      timezone: tz,
+      startDate,
+      endDate,
+      allDay: true,
+      hours,
+    });
+
+  it('todo el lunes cubre su jornada y no la madrugada del domingo', () => {
+    const r = allDay('2026-12-28', '2026-12-28');
+    // Desde las 02:00 del lunes hasta la 01:00 del martes
+    expect(r?.startsAt.toISOString()).toBe('2026-12-28T05:00:00.000Z');
+    expect(r?.endsAt.toISOString()).toBe('2026-12-29T04:00:00.000Z');
+  });
+
+  it('varios días terminan donde empieza el siguiente al último', () => {
+    // Del lunes al martes: el martes no pasa la medianoche
+    const r = allDay('2026-12-28', '2026-12-29');
+    expect(r?.endsAt.toISOString()).toBe('2026-12-30T03:00:00.000Z');
+  });
+
+  it('un rango horario no cambia con los horarios', () => {
+    const r = resolveBlockRange({
+      timezone: tz,
+      startDate: '2026-12-28',
+      endDate: '2026-12-28',
+      allDay: false,
+      startTime: '00:00',
+      endTime: '03:00',
+      hours,
+    });
+    expect(r?.startsAt.toISOString()).toBe('2026-12-28T03:00:00.000Z');
+    expect(r?.endsAt.toISOString()).toBe('2026-12-28T06:00:00.000Z');
+  });
+});
+
 describe('isAllDay', () => {
   it('reconoce un bloqueo de día completo', () => {
     const r = resolveBlockRange({

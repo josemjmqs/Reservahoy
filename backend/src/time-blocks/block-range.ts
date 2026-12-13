@@ -1,4 +1,5 @@
 import { DateTime } from 'luxon';
+import { agendaRange, type AgendaHours } from '../agenda/agenda-day';
 
 export interface BlockRangeInput {
   timezone: string; // "America/Santiago"
@@ -7,6 +8,8 @@ export interface BlockRangeInput {
   allDay: boolean;
   startTime?: string; // "13:00", solo si no es día completo
   endTime?: string; // "15:00"
+  // Horarios de todo el negocio: con ellos un día completo cubre la jornada
+  hours?: AgendaHours[];
 }
 
 export interface BlockRange {
@@ -15,8 +18,12 @@ export interface BlockRange {
 }
 
 // Convierte fechas y horas locales del negocio a un intervalo UTC [inicio, fin).
-// Un bloqueo de día completo va desde el inicio del primer día hasta el
-// inicio del día siguiente al último. Devuelve null si el rango no es válido.
+// Un bloqueo de día completo cubre los días de la Agenda (agendaRange): del
+// inicio del primero al inicio del siguiente al último. Sin horarios pasada
+// la medianoche es de 00:00 a 00:00; con ellos (docs/plan-medianoche.md), "todo
+// el lunes" con el lunes hasta la 01:00 llega a la 01:00 del martes y deja
+// fuera la madrugada de la jornada del domingo. Devuelve null si el rango no
+// es válido.
 export function resolveBlockRange(input: BlockRangeInput): BlockRange | null {
   const { timezone, startDate, endDate, allDay, startTime, endTime } = input;
 
@@ -24,10 +31,9 @@ export function resolveBlockRange(input: BlockRangeInput): BlockRange | null {
   let end: DateTime;
 
   if (allDay) {
-    start = DateTime.fromISO(startDate, { zone: timezone }).startOf('day');
-    end = DateTime.fromISO(endDate, { zone: timezone })
-      .plus({ days: 1 })
-      .startOf('day');
+    const days = agendaRange(startDate, endDate, timezone, input.hours ?? []);
+    start = DateTime.fromJSDate(days.start);
+    end = DateTime.fromJSDate(days.end);
   } else {
     if (!startTime || !endTime) return null;
     start = DateTime.fromISO(`${startDate}T${startTime}`, { zone: timezone });
