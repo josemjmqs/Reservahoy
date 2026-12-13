@@ -156,5 +156,5 @@ describe('restricción anti-solape de reservas', () => {
     expect(ok).toHaveLength(2);
     expect(failed).toHaveLength(4);
     failed.forEach((f) => expect(String(f.reason)).toMatch(OVERLAP));
-  });
+  }); 
 });
