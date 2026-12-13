@@ -20,6 +20,7 @@ import { LoginDto } from './dto/login.dto';
 import { getMembership } from './membership';
 import { signSession, type SessionUser } from './session';
 import { kindDefaults } from '../business/kind-defaults';
+import { DEFAULT_DEMO_KIND, type DemoKind } from '../business/demos';
 
 const VERIFY_TTL_MS = 24 * 60 * 60 * 1000; // 24 horas
 const VERIFY_MAX_PER_HOUR = 3;
@@ -325,15 +326,16 @@ export class AuthService {
     };
   }
 
-  // Entrar al panel de demostración sin contraseña, como la dueña o como el
-  // profesional del negocio demo (prisma/demo.mts). Esas cuentas solo leen
-  // (JwtAuthGuard), así que no hay contraseña que publicar
-  async demoLogin(role: 'owner' | 'staff') {
+  // Entrar al panel de demostración sin contraseña, como el dueño o como la
+  // otra cuenta (un profesional; en canchas, recepción) de la demo del rubro
+  // (prisma/demos.mts). Esas cuentas solo leen (JwtAuthGuard), así que no hay
+  // contraseña que publicar
+  async demoLogin(role: 'owner' | 'staff', kind: DemoKind = DEFAULT_DEMO_KIND) {
     const member = await this.prisma.member.findFirst({
       where: {
         active: true,
-        role: role === 'owner' ? 'OWNER' : 'STAFF',
-        business: { demo: true },
+        role: role === 'owner' ? 'OWNER' : { not: 'OWNER' },
+        business: { demo: true, kind },
         user: { isNot: null },
       },
       orderBy: { id: 'asc' },

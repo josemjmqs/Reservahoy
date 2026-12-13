@@ -7,6 +7,7 @@ import bcrypt from 'bcrypt';
 import { randomBytes } from 'crypto';
 import { DateTime } from 'luxon';
 import { deleteBusiness } from '../src/business/business-deletion.ts';
+import { DEMO_SLUGS } from '../src/business/demos.ts';
 
 export const TZ = 'America/Santiago';
 
@@ -14,16 +15,21 @@ export interface BusinessSpec {
   slug: string;
   // Negocio de demostración: solo lectura y sin reservas públicas
   demo: boolean;
+  // Si cambia el nombre que trae el armado del negocio
+  name?: string;
   owner: { email: string; name: string };
+  // La segunda cuenta: un profesional, salvo que diga otro rol
   staff: { email: string; name: string };
+  staffRole?: 'OWNER' | 'STAFF' | 'RECEPTION';
   // Sin contraseña (null), las cuentas no pueden iniciar sesión con el formulario
   password: string | null;
   bookingsToday: boolean;
 }
 
-// La demo de producción: reservahoy.cl/demo. Se entra con POST /auth/demo
+// La demo de peluquería de producción: reservahoy.cl/demo. Las de los demás
+// rubros, en prisma/demos.mts
 export const DEMO: BusinessSpec = {
-  slug: 'demo',
+  slug: DEMO_SLUGS.HAIR,
   demo: true,
   owner: { email: 'duena@demo.reservahoy.cl', name: 'Camila Rojas' },
   staff: { email: 'profesional@demo.reservahoy.cl', name: 'Diego Fuentes' },
@@ -114,7 +120,7 @@ export async function createBusiness(prisma: PrismaClient, spec: BusinessSpec) {
 
   const business = await prisma.business.create({
     data: {
-      name: 'Peluquería Demo',
+      name: spec.name ?? 'Peluquería Demo',
       slug: spec.slug,
       kind: 'HAIR',
       demo: spec.demo,
@@ -295,11 +301,4 @@ export async function createBusiness(prisma: PrismaClient, spec: BusinessSpec) {
 
   await book(workday(2), '12:00', camila.id, 4, [lavado], 'PENDING');
   await book(workday(4), '11:00', diego.id, 1, [barba]);
-}
-
-// Crea (o vuelve a crear) la demo de solo lectura, sin tocar nada que no sea suyo
-export async function recreateDemo(prisma: PrismaClient) {
-  await assertOnlyDemoData(prisma, DEMO);
-  await removeBusiness(prisma, DEMO);
-  await createBusiness(prisma, DEMO);
 }
