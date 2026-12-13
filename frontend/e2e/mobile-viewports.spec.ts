@@ -213,6 +213,16 @@ async function bookingForm(page: Page) {
   await check(page, "formulario de reserva");
 }
 
+// La Agenda en grilla (docs/plan-agenda-grilla.md): se desliza de lado
+// dentro de su caja, sin ensanchar la página. Un día hábil: el domingo la
+// peluquería demo cierra y la grilla solo dice que no hay horario
+async function agendaGrid(page: Page) {
+  await page.goto(`/dashboard/agenda?date=${workdayFrom(1)}`);
+  await page.getByRole("button", { name: "Grilla" }).click();
+  await expect(page.getByRole("region", { name: /^Grilla del día/ })).toBeVisible();
+  await check(page, "Agenda en grilla");
+}
+
 async function agendaDialogs(page: Page) {
   await page.goto(`/dashboard/agenda?date=${booking.date}`);
   const card = page.getByRole("listitem").filter({ hasText: customer });
@@ -256,6 +266,7 @@ for (const width of WIDTHS) {
         await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
         await check(page, path);
       }
+      await agendaGrid(page);
       // Ordenar servicios y categorías (flechas con sangría por nivel)
       await page.goto("/dashboard/services");
       await page.getByRole("button", { name: "Ordenar" }).click();
@@ -349,6 +360,7 @@ test.describe("celular de lado", () => {
     await bookingForm(page);
 
     await loginAsDemo(page);
+    await agendaGrid(page);
     await agendaDialogs(page);
     await hoursDialog(page);
     await page.goto("/dashboard/settings");
