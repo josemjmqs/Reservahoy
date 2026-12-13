@@ -23,6 +23,7 @@ import { ChargesService } from '../bookings/charges.service';
 import { detectImageType } from '../storage/image-type';
 import { kindFeatures } from '../business/kind-features';
 import { agendaRange, dayStartTime } from './agenda-day';
+import { businessHours } from './business-hours';
 import { gridDay } from './agenda-grid';
 
 // Fotos que se pueden mandar en el correo de "servicio listo"
@@ -110,10 +111,7 @@ export class AgendaService {
   // Horarios de todo el negocio, para saber dónde empieza cada día de la
   // Agenda (agendaRange)
   private hours(businessId: string) {
-    return this.prisma.workingHours.findMany({
-      where: { member: { businessId } },
-      select: { weekday: true, opensAt: true, closesAt: true },
-    });
+    return businessHours(this.prisma, businessId);
   }
 
   // Hora en que empieza cada día de la semana en la Agenda (0 = domingo): el

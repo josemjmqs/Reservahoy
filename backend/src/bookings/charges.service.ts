@@ -10,6 +10,8 @@ import {
 import { ConfigService } from '@nestjs/config';
 import { Prisma, type Payment, type PaymentStatus } from '@prisma/client';
 import * as Sentry from '@sentry/nestjs';
+import { agendaDate } from '../agenda/agenda-day';
+import { businessHours } from '../agenda/business-hours';
 import { NotificationsService } from '../notifications/notifications.service';
 import {
   cancelOrder,
@@ -690,9 +692,15 @@ export class ChargesService implements OnModuleInit, OnModuleDestroy {
         },
         select: { displayName: true, user: { select: { email: true } } },
       });
+      const day = agendaDate(
+        booking.startsAt,
+        business.timezone,
+        await businessHours(this.prisma, payment.businessId),
+      );
       for (const o of owners) {
         void this.notifications.unmatchedPaymentForOwner({
           ...common,
+          agendaDate: day,
           to: o.user!.email,
           recipientName: o.displayName,
           memberName: booking.member.displayName,
@@ -753,6 +761,11 @@ export class ChargesService implements OnModuleInit, OnModuleDestroy {
         select: { displayName: true, user: { select: { email: true } } },
       });
       const { booking, business } = payment;
+      const day = agendaDate(
+        booking.startsAt,
+        business.timezone,
+        await businessHours(this.prisma, payment.businessId),
+      );
       for (const o of owners) {
         void this.notifications.paidBookingCancelledForOwner({
           to: o.user!.email,
@@ -765,6 +778,7 @@ export class ChargesService implements OnModuleInit, OnModuleDestroy {
           memberName: booking.member.displayName,
           startsAt: booking.startsAt,
           timezone: business.timezone,
+          agendaDate: day,
           amount: payment.amount,
           policy: payment.policyText,
           cancelledBy: by?.displayName ?? (memberId ? 'Un profesional' : null),

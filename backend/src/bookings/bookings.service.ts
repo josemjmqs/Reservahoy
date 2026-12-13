@@ -21,6 +21,8 @@ import { rolesWith } from '../auth/membership';
 import { PrismaService } from '../prisma/prisma.service';
 import { BookingProductDto, CreateBookingDto } from './dto/create-booking.dto';
 import { NotificationsService } from '../notifications/notifications.service';
+import { agendaDate } from '../agenda/agenda-day';
+import { businessHours } from '../agenda/business-hours';
 import { newBookingPush } from '../push/push-message';
 import { PushService } from '../push/push.service';
 import { NEXT_DAY_CLOSE_MAX } from '../working-hours/overnight';
@@ -366,6 +368,13 @@ export class BookingsService {
         select: { id: true, user: { select: { email: true, name: true } } },
       });
       const serviceName = booking.items.map((i) => i.service.name).join(' + ');
+      // Los enlaces abren la Agenda en el día donde aparece: una reserva de
+      // madrugada está en la jornada del día anterior
+      const day = agendaDate(
+        booking.startsAt,
+        booking.business.timezone,
+        await businessHours(this.prisma, booking.businessId),
+      );
 
       await Promise.all([
         ...recipients.map(({ user }) =>
@@ -381,6 +390,7 @@ export class BookingsService {
             notes: booking.notes,
             startsAt: booking.startsAt,
             timezone: booking.business.timezone,
+            agendaDate: day,
           }),
         ),
         // Quien la atiende la ve sin su nombre; los demás (dueños y recepción),
@@ -395,6 +405,7 @@ export class BookingsService {
               serviceName,
               startsAt: booking.startsAt,
               timezone: booking.business.timezone,
+              agendaDate: day,
               memberName: own ? undefined : booking.member.displayName,
             }),
           ),

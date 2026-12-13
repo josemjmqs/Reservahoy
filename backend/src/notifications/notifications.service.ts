@@ -124,6 +124,8 @@ export interface CancelledByBusinessEmailData {
 // El cliente canceló con su enlace, o un profesional desde la Agenda, una
 // reserva pagada: a cada dueño, para que devuelva si corresponde
 export interface PaidCancelledOwnerEmailData {
+  // Día de la Agenda donde aparece (agendaDate: de madrugada, el anterior)
+  agendaDate: string;
   to: string;
   recipientName: string;
   businessName: string;
@@ -170,6 +172,8 @@ export interface MemberInvitationEmailData {
 }
 
 export interface NewBookingEmailData {
+  // Día de la Agenda donde aparece (agendaDate: de madrugada, el anterior)
+  agendaDate: string;
   to: string;
   recipientName: string;
   businessName: string;
@@ -222,6 +226,8 @@ export interface UnmatchedPaymentCustomerEmailData extends UnmatchedPaymentEmail
 }
 
 export interface UnmatchedPaymentOwnerEmailData extends UnmatchedPaymentEmailData {
+  // Día de la Agenda donde aparece (agendaDate: de madrugada, el anterior)
+  agendaDate: string;
   recipientName: string;
   memberName: string;
   customerEmail: string;
@@ -465,7 +471,7 @@ export class NotificationsService {
       zone: data.timezone,
     }).setLocale('es');
     const when = start.toFormat("cccc d 'de' LLLL 'a las' HH:mm");
-    const agenda = `${this.frontendUrl}/dashboard/agenda?date=${start.toISODate()}`;
+    const agenda = `${this.frontendUrl}/dashboard/agenda?date=${data.agendaDate}`;
     const settings = `${this.frontendUrl}/dashboard/settings`;
     const contact = [data.customerEmail, data.customerPhone]
       .filter(Boolean)
@@ -585,7 +591,7 @@ export class NotificationsService {
       zone: data.timezone,
     }).setLocale('es');
     const when = start.toFormat("cccc d 'de' LLLL 'a las' HH:mm");
-    const agenda = `${this.frontendUrl}/dashboard/agenda?date=${start.toISODate()}`;
+    const agenda = `${this.frontendUrl}/dashboard/agenda?date=${data.agendaDate}`;
     const contact = [data.customerEmail, data.customerPhone]
       .filter(Boolean)
       .map((c) => escapeHtml(c!))
@@ -623,7 +629,7 @@ export class NotificationsService {
       zone: data.timezone,
     }).setLocale('es');
     const when = start.toFormat("cccc d 'de' LLLL 'a las' HH:mm");
-    const agenda = `${this.frontendUrl}/dashboard/agenda?date=${start.toISODate()}`;
+    const agenda = `${this.frontendUrl}/dashboard/agenda?date=${data.agendaDate}`;
     const contact = [data.customerEmail, data.customerPhone]
       .filter(Boolean)
       .map((c) => escapeHtml(c!))
