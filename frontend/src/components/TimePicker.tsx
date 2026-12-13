@@ -2,12 +2,18 @@
 
 import { useRef, useState } from "react";
 import { Button } from "@/components/ui";
+import { closesNextDay, NEXT_DAY_CLOSE_MAX } from "@/lib/hours";
 
 // Hora del panel (horario y bloqueos) en formato 24 h. No usa
 // <input type="time">: en Android ese abre el reloj del sistema, que muestra
 // "6:00 p. m." según el idioma del teléfono y en pantallas angostas corta el
 // botón "Establecer". Aquí un panel propio (<dialog>, desde abajo en el
-// celular) muestra las 24 horas y después los minutos de 5 en 5
+// celular) muestra las 24 horas y después los minutos de 5 en 5. El cierre de
+// un día (con `opensAt`) puede ser del día siguiente (docs/plan-medianoche.md):
+// debajo de las 24 horas van las de "Del día siguiente", de 00 hasta
+// NEXT_DAY_CLOSE_MAX, y el campo dice "01:00 del día siguiente". Se guarda
+// igual, solo la hora: un cierre que no es posterior a la apertura es del día
+// siguiente
 
 const pad = (n: number) => String(n).padStart(2, "0");
 const HOURS = Array.from({ length: 24 }, (_, i) => i);
@@ -16,6 +22,10 @@ const MINUTES = Array.from(
   { length: 60 / MINUTE_STEP },
   (_, i) => i * MINUTE_STEP,
 );
+const NEXT_DAY_HOURS = HOURS.filter(
+  (h) => h <= Number(NEXT_DAY_CLOSE_MAX.slice(0, 2)),
+);
+export const NEXT_DAY = "del día siguiente";
 
 const cell =
   "h-11 rounded-control border text-base time transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-300";
@@ -27,6 +37,7 @@ export function TimePicker({
   value,
   onChange,
   disabled,
+  opensAt,
 }: {
   // Nombre del campo ("Lunes: apertura"): es el título del panel y, con la
   // hora, el nombre accesible del botón
@@ -34,6 +45,9 @@ export function TimePicker({
   value: string; // HH:MM
   onChange: (value: string) => void;
   disabled?: boolean;
+  // Solo en el cierre: la apertura del mismo día, para ofrecer y mostrar el
+  // cierre del día siguiente
+  opensAt?: string;
 }) {
   const dialog = useRef<HTMLDialogElement | null>(null);
   // El panel existe solo mientras está abierto: se abre como modal al montarse
@@ -42,10 +56,18 @@ export function TimePicker({
   const [step, setStep] = useState<"hour" | "minute">("hour");
   const [hour, setHour] = useState(0);
   const [minute, setMinute] = useState(0);
+  // La hora se eligió en "Del día siguiente" (marca esa fila, no la de arriba)
+  const [fromNextDay, setFromNextDay] = useState(false);
+  // Cómo se lee la hora: del día siguiente si no es posterior a la apertura
+  const nextDayOf = (time: string) =>
+    opensAt !== undefined && closesNextDay(opensAt, time);
+  const chosen = `${pad(hour)}:${pad(minute)}`;
 
   function open() {
-    setHour(Number(value.slice(0, 2)));
+    const h = Number(value.slice(0, 2));
+    setHour(h);
     setMinute(Number(value.slice(3, 5)));
+    setFromNextDay(nextDayOf(value) && NEXT_DAY_HOURS.includes(h));
     setStep("hour");
     setIsOpen(true);
   }
@@ -58,8 +80,14 @@ export function TimePicker({
   }
 
   function accept() {
-    onChange(`${pad(hour)}:${pad(minute)}`);
+    onChange(chosen);
     close();
+  }
+
+  function pickHour(h: number, nextDay: boolean) {
+    setHour(h);
+    setFromNextDay(nextDay);
+    setStep("minute");
   }
 
   const tab = (active: boolean) =>
@@ -69,13 +97,16 @@ export function TimePicker({
     <>
       <button
         type="button"
-        aria-label={`${label} ${value}`}
+        aria-label={`${label} ${value}${nextDayOf(value) ? ` ${NEXT_DAY}` : ""}`}
         aria-haspopup="dialog"
         disabled={disabled}
         onClick={open}
-        className="h-10 rounded-control border border-gray-300 bg-white px-3 text-[15px] time sm:h-9.5 hover:border-gray-400 focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-100 disabled:cursor-default disabled:border-gray-300 disabled:bg-gray-50 disabled:text-gray-600"
+        className="h-10 whitespace-nowrap rounded-control border border-gray-300 bg-white px-3 text-[15px] sm:h-9.5 hover:border-gray-400 focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-100 disabled:cursor-default disabled:border-gray-300 disabled:bg-gray-50 disabled:text-gray-600"
       >
-        {value}
+        <span className="time">{value}</span>
+        {nextDayOf(value) && (
+          <span className="text-sm text-muted"> {NEXT_DAY}</span>
+        )}
       </button>
       {isOpen && (
         <dialog
@@ -112,26 +143,63 @@ export function TimePicker({
                 </button>
               </p>
             </div>
+            {nextDayOf(chosen) && (
+              <p className="-mt-2 mb-2 text-right text-sm text-muted">
+                {NEXT_DAY}
+              </p>
+            )}
             <p className="mb-2 text-xs text-gray-600">
               {step === "hour" ? "Elige la hora" : "Elige los minutos"}
             </p>
             {step === "hour" ? (
-              <div className="grid grid-cols-6 gap-1.5">
-                {HOURS.map((h) => (
-                  <button
-                    key={h}
-                    type="button"
-                    aria-pressed={h === hour}
-                    onClick={() => {
-                      setHour(h);
-                      setStep("minute");
-                    }}
-                    className={`${cell} ${h === hour ? cellOn : cellIdle}`}
-                  >
-                    {pad(h)}
-                  </button>
-                ))}
-              </div>
+              <>
+                <div
+                  role="group"
+                  aria-label="Horas"
+                  className="grid grid-cols-6 gap-1.5"
+                >
+                  {HOURS.map((h) => {
+                    const on = h === hour && !fromNextDay;
+                    return (
+                      <button
+                        key={h}
+                        type="button"
+                        aria-pressed={on}
+                        onClick={() => pickHour(h, false)}
+                        className={`${cell} ${on ? cellOn : cellIdle}`}
+                      >
+                        {pad(h)}
+                      </button>
+                    );
+                  })}
+                </div>
+                {opensAt !== undefined && (
+                  <div role="group" aria-labelledby="next-day-hours">
+                    <p
+                      id="next-day-hours"
+                      className="mt-3 mb-2 text-xs text-gray-600"
+                    >
+                      Del día siguiente
+                    </p>
+                    <div className="grid grid-cols-7 gap-1.5">
+                      {NEXT_DAY_HOURS.map((h) => {
+                        const on = h === hour && fromNextDay;
+                        return (
+                          <button
+                            key={h}
+                            type="button"
+                            aria-pressed={on}
+                            onClick={() => pickHour(h, true)}
+                            className={`${cell} ${on ? cellOn : cellIdle}`}
+                          >
+                            {pad(h)}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                )}
+              </>
             ) : (
               <div className="grid grid-cols-4 gap-1.5">
                 {MINUTES.map((m) => (

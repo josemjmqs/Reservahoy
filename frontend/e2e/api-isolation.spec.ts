@@ -179,6 +179,16 @@ const PANEL_ROUTES: Record<
       ).toBe(true);
     },
   },
+  "GET /agenda/day-starts": {
+    // Solo horas (dónde empieza cada día), de los horarios de su propio
+    // negocio: no recibe un id de A
+    call: (c) => c.get("/agenda/day-starts"),
+    other: async (res) => {
+      expect((await res.json()).dayStarts).toHaveLength(7);
+    },
+    staff: 200,
+    reception: 200,
+  },
   "GET /agenda/next": {
     call: (c, a) => c.get(`/agenda/next?memberId=${a.member}`),
     other: 404,

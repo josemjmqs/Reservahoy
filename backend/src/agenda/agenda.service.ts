@@ -22,7 +22,7 @@ import { PrismaService } from '../prisma/prisma.service';
 import { ChargesService } from '../bookings/charges.service';
 import { detectImageType } from '../storage/image-type';
 import { kindFeatures } from '../business/kind-features';
-import { agendaRange } from './agenda-day';
+import { agendaRange, dayStartTime } from './agenda-day';
 import { agendaHours } from './agenda-hours';
 import { gridDay } from './agenda-grid';
 
@@ -106,6 +106,21 @@ export class AgendaService {
     const memberId = scopeMemberId(m, requested);
     await this.assertMember(m.businessId, memberId);
     return { businessId: m.businessId, timezone: m.timezone, memberId };
+  }
+
+  // Hora en que empieza cada día de la semana en la Agenda (0 = domingo): el
+  // último cierre de madrugada del día anterior, o las 00:00. Con esto el
+  // panel sabe qué día es "Hoy": entre la medianoche y ese cierre sigue
+  // siendo el día anterior (docs/plan-medianoche.md). Son solo horas, de los
+  // horarios de todo el negocio, como agendaRange: cualquier miembro las ve
+  async dayStarts(userId: string) {
+    const m = await getMembership(this.prisma, userId);
+    const hours = await agendaHours(this.prisma, m.businessId);
+    return {
+      dayStarts: Array.from({ length: 7 }, (_, weekday) =>
+        dayStartTime(hours, weekday),
+      ),
+    };
   }
 
   async list(userId: string, from: string, to: string, requested?: string) {

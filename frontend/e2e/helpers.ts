@@ -201,10 +201,20 @@ export async function bookFirstSlot(
 
 // Elige una hora (HH:MM, minutos de 5 en 5) con el panel de TimePicker: abre
 // el panel desde `field`, toca la hora, los minutos y "Listo"
-export async function pickTime(page: Page, field: Locator, hhmm: string) {
+// Con `nextDay`, la hora se elige en "Del día siguiente" (solo el cierre la
+// tiene) y el campo dice "01:00 del día siguiente". Sin él, en las 24 horas:
+// un cierre que no es posterior a la apertura también se lee del día
+// siguiente, así que el campo solo tiene que empezar con la hora
+export async function pickTime(
+  page: Page,
+  field: Locator,
+  hhmm: string,
+  { nextDay = false }: { nextDay?: boolean } = {},
+) {
   await field.click();
   const panel = page.getByRole("dialog");
   await panel
+    .getByRole("group", { name: nextDay ? "Del día siguiente" : "Horas" })
     .getByRole("button", { name: hhmm.slice(0, 2), exact: true })
     .click();
   await panel
@@ -212,7 +222,9 @@ export async function pickTime(page: Page, field: Locator, hhmm: string) {
     .click();
   await panel.getByRole("button", { name: "Listo" }).click();
   await expect(panel).toBeHidden();
-  await expect(field).toHaveText(hhmm);
+  await expect(field).toHaveText(
+    nextDay ? `${hhmm} del día siguiente` : new RegExp(`^${hhmm}`),
+  );
 }
 
 // API de pagos simulada (en CI no hay claves de Mercado Pago): recuerda la
