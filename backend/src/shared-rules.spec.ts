@@ -19,6 +19,11 @@ import {
   PAY_WINDOW_MIN,
 } from '../../frontend/src/lib/payments';
 import { canComplete } from '../../frontend/src/lib/types';
+import {
+  ERASED_NAME as PANEL_ERASED_NAME,
+  isErasedEmail as panelIsErasedEmail,
+} from '../../frontend/src/lib/customers';
+import { ERASED_NAME, erasedEmail, isErasedEmail } from './customers/erased';
 import { whatsappUrl as frontendWhatsappUrl } from '../../frontend/src/lib/whatsapp';
 import { COMPLETABLE } from './agenda/agenda.service';
 import {
@@ -48,6 +53,22 @@ describe('reglas repetidas en el frontend', () => {
           can({ role: role as MemberRole }, permission),
         ]);
       }
+    }
+  });
+
+  it('el panel reconoce a un cliente borrado igual que el backend', () => {
+    expect(PANEL_ERASED_NAME).toBe(ERASED_NAME);
+    for (const email of [
+      erasedEmail('c1'),
+      'borrado-c2@INVALID',
+      'ana@test.local',
+      'ana@invalid.cl',
+      'invalid@test.local',
+    ]) {
+      expect([email, panelIsErasedEmail(email)]).toEqual([
+        email,
+        isErasedEmail(email),
+      ]);
     }
   });
 

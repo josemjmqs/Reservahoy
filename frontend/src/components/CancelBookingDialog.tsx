@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { isErasedEmail } from "@/lib/customers";
 import { isOwner, useMe } from "@/lib/me";
 import { formatPrice } from "@/lib/payments";
 import type { AgendaBooking } from "@/lib/types";
@@ -27,6 +28,7 @@ export function CancelBookingDialog({
   // Pagada con Mercado Pago: cancelar no la devuelve (docs/plan-pagos.md)
   const paid =
     booking?.payment?.status === "APPROVED" ? booking.payment.amount : null;
+  const erased = booking !== null && isErasedEmail(booking.customer.email);
 
   useEffect(() => {
     const dialog = ref.current;
@@ -73,11 +75,20 @@ export function CancelBookingDialog({
           <p className="text-sm text-gray-600">
             {when.charAt(0).toUpperCase() + when.slice(1)}
           </p>
-          <p className="mt-3 text-sm text-gray-600">
-            Le enviaremos un correo a <strong>{booking.customer.email}</strong>{" "}
-            avisándole que la cancelaste, y la hora quedará libre para otros
-            clientes. No se puede deshacer.
-          </p>
+          {erased ? (
+            // Borró sus datos: no hay a quién escribirle
+            <p className="mt-3 text-sm text-gray-600">
+              El cliente borró sus datos, así que no le escribiremos. La hora
+              quedará libre para otros clientes. No se puede deshacer.
+            </p>
+          ) : (
+            <p className="mt-3 text-sm text-gray-600">
+              Le enviaremos un correo a{" "}
+              <strong>{booking.customer.email}</strong> avisándole que la
+              cancelaste, y la hora quedará libre para otros clientes. No se
+              puede deshacer.
+            </p>
+          )}
           {paid !== null && (
             <p className="mt-3 rounded-control bg-amber-50 px-3 py-2 text-sm text-amber-900">
               {booking.customer.name} pagó{" "}
@@ -88,17 +99,20 @@ export function CancelBookingDialog({
                 : "Les avisaremos a los dueños para que vean si corresponde devolverlo."}
             </p>
           )}
-          <label className="mt-4 block text-sm font-medium text-gray-700">
-            Motivo (opcional)
-            <Textarea
-              value={reason}
-              onChange={(e) => setReason(e.target.value)}
-              maxLength={300}
-              rows={2}
-              placeholder="Ej.: tuvimos un imprevisto. Se incluye en el correo."
-              className="mt-1"
-            />
-          </label>
+          {/* El motivo va en el correo: sin correo no se pide */}
+          {!erased && (
+            <label className="mt-4 block text-sm font-medium text-gray-700">
+              Motivo (opcional)
+              <Textarea
+                value={reason}
+                onChange={(e) => setReason(e.target.value)}
+                maxLength={300}
+                rows={2}
+                placeholder="Ej.: tuvimos un imprevisto. Se incluye en el correo."
+                className="mt-1"
+              />
+            </label>
+          )}
           <div className="mt-5 flex flex-wrap justify-end gap-2">
             <Button variant="secondary" onClick={close} disabled={busy}>
               Volver

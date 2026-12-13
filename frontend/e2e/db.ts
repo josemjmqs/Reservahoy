@@ -121,6 +121,21 @@ export async function markPaymentUnmatched(bookingId: string) {
   }
 }
 
+// Lleva una reserva al pasado (104 semanas atrás, el mismo día de la semana y
+// a la misma hora), como una que quedó sin marcar: la página pública solo
+// reserva hacia adelante. Devuelve su nuevo día (YYYY-MM-DD, hora de Chile)
+export async function moveBookingToPast(bookingId: string): Promise<string> {
+  const { rows } = await db().query<{ date: string }>(
+    `UPDATE "Booking"
+     SET "startsAt" = "startsAt" - interval '728 days',
+         "endsAt" = "endsAt" - interval '728 days'
+     WHERE id = $1
+     RETURNING to_char((("startsAt" AT TIME ZONE 'UTC') AT TIME ZONE 'America/Santiago')::date, 'YYYY-MM-DD') AS date`,
+    [bookingId],
+  );
+  return rows[0].date;
+}
+
 // Borra un profesional de prueba sin reservas (las invitaciones y sus
 // servicios se van en cascada; el horario y los bloqueos no)
 export async function deleteMember(memberId: string) {
