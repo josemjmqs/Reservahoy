@@ -213,14 +213,20 @@ async function bookingForm(page: Page) {
   await check(page, "formulario de reserva");
 }
 
-// La Agenda en grilla (docs/plan-agenda-grilla.md): se desliza de lado
-// dentro de su caja, sin ensanchar la página. Un día hábil: el domingo la
-// peluquería demo cierra y la grilla solo dice que no hay horario
+// La Agenda en grilla (docs/plan-agenda-grilla.md): se desliza dentro de su
+// caja, sin ensanchar la página, y la tarjeta de una reserva (la de prueba)
+// cabe en la pantalla
 async function agendaGrid(page: Page) {
-  await page.goto(`/dashboard/agenda?date=${workdayFrom(1)}`);
+  await page.goto(`/dashboard/agenda?date=${booking.date}`);
   await page.getByRole("button", { name: "Grilla" }).click();
-  await expect(page.getByRole("region", { name: /^Grilla del día/ })).toBeVisible();
+  const grid = page.getByRole("region", { name: /^Grilla del día/ });
+  await expect(grid).toBeVisible();
   await check(page, "Agenda en grilla");
+  await checkDialog(
+    page,
+    grid.getByRole("button", { name: new RegExp(customer) }),
+    "Reserva desde la grilla",
+  );
 }
 
 async function agendaDialogs(page: Page) {
