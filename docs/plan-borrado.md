@@ -45,7 +45,7 @@ Los términos y la privacidad prometen que al cerrar un negocio se borra todo en
 - Sin correos a nadie: el aviso de cierre lo responde el operador al correo de quien lo pidió.
 - Pruebas: `deletion-preview.int-spec.ts` (lo que cuenta, los pagos que se deben y el script de punta a punta: solo mostrar no cambia nada, otro slug en `--confirm`, sin R2, con pagos que se deben y la demo no borran, y con `--confirm` borra) y `business-images.spec.ts` (con un bucket simulado: borra lo suyo y nada más, sin permiso para listar y cuando falla).
 
-## PR 1c: el workflow "Borrar negocio" y la documentación
+## PR 1c: el workflow "Borrar negocio" y la documentación (hecho)
 
 - `.github/workflows/delete-business.yml`, solo a mano (`workflow_dispatch`), con dos entradas: el slug y la confirmación (el slug otra vez, vacía para solo mostrar), y una casilla `force`. Corre el script contra `NEON_DATABASE_URL`, con las claves de R2 del bucket de fotos (las de la demo, `R2_IMAGES_*`). No necesita las de Mercado Pago.
 - El registro de la corrida es la constancia: fecha, slug y cuánto se borró, sin nombres ni correos.
