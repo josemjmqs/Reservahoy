@@ -4,7 +4,7 @@ import {
   type APIRequestContext,
   type Page,
 } from "@playwright/test";
-import { loginAsDemo, openSlots, pickTime, zonedTime } from "./helpers";
+import { DEMO, loginAsDemo, openSlots, pickTime, zonedTime } from "./helpers";
 
 // Horario pasada la medianoche (docs/plan-medianoche.md): el dueño cierra un
 // día a la 01:00 del día siguiente y la página pública ofrece la noche en ese
@@ -151,12 +151,67 @@ test("el dueño cierra a la 01:00 y la página pública ofrece la noche", async 
     });
     expect(slots).toContain("23:30");
 
-    // A las 00:30 del día siguiente, la Agenda abre en el día de la jornada
-    // y "Hoy" la deja ahí; la grilla marca la hora actual (después de las
-    // 00:00)
+    // Las horas después de la medianoche van tras "Madrugada del …" (son de
+    // ese día, pero su fecha real es la del siguiente), y al elegir una el
+    // resumen dice la fecha real
+    const night = await openSlots(page, {
+      category: "Pelo",
+      service: "Lavado y peinado",
+      date,
+    });
+    expect(night.slice(-3)).toEqual(["23:30", "00:00", "00:30"]);
+    const dawn = page.getByText(`Madrugada del ${next.toLowerCase()}`, {
+      exact: true,
+    });
+    await expect(dawn).toBeVisible();
+    await expect(dawn.locator("+ button")).toHaveText("00:00");
+    await expect(page.getByText("Madrugada del", { exact: false })).toHaveCount(
+      1,
+    );
+    await page.getByRole("button", { name: "00:30", exact: true }).click();
     const nextDate = new Date(
       zonedTime(date, "12:00").getTime() + 86_400_000,
     ).toLocaleDateString("en-CA", { timeZone: TZ });
+    const nextLong = new Date(zonedTime(nextDate, "12:00")).toLocaleDateString(
+      "es-CL",
+      { weekday: "long", day: "numeric", month: "long", timeZone: TZ },
+    );
+    await expect(
+      page.getByText(new RegExp(`^${nextLong}, a las 00:30`, "i")),
+    ).toBeVisible();
+
+    // A las 00:30 del día siguiente, la página pública parte en el día de la
+    // jornada (el `today` del negocio, no el día del navegador). El backend
+    // calcula `today` con la hora real: aquí se simula su respuesta
+    // (overnight.int-spec.ts prueba el cálculo)
+    await page.clock.setFixedTime(zonedTime(nextDate, "00:30"));
+    await page.route(`**/api/public/${DEMO.slug}`, async (route) => {
+      const res = await route.fetch();
+      await route.fulfill({
+        response: res,
+        json: { ...(await res.json()), today: date },
+      });
+    });
+    await page.goto(`/${DEMO.slug}`);
+    await page.getByRole("button", { name: /^Pelo/ }).click();
+    const add = page.getByRole("button", {
+      name: "Seleccionar Lavado y peinado",
+      exact: true,
+    });
+    if (!(await add.isVisible()))
+      await page.getByRole("button", { name: /^Lavado y peinado/ }).click();
+    await add.click();
+    const otherDate = page.locator('input[type="date"]');
+    await expect(otherDate).toHaveValue(date);
+    await expect(otherDate).toHaveAttribute("min", date);
+    await expect(
+      page.locator('button[aria-pressed="true"]').filter({ hasText: "Hoy" }),
+    ).toHaveCount(1);
+    await page.unroute(`**/api/public/${DEMO.slug}`);
+
+    // A las 00:30 del día siguiente, la Agenda abre en el día de la jornada
+    // y "Hoy" la deja ahí; la grilla marca la hora actual (después de las
+    // 00:00)
     const dayField = page.getByLabel("Día", { exact: true });
     await page.clock.setFixedTime(zonedTime(nextDate, "00:30"));
     await page.goto("/dashboard/agenda");

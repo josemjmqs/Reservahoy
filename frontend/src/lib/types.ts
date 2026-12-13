@@ -57,6 +57,11 @@ export interface PublicBusiness {
   acceptsBookings: boolean;
   // Negocio de demostración: se puede probar la reserva, pero no se guarda
   demo: boolean;
+  // Hoy en la zona del negocio ("YYYY-MM-DD"), como en la Agenda: de
+  // madrugada, mientras dura la jornada del día anterior, sigue siendo ese día
+  // (docs/plan-medianoche.md). La grilla de días parte aquí. Opcional mientras
+  // responda un backend anterior: sin él, el día del navegador
+  today?: string;
   // Hoy, de la primera apertura al último cierre del equipo ("HH:mm"); null si
   // hoy no atiende nadie (AvailabilityService.todayHours)
   todayHours: { opensAt: string; closesAt: string } | null;

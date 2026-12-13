@@ -14,17 +14,23 @@ export const todayISO = () => localISO(new Date());
 // desplazamiento lateral (que con mouse no se descubre), y un campo para
 // elegir una fecha más adelante. Los días en que el negocio no atiende
 // (`closedDays`, "YYYY-MM-DD") van en gris: se pueden tocar igual, pero se ve
-// de un vistazo cuándo abre
+// de un vistazo cuándo abre. Parte en `today` ("YYYY-MM-DD", el hoy del
+// negocio: de madrugada puede ser el día anterior) o, sin él, en el del
+// navegador
 export function DayStrip({
   value,
   onChange,
   closedDays = [],
+  today = todayISO(),
 }: {
   value: string;
   onChange: (date: string) => void;
   closedDays?: string[];
+  today?: string;
 }) {
-  const now = new Date();
+  const [y, m, d0] = today.split("-").map(Number);
+  // Medianoche local de ese día: solo se usa para las fechas y sus nombres
+  const now = new Date(y, m - 1, d0);
   const days = Array.from({ length: STRIP_DAYS }, (_, i) => {
     const d = new Date(now.getFullYear(), now.getMonth(), now.getDate() + i);
     return {
@@ -103,7 +109,7 @@ export function DayStrip({
         <input
           type="date"
           value={value}
-          min={todayISO()}
+          min={today}
           onChange={(e) => e.target.value && onChange(e.target.value)}
           className="min-h-10 rounded-control border border-gray-300 bg-white px-3 text-base text-gray-900 sm:pointer-fine:text-sm hover:border-gray-400 focus:border-brand-ring focus:outline-none focus:ring-3 focus:ring-brand/15"
         />
