@@ -719,6 +719,7 @@ export default function PublicPage({
           onToggle={toggleService}
           maxReached={serviceIds.length >= MAX_SERVICES}
           emptyText={v.noServicesAvailable}
+          serviceNoun={v.serviceNoun}
           // Sin título visible: debajo del encabezado se entiende que son los
           // servicios. Queda para los lectores de pantalla. El aviso del
           // máximo va en el espacio de arriba de la lista (sin alto propio: al
