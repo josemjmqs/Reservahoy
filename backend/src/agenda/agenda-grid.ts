@@ -1,5 +1,4 @@
-import { DateTime } from 'luxon';
-import { workingSpans } from '../availability/compute-slots';
+import { workingIntervals } from '../availability/compute-slots';
 
 // Agenda en grilla (docs/plan-agenda-grilla.md): una columna por agenda con su
 // horario del día y sus bloqueos, y el rango de horas que la grilla dibuja. Es
@@ -52,20 +51,15 @@ export interface GridDay {
 export function gridDay(input: {
   date: string; // fecha local del negocio, "2026-12-13"
   timezone: string;
+  // Lo que abarca el día en la Agenda (agendaRange de agenda-day.ts): de 00:00
+  // a 00:00, o corrido si un horario pasa la medianoche
+  window: GridSpan;
   members: GridMemberInput[]; // en el orden en que se muestran
   hours: GridHoursInput[]; // las del día de la semana de `date`
   blocks: GridBlockInput[];
   bookings: GridBookingInput[]; // las que no están canceladas
 }): GridDay {
-  const day = DateTime.fromISO(input.date, { zone: input.timezone }).startOf(
-    'day',
-  );
-  const dayStart = day.toJSDate();
-  const dayEnd = day.plus({ days: 1 }).toJSDate();
-  const at = (hhmm: string) => {
-    const [hour, minute] = hhmm.split(':').map(Number);
-    return day.set({ hour, minute }).toJSDate();
-  };
+  const { start: dayStart, end: dayEnd } = input.window;
   const clip = (start: Date, end: Date): GridSpan => ({
     start: start < dayStart ? dayStart : start,
     end: end > dayEnd ? dayEnd : end,
@@ -76,13 +70,13 @@ export function gridDay(input: {
     return {
       id: m.id,
       displayName: m.displayName,
+      // La jornada puede terminar al día siguiente
       spans: hours
-        ? workingSpans(
-            hours.opensAt,
-            hours.closesAt,
-            hours.breakStartsAt,
-            hours.breakEndsAt,
-          ).map(([start, end]) => ({ start: at(start), end: at(end) }))
+        ? workingIntervals({
+            date: input.date,
+            timezone: input.timezone,
+            ...hours,
+          }).map((s) => ({ start: s.startsAt, end: s.endsAt }))
         : [],
       blocks: input.blocks
         .filter(

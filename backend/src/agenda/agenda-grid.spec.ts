@@ -6,6 +6,9 @@ const date = '2032-03-10'; // miércoles
 const local = (time: string, on = date) =>
   DateTime.fromISO(`${on}T${time}`, { zone: tz }).toJSDate();
 
+// Un día de la Agenda sin horarios que pasen la medianoche: de 00:00 a 00:00
+const window = { start: local('00:00'), end: local('00:00', '2032-03-11') };
+
 const courts = [
   { id: 'c1', displayName: 'Cancha 1' },
   { id: 'c2', displayName: 'Cancha 2' },
@@ -28,6 +31,7 @@ describe('gridDay', () => {
     const grid = gridDay({
       date,
       timezone: tz,
+      window,
       members: courts,
       hours: [hours('c2', '10:00', '22:00'), hours('c1', '09:00', '23:00')],
       blocks: [],
@@ -48,6 +52,7 @@ describe('gridDay', () => {
     const grid = gridDay({
       date,
       timezone: tz,
+      window,
       members: [courts[0]],
       hours: [hours('c1', '10:00', '19:00', ['13:00', '14:00'])],
       blocks: [],
@@ -65,6 +70,7 @@ describe('gridDay', () => {
     const grid = gridDay({
       date,
       timezone: tz,
+      window,
       members: courts,
       hours: [hours('c1', '09:00', '18:00')],
       blocks: [],
@@ -78,6 +84,7 @@ describe('gridDay', () => {
     const grid = gridDay({
       date,
       timezone: tz,
+      window,
       members: courts,
       hours: [hours('c1', '09:00', '23:00'), hours('c2', '09:00', '23:00')],
       blocks: [
@@ -123,6 +130,7 @@ describe('gridDay', () => {
     const grid = gridDay({
       date,
       timezone: tz,
+      window,
       members: courts,
       hours: [hours('c1', '10:00', '20:00')],
       blocks: [],
@@ -138,6 +146,7 @@ describe('gridDay', () => {
     const grid = gridDay({
       date,
       timezone: tz,
+      window,
       members: [courts[0]],
       hours: [hours('c1', '18:00', '23:00')],
       blocks: [],
@@ -155,10 +164,54 @@ describe('gridDay', () => {
     });
   });
 
+  it('un horario que pasa la medianoche llega hasta su cierre', () => {
+    const nextDay = '2032-03-11';
+    const grid = gridDay({
+      date,
+      timezone: tz,
+      // El día de la Agenda llega hasta la 01:00 (agendaRange)
+      window: { start: local('00:00'), end: local('01:00', nextDay) },
+      members: [courts[0]],
+      hours: [hours('c1', '18:00', '01:00', ['23:30', '00:15'])],
+      blocks: [
+        {
+          memberId: null,
+          startsAt: local('00:30', nextDay),
+          endsAt: local('03:00', nextDay),
+          reason: null,
+        },
+      ],
+      bookings: [
+        {
+          memberId: 'c1',
+          startsAt: local('00:15', nextDay),
+          endsAt: local('01:00', nextDay),
+        },
+      ],
+    });
+    expect(grid.members[0].spans).toEqual([
+      { start: local('18:00'), end: local('23:30') },
+      { start: local('00:15', nextDay), end: local('01:00', nextDay) },
+    ]);
+    // El bloqueo se recorta al final del día de la Agenda
+    expect(grid.members[0].blocks).toEqual([
+      {
+        start: local('00:30', nextDay),
+        end: local('01:00', nextDay),
+        reason: null,
+      },
+    ]);
+    expect(grid.range).toEqual({
+      start: local('18:00'),
+      end: local('01:00', nextDay),
+    });
+  });
+
   it('sin horario ni reservas no hay rango', () => {
     const grid = gridDay({
       date,
       timezone: tz,
+      window,
       members: courts,
       hours: [],
       blocks: [
@@ -180,6 +233,7 @@ describe('gridDay', () => {
     const grid = gridDay({
       date: '2032-04-04',
       timezone: tz,
+      window,
       members: [courts[0]],
       hours: [hours('c1', '09:00', '21:00')],
       blocks: [],
