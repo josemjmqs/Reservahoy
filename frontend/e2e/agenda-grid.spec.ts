@@ -211,6 +211,50 @@ test("la grilla muestra una columna por cancha, las reservas a su hora y lo cerr
   await expect(page.getByText("Beto Cancelado").first()).toBeVisible();
 });
 
+test("desde la grilla se abre la tarjeta de una reserva y se marca Jugada o se cancela", async ({
+  page,
+}) => {
+  await page.context().addCookies((await owner.storageState()).cookies);
+  await page.goto(`/dashboard/agenda?date=${date}`);
+  await page.getByRole("button", { name: "Grilla" }).click();
+  const grid = page.getByRole("region", { name: "Grilla del día por cancha" });
+  const block = (name: string) =>
+    grid.getByRole("button", { name: new RegExp(name) });
+
+  // Tocar la reserva abre su tarjeta, la misma de la lista, con sus botones
+  await block("Ana Grilla").click();
+  let sheet = page.getByRole("dialog", { name: "Reserva de Ana Grilla" });
+  await expect(sheet).toContainText("10:00");
+  await expect(sheet).toContainText("Pádel 1 hora");
+  await expect(sheet).toContainText("Con Cancha 1");
+  // En canchas "Jugada" la marca directo (sin el diálogo de las fotos): la
+  // tarjeta se queda abierta y muestra cómo quedó
+  await sheet.getByRole("button", { name: "Jugada" }).click();
+  await expect(sheet.getByRole("button", { name: "Jugada" })).toHaveCount(0);
+  await expect(sheet).toContainText("Jugada");
+  await sheet.getByRole("button", { name: "Cerrar" }).click();
+  await expect(sheet).toHaveCount(0);
+  // En la grilla, atenuada
+  await expect(block("Ana Grilla")).toHaveAttribute("data-status", "COMPLETED");
+
+  // Cancelar pide confirmación encima de la tarjeta; al cancelarla sale de la
+  // grilla y la tarjeta se cierra sola
+  await block("Carla Grilla").click();
+  sheet = page.getByRole("dialog", { name: "Reserva de Carla Grilla" });
+  await sheet.getByRole("button", { name: "Cancelar" }).click();
+  const confirm = page.getByRole("dialog", { name: "¿Cancelar esta reserva?" });
+  await confirm.getByRole("button", { name: "Sí, cancelar" }).click();
+  await expect(confirm).toHaveCount(0);
+  await expect(sheet).toHaveCount(0);
+  await expect(block("Carla Grilla")).toHaveCount(0);
+
+  // Esc también la cierra
+  await block("Ana Grilla").click();
+  await expect(page.getByRole("dialog")).toHaveCount(1);
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+});
+
 test("un día sin horario ni reservas lo dice", async ({ page }) => {
   // Sin horario en ninguna cancha (corre después de la anterior: es serial)
   // y un día sin reservas
@@ -224,5 +268,7 @@ test("un día sin horario ni reservas lo dice", async ({ page }) => {
   await page.context().addCookies((await owner.storageState()).cookies);
   await page.goto(`/dashboard/agenda?date=${workdayFrom(30)}`);
   await page.getByRole("button", { name: "Grilla" }).click();
-  await expect(page.getByText("Este día no hay horario ni reservas.")).toBeVisible();
+  await expect(
+    page.getByText("Este día no hay horario ni reservas."),
+  ).toBeVisible();
 });

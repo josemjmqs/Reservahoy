@@ -10,6 +10,7 @@ import { syncDrafts } from "@/lib/photo-drafts";
 import { AGENDA_TZ as TZ, agendaDay as nextDay } from "@/lib/agenda";
 import { AgendaBookingCard } from "@/components/AgendaBookingCard";
 import { AgendaGrid, type AgendaGridData } from "@/components/AgendaGrid";
+import { BookingSheet } from "@/components/BookingSheet";
 import { useBookingActions } from "@/components/useBookingActions";
 import { RefreshIcon } from "@/components/icons";
 import { Button, Input } from "@/components/ui";
@@ -62,6 +63,9 @@ function AgendaContent() {
   const [memberId, setMemberId] = useState(""); // "" = todos
   const [view, setView] = useState<View>("list");
   const [grid, setGrid] = useState<AgendaGridData | null>(null);
+  // Reserva de la grilla con su tarjeta abierta. Se busca en cada carga: al
+  // cambiarla se ve como quedó, y si sale de la grilla (se canceló) se cierra
+  const [openId, setOpenId] = useState<string | null>(null);
   const [error, setError] = useState("");
   // Aviso tras marcar Completada con el correo de "servicio listo" activado
   const [notice, setNotice] = useState("");
@@ -185,15 +189,21 @@ function AgendaContent() {
 
   // Al cargar la agenda: cuántas fotos guardadas tiene cada reserva, y se
   // borran las de reservas que ya no están activas
+  // (en la grilla, las de la grilla)
   useEffect(() => {
     let stale = false;
-    syncDrafts(next ? [...bookings, next] : bookings).then((counts) => {
+    const shown = gridView
+      ? (grid?.bookings ?? [])
+      : next
+        ? [...bookings, next]
+        : bookings;
+    syncDrafts(shown).then((counts) => {
       if (!stale) setDrafts(counts);
     });
     return () => {
       stale = true;
     };
-  }, [bookings, next, draftsVersion]);
+  }, [bookings, next, grid, gridView, draftsVersion]);
 
   useEffect(() => {
     const refresh = () => {
@@ -250,7 +260,10 @@ function AgendaContent() {
     month: "long",
   });
 
-  // Tarjeta de una reserva (la misma para el día y para la próxima)
+  const opened =
+    (gridView && grid?.bookings.find((b) => b.id === openId)) || null;
+
+  // Tarjeta de una reserva (la misma para el día, la próxima y la grilla)
   const renderBooking = (b: AgendaBooking) => (
     <li key={b.id} className="p-4">
       <AgendaBookingCard
@@ -434,7 +447,7 @@ function AgendaContent() {
       )}
 
       {gridView ? (
-        grid && <AgendaGrid data={grid} />
+        grid && <AgendaGrid data={grid} onOpen={(b) => setOpenId(b.id)} />
       ) : (
         <ul className="divide-y divide-gray-200 rounded-card border border-line bg-white">
           {upcoming.map(renderBooking)}
@@ -472,6 +485,18 @@ function AgendaContent() {
             {past.map(renderBooking)}
           </ul>
         </section>
+      )}
+
+      {opened && (
+        <BookingSheet booking={opened} onClose={() => setOpenId(null)}>
+          <AgendaBookingCard
+            booking={opened}
+            now={now}
+            showMember
+            drafts={drafts[opened.id] ?? 0}
+            actions={actions}
+          />
+        </BookingSheet>
       )}
 
       {dialogs}
