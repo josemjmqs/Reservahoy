@@ -6,6 +6,7 @@
 // gris rayado. Solo dibuja lo que trae GET /agenda/grid: el rango y lo
 // cerrado los calcula el backend. Tocar una reserva abre su tarjeta, con sus
 // botones (onOpen: la página la muestra en BookingSheet)
+import type { CSSProperties } from "react";
 import { formatTime } from "@/lib/format";
 import { useVocabulary } from "@/lib/me";
 import { AGENDA_TZ, isUnpaid } from "@/lib/agenda";
@@ -47,6 +48,12 @@ const TONE: Record<BookingStatus, string> = {
   CANCELLED: "border-line border-l-gray-400 bg-gray-50 text-muted",
 };
 const UNPAID = "border-dashed border-amber-400 border-l-amber-500 bg-white";
+
+// Desde `lg`, tan ancha como lo que necesitan sus columnas (3,5rem de horas y
+// 10rem por agenda), sin pasar del ancho de la pantalla ni quedar más angosta
+// que la columna del panel
+const WIDE =
+  "lg:ml-[calc(50%-var(--w)/2)] lg:w-[var(--w)] lg:[--w:max(100%,min(calc(3.5rem+var(--cols)*10rem),calc(100vw-4rem)))]";
 
 const time = (s: string) => formatTime(s, AGENDA_TZ);
 const ms = (s: string) => new Date(s).getTime();
@@ -105,32 +112,44 @@ export function AgendaGrid({
   const top = (t: number) => (t - from) * PX_PER_MS;
 
   return (
-    // Se desliza de lado dentro de su caja: con muchas columnas la página no
-    // se ensancha
+    // Se desliza dentro de su caja, de lado y hacia abajo (como mucho el alto
+    // de la pantalla), con la columna de horas y la fila de nombres fijas: con
+    // muchas columnas la página no se ensancha y siempre se sabe qué hora y
+    // qué cancha es. En una pantalla táctil, al soltar, la primera columna a
+    // la vista encaja junto a las horas (scroll-pl: el ancho de esa columna).
+    // Desde `lg` se sale de la columna angosta del panel, hasta el ancho de la
+    // pantalla, para ver más agendas sin deslizar (como WIDE_SECTION de
+    // ServicePicker)
     <section
       aria-label={`Grilla del día por ${v.member.toLowerCase()}`}
-      className="max-w-full overflow-x-auto rounded-card border border-line bg-white"
+      className={`max-h-[75dvh] max-w-full overflow-auto lg:max-w-none overscroll-x-contain rounded-card border border-line bg-white scroll-pl-14 pointer-coarse:snap-x pointer-coarse:snap-mandatory ${WIDE}`}
+      style={{ "--cols": members.length } as CSSProperties}
     >
+      {/* Tan ancha como sus columnas (7rem como mínimo cada una: en un
+          teléfono se ven dos o tres) o como la caja si sobra espacio. Si
+          fuera solo del ancho de la caja, lo fijo a la izquierda se iría con
+          el desplazamiento al pasar ese ancho */}
       <div
-        className="grid min-w-full"
+        className="grid"
         style={{
-          gridTemplateColumns: `3.5rem repeat(${members.length}, minmax(8rem, 1fr))`,
+          width: `max(100%, calc(3.5rem + ${members.length} * 7rem))`,
+          gridTemplateColumns: `3.5rem repeat(${members.length}, minmax(7rem, 1fr))`,
         }}
       >
-        {/* Fila de nombres */}
-        <div className="border-b border-line" />
+        {/* Fila de nombres, fija arriba; la esquina, fija a los dos lados */}
+        <div className="sticky top-0 left-0 z-20 border-b border-line bg-white" />
         {members.map((m) => (
           <h3
             key={m.id}
-            className="truncate border-b border-l border-line px-2 py-2 text-sm font-semibold tracking-tight"
+            className="sticky top-0 z-10 truncate border-b border-l border-line bg-white px-2 py-2 text-sm font-semibold tracking-tight"
           >
             {m.displayName}
           </h3>
         ))}
 
-        {/* Columna de horas: la hora en punto en tinta y la media, más
-            suave (utilidad `time`, como toda hora del panel) */}
-        <div className="relative" style={{ height }}>
+        {/* Columna de horas, fija a la izquierda: la hora en punto en tinta y
+            la media, más suave (utilidad `time`, como toda hora del panel) */}
+        <div className="sticky left-0 z-10 bg-white" style={{ height }}>
           {rows.map((t) => {
             const half = new Date(t).getUTCMinutes() === 30;
             return (
@@ -151,7 +170,7 @@ export function AgendaGrid({
           <div
             key={m.id}
             data-member={m.id}
-            className="relative border-l border-line"
+            className="relative snap-start border-l border-line"
             style={{ height, ...lines }}
           >
             {closedParts(m.spans, from, to).map((p) => (

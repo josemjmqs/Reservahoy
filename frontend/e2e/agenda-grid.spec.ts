@@ -255,6 +255,81 @@ test("desde la grilla se abre la tarjeta de una reserva y se marca Jugada o se c
   await expect(page.getByRole("dialog")).toHaveCount(0);
 });
 
+test("en un computador la grilla usa el ancho de la pantalla para ver todas las canchas", async ({
+  page,
+}) => {
+  // Seis canchas no caben en la columna del panel (48rem): la grilla se
+  // ensancha hasta lo que necesitan, sin pasar de la pantalla
+  for (const name of ["Cancha 4", "Cancha 5", "Cancha 6"]) {
+    expect(
+      (await owner.post("/members", { data: { displayName: name } })).ok(),
+    ).toBe(true);
+  }
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.context().addCookies((await owner.storageState()).cookies);
+  await page.goto(`/dashboard/agenda?date=${date}`);
+  await page.getByRole("button", { name: "Grilla" }).click();
+  const grid = page.getByRole("region", { name: "Grilla del día por cancha" });
+  await expect(grid.getByRole("heading", { level: 3 })).toHaveCount(6);
+  const main = (await page.getByRole("main").boundingBox())!;
+  const box = (await grid.boundingBox())!;
+  expect(box.width).toBeGreaterThan(main.width);
+  expect(box.x).toBeGreaterThanOrEqual(0);
+  expect(box.x + box.width).toBeLessThanOrEqual(1440);
+  // Sin deslizar de lado
+  expect(
+    await grid.evaluate((el) => el.scrollWidth - el.clientWidth),
+  ).toBeLessThanOrEqual(0);
+});
+
+test.describe("en un teléfono", () => {
+  test.use({
+    viewport: { width: 360, height: 740 },
+    isMobile: true,
+    hasTouch: true,
+  });
+
+  test("la columna de horas y los nombres quedan fijos y cada cancha encaja junto a las horas", async ({
+    page,
+  }) => {
+    await page.context().addCookies((await owner.storageState()).cookies);
+    await page.goto(`/dashboard/agenda?date=${date}`);
+    await page.getByRole("button", { name: "Grilla" }).click();
+    const grid = page.getByRole("region", {
+      name: "Grilla del día por cancha",
+    });
+    await expect(grid.locator("[data-booking]").first()).toBeVisible();
+    const box = (await grid.boundingBox())!;
+    const hours = grid.getByText("10:00", { exact: true }).first();
+
+    // Se desliza de lado y hacia abajo dentro de su caja
+    await grid.evaluate((el) => el.scrollTo({ left: 150, top: 300 }));
+    // Al soltar, una cancha encaja justo después de la columna de horas
+    // (con las 6 canchas de la prueba anterior hay de sobra para deslizar)
+    // (3,5rem = 56 px; 1 px de borde)
+    await expect
+      .poll(async () => {
+        const xs = await grid
+          .locator("[data-member]")
+          .evaluateAll((cols) => cols.map((c) => c.getBoundingClientRect().x));
+        return xs.some((x) => Math.abs(x - (box.x + 1 + 56)) < 1);
+      })
+      .toBe(true);
+    // Las horas siguen a la izquierda y los nombres arriba
+    expect(Math.round((await hours.boundingBox())!.x)).toBeLessThan(box.x + 56);
+    const names = grid.getByRole("heading", { level: 3 });
+    for (const y of await names.evaluateAll((hs) =>
+      hs.map((h) => h.getBoundingClientRect().y),
+    )) {
+      expect(Math.abs(y - (box.y + 1))).toBeLessThan(1);
+    }
+    // La página no se ensancha
+    expect(
+      await page.evaluate(() => document.documentElement.scrollWidth),
+    ).toBeLessThanOrEqual(360);
+  });
+});
+
 test("un día sin horario ni reservas lo dice", async ({ page }) => {
   // Sin horario en ninguna cancha (corre después de la anterior: es serial)
   // y un día sin reservas
