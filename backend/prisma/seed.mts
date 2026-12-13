@@ -111,7 +111,8 @@ async function createReception(slug: string) {
   });
 }
 
-// removeBusiness ya borró su membresía con el negocio; queda la cuenta
+// removeBusiness ya borra las cuentas del negocio; esto queda por si la de
+// recepción quedó sin él (una base de antes, o un negocio borrado a mano)
 async function removeReception() {
   const user = await prisma.user.findUnique({
     where: { email: RECEPTION.email },
