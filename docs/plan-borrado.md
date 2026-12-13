@@ -20,7 +20,7 @@ Los términos y la privacidad prometen que al cerrar un negocio se borra todo en
 - **La copia de los datos la descarga el dueño** desde Ajustes, así no hay que armarla a mano.
 - **La corrida del workflow es la constancia** de que se borró y cuándo (fecha y slug, nada personal).
 
-## PR 1a: la función que borra un negocio (backend)
+## PR 1a: la función que borra un negocio (backend, hecho)
 
 - `deleteBusiness(prisma, businessId)`: una función sin Nest, en una transacción, que borra en este orden:
   1. las reservas (se llevan sus servicios, productos y pago), los clientes y los bloqueos;
@@ -31,24 +31,26 @@ Los términos y la privacidad prometen que al cerrar un negocio se borra todo en
 - La demo (`removeBusiness`) pasa a usarla; `e2e/db.ts` se deja igual (es del frontend), pero la prueba de integración cubre lo mismo.
 - Pruebas (`business-deletion.int-spec.ts`): un negocio con todo (miembros con cuenta e invitación, servicios, productos, horario, bloqueos, clientes, reservas con productos y pago, avisos push, mensajes de ayuda, cuenta de Mercado Pago) queda sin nada en ninguna tabla; otro negocio queda intacto. La prueba recorre los modelos de Prisma: todo modelo con `businessId`, `memberId` o `userId` se revisa, así uno nuevo no se olvida.
 
-## PR 1b: el script `npm run delete-business`
+## PR 1b: el script `npm run delete-business` (hecho)
 
-- `npm run delete-business -- --slug x` en `backend/` (como `npm run demo`, contra `DATABASE_URL`).
-- Por defecto solo muestra qué borraría: el negocio, cuántos miembros, clientes, reservas y fotos, y las reservas futuras activas. Para borrar pide además `--confirm x` (el mismo slug).
-- Se niega con la demo (`Business.demo`) y con un slug reservado.
-- Antes de borrar:
-  - Reservas futuras pagadas (pago `APPROVED`): se detiene y las lista, salvo `--force`. El negocio debería avisarles o devolverles antes de cerrar.
-  - Orders por pagar: las anula con lo mismo que desconectar Mercado Pago (`releaseOpenCharges`), así un pago que llegara después no queda sin poder consultarse. Si Mercado Pago no responde, se detiene sin borrar.
-- Después de borrar, las fotos de R2 por carpeta (`StorageService.removePrefix`, nuevo, que lista y borra; nunca lanza: lo que no se pudo borrar lo muestra para repetirlo). La clave de R2 necesita permiso para listar el bucket de fotos.
+- `npm run delete-business -- --slug x` en `backend/` (`prisma/delete-business.mts`, como `npm run demo`, contra `DATABASE_URL`).
+- Por defecto solo muestra qué borraría (`deletionPreview` de `business/deletion-preview.ts`): el negocio, cuántos miembros y cuentas, servicios, productos, fotos, clientes y reservas (y cuántas vienen), si tiene Mercado Pago conectado y los pagos que el negocio debe. Para borrar pide además `--confirm x` (el mismo slug).
+- Lo que escribe queda en el registro del workflow (PR 1c): nunca datos de clientes ni de personas, solo cuántos, fechas y montos.
+- No borra (`deletionBlockers`):
+  - la demo (`Business.demo`): se vuelve a crear a diario con `npm run demo`;
+  - con reservas por pagar (pago `PENDING`): su order sigue abierta en Mercado Pago y un pago que llegara después del borrado no se podría consultar. Vencen en 20 minutos (o se pagan): se vuelve a correr después. Así el script no necesita las claves de Mercado Pago ni la de cifrado de los tokens (se descartó anularlas con `releaseOpenCharges`, que pide levantar Nest con esas claves);
+  - con pagos que el negocio debe atender o devolver (reservas pagadas que vienen y pagos sin hora sin resolver), salvo `--force`: el operador lo habla antes con el negocio.
+- Después de borrar, las fotos de R2 (`removeBusinessImages` de `storage/business-images.ts`): las claves guardadas en la base y, si la clave de R2 puede listar el bucket, todo lo que haya en las carpetas del negocio (`logos/{id}/`, `services/{id}/`, `products/{id}/`; lo huérfano de antes). Nunca toca lo que esté fuera de esas carpetas: las fotos de la demo y del seed (`seed/...`) son de todos. Nunca lanza: lo que no se pudo borrar lo muestra para borrarlo a mano y el script termina con error.
+- Usa las mismas variables de R2 que el backend; sin ellas no borra, salvo `--no-images` (en local, sin bucket).
 - Sin correos a nadie: el aviso de cierre lo responde el operador al correo de quien lo pidió.
-- Pruebas: el modo de solo mostrar no cambia nada; sin `--confirm` igual no borra; la demo se rechaza; con reservas pagadas futuras se detiene; `removePrefix` con R2 simulado.
+- Pruebas: `deletion-preview.int-spec.ts` (lo que cuenta, los pagos que se deben y el script de punta a punta: solo mostrar no cambia nada, otro slug en `--confirm`, sin R2, con pagos que se deben y la demo no borran, y con `--confirm` borra) y `business-images.spec.ts` (con un bucket simulado: borra lo suyo y nada más, sin permiso para listar y cuando falla).
 
 ## PR 1c: el workflow "Borrar negocio" y la documentación
 
-- `.github/workflows/delete-business.yml`, solo a mano (`workflow_dispatch`), con dos entradas: el slug y la confirmación (el slug otra vez), más una casilla "solo mostrar" marcada por defecto. Corre el script contra `NEON_DATABASE_URL`, con las claves de R2 del bucket de fotos (las de la demo) y las de Mercado Pago que necesite `releaseOpenCharges`.
+- `.github/workflows/delete-business.yml`, solo a mano (`workflow_dispatch`), con dos entradas: el slug y la confirmación (el slug otra vez, vacía para solo mostrar), y una casilla `force`. Corre el script contra `NEON_DATABASE_URL`, con las claves de R2 del bucket de fotos (las de la demo, `R2_IMAGES_*`). No necesita las de Mercado Pago.
 - El registro de la corrida es la constancia: fecha, slug y cuánto se borró, sin nombres ni correos.
-- CLAUDE.md: cómo se cierra un negocio (el pedido por correo, la corrida en modo mostrar, revisar, la corrida que borra, responder el correo) y se saca de "Pendientes conocidos".
-- Revisar a mano en Cloudflare que el bucket de respaldos tenga la regla que borra a los 30 días (no está en el repo).
+- CLAUDE.md: cómo se cierra un negocio (el pedido por correo, la corrida que solo muestra, revisar, la corrida que borra, responder el correo) y se saca de "Pendientes conocidos".
+- Revisar a mano en Cloudflare que el bucket de respaldos tenga la regla que borra a los 30 días (no está en el repo) y si la clave de R2 del bucket de fotos puede listarlo.
 
 ## PR 2: borrar los datos de un cliente (Agenda)
 
