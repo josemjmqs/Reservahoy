@@ -1,11 +1,20 @@
 import { BadRequestException, ConflictException } from '@nestjs/common';
+import type { ConfigService } from '@nestjs/config';
 import { PrismaClient } from '@prisma/client';
 import { DateTime } from 'luxon';
 import { AgendaService } from '../agenda/agenda.service';
 import { BookingsService } from '../bookings/bookings.service';
+import { ChargesService } from '../bookings/charges.service';
 import { deleteBusiness } from '../business/business-deletion';
-import type { NotificationsService } from '../notifications/notifications.service';
+import type {
+  NewBookingEmailData,
+  NotificationsService,
+  PaidCancelledOwnerEmailData,
+} from '../notifications/notifications.service';
+import type { PaymentsService } from '../payments/payments.service';
 import type { PrismaService } from '../prisma/prisma.service';
+import type { PushMessage } from '../push/push-message';
+import type { PushService } from '../push/push.service';
 import type { StorageService } from '../storage/storage.service';
 import { WorkingHoursService } from '../working-hours/working-hours.service';
 import { AvailabilityService } from './availability.service';
@@ -16,13 +25,45 @@ import { AvailabilityService } from './availability.service';
 // y se reserva en el lunes, y la Agenda del lunes la muestra
 const prisma = new PrismaClient();
 const db = prisma as unknown as PrismaService;
+// Los avisos al negocio, simulados: el enlace a la Agenda de cada uno
+const sent: {
+  newBooking: NewBookingEmailData[];
+  paidCancelled: PaidCancelledOwnerEmailData[];
+} = {
+  newBooking: [],
+  paidCancelled: [],
+};
+const pushed: PushMessage[] = [];
 const notifications = {
   bookingConfirmed: () => Promise.resolve(),
-  newBookingForStaff: () => Promise.resolve(),
+  newBookingForStaff: (d: NewBookingEmailData) => {
+    sent.newBooking.push(d);
+    return Promise.resolve();
+  },
+  paidBookingCancelledForOwner: (d: PaidCancelledOwnerEmailData) => {
+    sent.paidCancelled.push(d);
+    return Promise.resolve();
+  },
 } as unknown as NotificationsService;
+const push = {
+  notify: (memberIds: string[], message: PushMessage) => {
+    if (memberIds.length) pushed.push(message);
+    return Promise.resolve();
+  },
+} as unknown as PushService;
 const storage = { urlFor: () => null } as unknown as StorageService;
 const availability = new AvailabilityService(db, storage);
-const bookings = new BookingsService(db, availability, notifications);
+const bookings = new BookingsService(db, availability, notifications, push);
+// Solo para el aviso de una pagada que se cancela: no llama a Mercado Pago
+const charges = new ChargesService(
+  db,
+  {
+    setBeforeDisconnect: () => {},
+    setAfterReconnect: () => {},
+  } as unknown as PaymentsService,
+  notifications,
+  { get: () => undefined } as unknown as ConfigService,
+);
 const agenda = new AgendaService(db, notifications);
 const workingHours = new WorkingHoursService(db);
 
@@ -40,6 +81,7 @@ let businessId: string;
 let userId: string;
 let memberId: string;
 let arriendo: string; // 60 min
+let nightBookingId: string; // la del martes a las 00:00, de la jornada del lunes
 let n = 0;
 const customer = () => ({
   name: 'Cliente',
@@ -72,6 +114,7 @@ beforeAll(async () => {
       role: 'OWNER',
       displayName: 'Dueño',
       bookable: false,
+      newBookingsScope: 'ALL',
       businessId,
       userId,
     },
@@ -141,6 +184,7 @@ describe('horario pasada la medianoche', () => {
       ...customer(),
     });
     expect(r.startsAt.toISOString()).toBe(at(tuesdayDate, '00:00'));
+    nightBookingId = r.id;
 
     const { slots } = await availability.getSlots(slug, [arriendo], mondayDate);
     expect(slots).not.toContain(at(tuesdayDate, '00:00'));
@@ -176,6 +220,39 @@ describe('horario pasada la medianoche', () => {
         end: new Date(at(tuesdayDate, '01:00')),
       },
     ]);
+  });
+
+  // El correo y el push dicen la fecha real (martes, 00:00), pero el enlace
+  // abre la Agenda del lunes, donde está
+  it('el aviso de la reserva nueva abre la Agenda del lunes', async () => {
+    sent.newBooking.length = 0;
+    pushed.length = 0;
+    await bookings.notifyStaff(nightBookingId);
+    expect(sent.newBooking).toHaveLength(1);
+    expect(sent.newBooking[0].agendaDate).toBe(mondayDate);
+    expect(sent.newBooking[0].startsAt.toISOString()).toBe(
+      at(tuesdayDate, '00:00'),
+    );
+    expect(pushed).toHaveLength(1);
+    expect(pushed[0].url).toBe(`/dashboard/agenda?date=${mondayDate}`);
+  });
+
+  it('el aviso de una pagada que se cancela abre la Agenda del lunes', async () => {
+    const payment = await prisma.payment.create({
+      data: {
+        status: 'APPROVED',
+        amount: 1000,
+        total: 1000,
+        policyText: 'Sin devolución',
+        expiresAt: new Date(),
+        bookingId: nightBookingId,
+        businessId,
+      },
+    });
+    sent.paidCancelled.length = 0;
+    await charges.notifyPaidCancellation(nightBookingId, null);
+    expect(sent.paidCancelled.map((d) => d.agendaDate)).toEqual([mondayDate]);
+    await prisma.payment.delete({ where: { id: payment.id } });
   });
 
   it('un bloqueo de toda la jornada cierra el lunes', async () => {

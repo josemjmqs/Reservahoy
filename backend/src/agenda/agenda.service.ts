@@ -23,6 +23,7 @@ import { ChargesService } from '../bookings/charges.service';
 import { detectImageType } from '../storage/image-type';
 import { kindFeatures } from '../business/kind-features';
 import { agendaRange } from './agenda-day';
+import { agendaHours } from './agenda-hours';
 import { gridDay } from './agenda-grid';
 
 // Fotos que se pueden mandar en el correo de "servicio listo"
@@ -107,15 +108,6 @@ export class AgendaService {
     return { businessId: m.businessId, timezone: m.timezone, memberId };
   }
 
-  // Horarios de todo el negocio, para saber dónde empieza cada día de la
-  // Agenda (agendaRange)
-  private hours(businessId: string) {
-    return this.prisma.workingHours.findMany({
-      where: { member: { businessId } },
-      select: { weekday: true, opensAt: true, closesAt: true },
-    });
-  }
-
   async list(userId: string, from: string, to: string, requested?: string) {
     const { businessId, timezone, memberId } = await this.scope(
       userId,
@@ -141,7 +133,12 @@ export class AgendaService {
     }
 
     // Cada día es su jornada, que puede pasar la medianoche (agenda-day.ts)
-    const range = agendaRange(from, to, timezone, await this.hours(businessId));
+    const range = agendaRange(
+      from,
+      to,
+      timezone,
+      await agendaHours(this.prisma, businessId),
+    );
     const bookings = await this.prisma.booking.findMany({
       where: {
         businessId,
@@ -168,7 +165,7 @@ export class AgendaService {
       date,
       date,
       timezone,
-      await this.hours(businessId),
+      await agendaHours(this.prisma, businessId),
     );
     const { start: dayStart, end: dayEnd } = window;
     const onDay = {

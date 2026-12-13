@@ -18,6 +18,9 @@ export interface NewBookingPushData {
   serviceName: string;
   startsAt: Date;
   timezone: string;
+  // Día de la Agenda donde está la reserva, para el enlace (agendaDayOf): una
+  // de madrugada es de la jornada del día anterior. El texto dice la fecha real
+  agendaDate: string;
   // Solo cuando quien la recibe no es el profesional que la atiende
   memberName?: string;
   now?: Date;
@@ -42,7 +45,7 @@ export function newBookingPush(data: NewBookingPushData): PushMessage {
   return {
     title: 'Nueva reserva',
     body: parts.join(' · '),
-    url: `/dashboard/agenda?date=${start.toISODate()}`,
+    url: `/dashboard/agenda?date=${data.agendaDate}`,
     tag: `booking-${data.bookingId}`,
   };
 }

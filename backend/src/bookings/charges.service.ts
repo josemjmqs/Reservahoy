@@ -23,6 +23,7 @@ import {
 } from '../payments/mercado-pago';
 import { PaymentsService } from '../payments/payments.service';
 import { PrismaService } from '../prisma/prisma.service';
+import { agendaDayFor } from '../agenda/agenda-hours';
 
 // La order vence a los 15 minutos (ORDER_TTL_MIN) y la hora se retiene 20:
 // así alcanza a llegar el pago hecho en el último minuto (docs/plan-pagos.md)
@@ -690,9 +691,16 @@ export class ChargesService implements OnModuleInit, OnModuleDestroy {
         },
         select: { displayName: true, user: { select: { email: true } } },
       });
+      const agendaDate = await agendaDayFor(
+        this.prisma,
+        payment.businessId,
+        booking.startsAt,
+        business.timezone,
+      );
       for (const o of owners) {
         void this.notifications.unmatchedPaymentForOwner({
           ...common,
+          agendaDate,
           to: o.user!.email,
           recipientName: o.displayName,
           memberName: booking.member.displayName,
@@ -753,6 +761,12 @@ export class ChargesService implements OnModuleInit, OnModuleDestroy {
         select: { displayName: true, user: { select: { email: true } } },
       });
       const { booking, business } = payment;
+      const agendaDate = await agendaDayFor(
+        this.prisma,
+        payment.businessId,
+        booking.startsAt,
+        business.timezone,
+      );
       for (const o of owners) {
         void this.notifications.paidBookingCancelledForOwner({
           to: o.user!.email,
@@ -765,6 +779,7 @@ export class ChargesService implements OnModuleInit, OnModuleDestroy {
           memberName: booking.member.displayName,
           startsAt: booking.startsAt,
           timezone: business.timezone,
+          agendaDate,
           amount: payment.amount,
           policy: payment.policyText,
           cancelledBy: by?.displayName ?? (memberId ? 'Un profesional' : null),

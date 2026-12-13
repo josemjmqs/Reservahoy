@@ -32,6 +32,7 @@ describe('newBookingPush', () => {
     bookingId: 'b1',
     serviceName: 'Corte + Barba',
     timezone: 'America/Santiago',
+    agendaDate: '2026-12-02',
     // 2 de diciembre de 2026, 9:00 en Santiago
     now: new Date('2026-12-02T12:00:00Z'),
   };
@@ -51,6 +52,7 @@ describe('newBookingPush', () => {
     const m = newBookingPush({
       ...base,
       startsAt: new Date('2026-12-09T14:00:00Z'),
+      agendaDate: '2026-12-09',
       memberName: 'Diego',
     });
     expect(m).toEqual({
@@ -62,12 +64,23 @@ describe('newBookingPush', () => {
   });
 
   // 23:30 del 2 en Santiago ya es el 3 en UTC: el día es el del negocio
-  it('el día y el enlace de la Agenda son los del negocio, no los de UTC', () => {
+  it('el día es el del negocio, no el de UTC', () => {
     const m = newBookingPush({
       ...base,
       startsAt: new Date('2026-12-03T02:30:00Z'),
     });
     expect(m.body).toBe('Corte + Barba · hoy, 23:30');
+  });
+
+  // La 00:30 del 3 es de la jornada del 2 que pasa la medianoche: el texto
+  // dice la fecha real y el enlace abre el día de la Agenda donde está
+  it('el texto dice la fecha real y el enlace abre el día de la Agenda', () => {
+    const m = newBookingPush({
+      ...base,
+      startsAt: new Date('2026-12-03T03:30:00Z'),
+      agendaDate: '2026-12-02',
+    });
+    expect(m.body).toBe('Corte + Barba · mañana, 00:30');
     expect(m.url).toBe('/dashboard/agenda?date=2026-12-02');
   });
 });

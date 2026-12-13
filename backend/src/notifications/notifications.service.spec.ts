@@ -438,6 +438,7 @@ describe('NotificationsService: cancelación de una reserva pagada, a los dueño
     memberName: 'Diego',
     startsAt: new Date('2026-12-01T15:00:00Z'),
     timezone: 'America/Santiago',
+    agendaDate: '2026-12-01',
     amount: 6000,
     policy: 'Se devuelve avisando antes.',
     cancelledBy: null,
@@ -498,6 +499,7 @@ describe('NotificationsService: pago sin reserva', () => {
     memberName: 'Diego',
     customerEmail: 'clienta@test.local',
     customerPhone: '+56 9 8765 4321',
+    agendaDate: '2026-12-01',
   };
 
   it('al cliente: su pago llegó pero la hora no, y que el negocio le devuelve o le da otra hora, escapado', async () => {
@@ -641,6 +643,7 @@ describe('NotificationsService: reserva nueva al negocio', () => {
     // 23:00 del lunes 30 de noviembre en Santiago: ya es martes en UTC
     startsAt: new Date('2026-12-01T02:00:00Z'),
     timezone: 'America/Santiago',
+    agendaDate: '2026-11-30',
   };
 
   it('trae la reserva, el cliente y su nota, escapados', async () => {
@@ -663,7 +666,7 @@ describe('NotificationsService: reserva nueva al negocio', () => {
     expect(html).not.toMatch(/<img|<b>/);
   });
 
-  it('el enlace abre la agenda en el día de la reserva, en la zona del negocio', async () => {
+  it('el enlace abre la agenda en el día que recibe', async () => {
     const { service, calls } = setup([]);
     await service.newBookingForStaff(data);
     const html = calls[0].html ?? '';
@@ -671,6 +674,22 @@ describe('NotificationsService: reserva nueva al negocio', () => {
       'href="http://localhost:3001/dashboard/agenda?date=2026-11-30"',
     );
     expect(html).toContain('href="http://localhost:3001/dashboard/settings"');
+  });
+
+  // 00:30 del martes 1, de la jornada del lunes que pasa la medianoche: el
+  // texto dice la fecha real y el enlace abre el lunes, donde está
+  it('una de madrugada dice la fecha real y el enlace abre el día de su jornada', async () => {
+    const { service, calls } = setup([]);
+    await service.newBookingForStaff({
+      ...data,
+      startsAt: new Date('2026-12-01T03:30:00Z'),
+      agendaDate: '2026-11-30',
+    });
+    const html = calls[0].html ?? '';
+    expect(html).toContain('martes 1 de diciembre a las 00:30, con Diego');
+    expect(html).toContain(
+      'href="http://localhost:3001/dashboard/agenda?date=2026-11-30"',
+    );
   });
 
   it('sin teléfono ni nota no muestra esas líneas', async () => {

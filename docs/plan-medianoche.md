@@ -6,7 +6,7 @@ No es de canchas: sirve igual a un bar o a un turno de noche. Por eso no pregunt
 
 ## Decisiones (13 de diciembre de 2026)
 
-- **La noche es del día en que abre (la "jornada").** Si una cancha atiende el lunes de 20:00 a 01:00, la hora de las 00:00 se ofrece y se reserva en el lunes, y la Agenda y la grilla del lunes llegan hasta la 01:00. El cliente reserva "el lunes en la noche" donde lo busca. Fuera de eso (el correo, la página de la reserva, la tarjeta de la Agenda) se dice la fecha real: martes, 00:00.
+- **La noche es del día en que abre (la "jornada").** Si una cancha atiende el lunes de 20:00 a 01:00, la hora de las 00:00 se ofrece y se reserva en el lunes, y la Agenda y la grilla del lunes llegan hasta la 01:00. El cliente reserva "el lunes en la noche" donde lo busca. Fuera de eso (el correo, la página de la reserva, la tarjeta de la Agenda) se dice la fecha real: martes, 00:00. Los enlaces a la Agenda de los correos y los avisos push abren el lunes, donde está (`agendaDayOf` en `agenda/agenda-day.ts`).
 - **El cierre del día siguiente llega hasta las 06:00** (`NEXT_DAY_CLOSE_MAX`): cubre canchas, bares y turnos de noche, y un cierre más tarde se rechaza en vez de leerse como una jornada de 20 horas por un error al elegir la hora.
 - **Sin campo nuevo en la base:** un cierre que no es posterior a la apertura es del día siguiente ("20:00 a 01:00"; con las dos iguales, 24 horas). En el panel lo dirá el `TimePicker` del cierre (PR 2), sin una casilla más en cada día.
 

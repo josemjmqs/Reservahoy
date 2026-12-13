@@ -50,3 +50,22 @@ export function agendaRange(
     end: dayStart(last.plus({ days: 1 }), hours).toJSDate(),
   };
 }
+
+// Día de la Agenda (YYYY-MM-DD) que muestra lo que empieza en `instant`: el de
+// su fecha local, o el anterior si empieza antes de que empiece ese día (la
+// madrugada de una jornada que pasó la medianoche). Es el `date` de los
+// enlaces a la Agenda de los correos y los avisos push, que en su texto dicen
+// la fecha real. Usa el mismo comienzo que agendaRange, así la reserva está
+// en el día que abre el enlace
+export function agendaDayOf(
+  instant: Date,
+  timezone: string,
+  hours: AgendaHours[],
+): string {
+  const local = DateTime.fromJSDate(instant, { zone: timezone });
+  const day =
+    instant < dayStart(local, hours).toJSDate()
+      ? local.minus({ days: 1 })
+      : local;
+  return day.toISODate()!;
+}

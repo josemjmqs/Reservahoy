@@ -1,5 +1,5 @@
 import { DateTime } from 'luxon';
-import { agendaRange, dayStartTime } from './agenda-day';
+import { agendaDayOf, agendaRange, dayStartTime } from './agenda-day';
 
 const tz = 'America/Santiago';
 const local = (iso: string) => DateTime.fromISO(iso, { zone: tz }).toJSDate();
@@ -65,5 +65,42 @@ describe('agendaRange', () => {
       start: local('2032-03-14T02:00'),
       end: local('2032-03-21T02:00'),
     });
+  });
+});
+
+describe('agendaDayOf', () => {
+  // 2032-03-15 es lunes
+  const at = (iso: string) => DateTime.fromISO(iso, { zone: tz }).toJSDate();
+
+  it('sin madrugada, el día de su fecha local (no el de UTC)', () => {
+    expect(agendaDayOf(at('2032-03-16T00:30'), tz, [])).toBe('2032-03-16');
+    // 23:30 en Santiago ya es el día siguiente en UTC
+    expect(agendaDayOf(at('2032-03-16T23:30'), tz, [])).toBe('2032-03-16');
+  });
+
+  it('la madrugada de una jornada que pasa la medianoche es del día anterior', () => {
+    const hours = [h(1, '18:00', '01:00')];
+    expect(agendaDayOf(at('2032-03-16T00:00'), tz, hours)).toBe('2032-03-15');
+    expect(agendaDayOf(at('2032-03-16T00:30'), tz, hours)).toBe('2032-03-15');
+    // desde el cierre, ya es el martes
+    expect(agendaDayOf(at('2032-03-16T01:00'), tz, hours)).toBe('2032-03-16');
+    // el miércoles no tiene madrugada del martes
+    expect(agendaDayOf(at('2032-03-17T00:30'), tz, hours)).toBe('2032-03-17');
+  });
+
+  it('coincide con agendaRange: está en el día que abre el enlace', () => {
+    const hours = [h(1, '18:00', '01:00'), h(1, '20:00', '02:30')];
+    for (const time of ['00:00', '01:59', '02:29', '02:30', '12:00']) {
+      const instant = at(`2032-03-16T${time}`);
+      const day = agendaDayOf(instant, tz, hours);
+      const { start, end } = agendaRange(day, day, tz, hours);
+      expect(instant >= start && instant < end).toBe(true);
+    }
+  });
+
+  it('el domingo en la madrugada es del sábado', () => {
+    expect(
+      agendaDayOf(at('2032-03-21T00:30'), tz, [h(6, '18:00', '01:00')]),
+    ).toBe('2032-03-20');
   });
 });
