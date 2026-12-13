@@ -5,7 +5,7 @@ import {
   type BrowserContext,
 } from "@playwright/test";
 import { closeDb, createInvitation, deleteMember, deleteUserByEmail } from "./db";
-import { AUTH_FILE, DEMO, STAFF } from "./helpers";
+import { AUTH_FILE, DEMO, STAFF, startAgendaInList } from "./helpers";
 
 // El panel de quien entró aceptando una invitación: por ahora es un segundo
 // dueño, con el mismo panel que la dueña demo. Acepta la invitación una sola
@@ -40,6 +40,8 @@ test.beforeAll(async ({ playwright, browser }, testInfo) => {
   }
 
   sociaContext = await browser.newContext({ baseURL });
+  // La prueba le suma dos miembros a la demo: la Agenda abriría en la grilla
+  await startAgendaInList(sociaContext);
   const token = await createInvitation(socia.id, socia.email);
   const res = await sociaContext.request.post(
     `/api/invitations/${token}/accept`,

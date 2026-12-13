@@ -1,5 +1,10 @@
 import { readFileSync } from "fs";
-import { expect, type Locator, type Page } from "@playwright/test";
+import {
+  expect,
+  type BrowserContext,
+  type Locator,
+  type Page,
+} from "@playwright/test";
 
 // Utilidades compartidas por las pruebas e2e (negocio demo del seed)
 
@@ -69,11 +74,25 @@ export const AUTH_FILE = "e2e/.auth/demo.json";
 export const STAFF_AUTH_FILE = "e2e/.auth/staff.json";
 export const RECEPTION_AUTH_FILE = "e2e/.auth/reception.json";
 
+// La Agenda parte en la grilla con 3 agendas o más, y la demo tiene 2, pero
+// otras pruebas que corren a la vez le suman un profesional por un rato: con la
+// demo parte en la lista, como si se hubiera elegido (VIEW_KEY de la Agenda).
+// Una prueba que elige otra vista la mantiene
+export async function startAgendaInList(context: BrowserContext) {
+  await context.addInitScript(() => {
+    if (!localStorage.getItem("reservahoy.agendaView"))
+      localStorage.setItem("reservahoy.agendaView", "list");
+  });
+}
+
 async function loginWith(page: Page, file: string) {
   const { cookies } = JSON.parse(readFileSync(file, "utf8"));
   await page.context().addCookies(cookies);
+  await startAgendaInList(page.context());
   await page.goto("/dashboard/agenda");
   await expect(page.getByRole("heading", { name: "Agenda" })).toBeVisible();
+  // Y que cargó el día: si no, su petición llega cuando la prueba ya siguió
+  await expect(page.getByText(/^Actualizada a las/)).toBeVisible();
 }
 
 export const loginAsDemo = (page: Page) => loginWith(page, AUTH_FILE);
