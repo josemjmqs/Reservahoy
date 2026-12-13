@@ -9,6 +9,7 @@ import {
 import Link from "next/link";
 import { ColorPicker } from "@/components/ColorPicker";
 import { CustomerDataSettings } from "@/components/CustomerDataSettings";
+import { DataExportCard } from "@/components/DataExportCard";
 import { InstallAppCard } from "@/components/InstallAppCard";
 import { PaymentSettings } from "@/components/PaymentSettings";
 import { PushSettings } from "@/components/PushSettings";
@@ -645,6 +646,7 @@ export default function SettingsPage() {
       {owner && <BusinessSection />}
       {owner && <PaymentSettings />}
       {owner && <CustomerDataSettings />}
+      {owner && <DataExportCard />}
 
       <h2 className="mb-2 mt-6 text-sm font-medium text-gray-900">
         Notificaciones
