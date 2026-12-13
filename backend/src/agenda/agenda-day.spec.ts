@@ -1,5 +1,5 @@
 import { DateTime } from 'luxon';
-import { agendaRange, dayStartTime } from './agenda-day';
+import { agendaDate, agendaRange, dayStartTime } from './agenda-day';
 
 const tz = 'America/Santiago';
 const local = (iso: string) => DateTime.fromISO(iso, { zone: tz }).toJSDate();
@@ -65,5 +65,44 @@ describe('agendaRange', () => {
       start: local('2032-03-14T02:00'),
       end: local('2032-03-21T02:00'),
     });
+  });
+});
+
+describe('agendaDate', () => {
+  // 2032-03-15 es lunes
+  const hours = [h(1, '18:00', '01:00')];
+
+  it('a las 00:30 del martes es el lunes (la jornada del lunes)', () => {
+    expect(agendaDate(local('2032-03-16T00:30'), tz, hours)).toBe('2032-03-15');
+  });
+
+  it('desde el cierre de madrugada ya es el martes', () => {
+    expect(agendaDate(local('2032-03-16T01:00'), tz, hours)).toBe('2032-03-16');
+    expect(agendaDate(local('2032-03-16T10:00'), tz, hours)).toBe('2032-03-16');
+  });
+
+  it('sin horarios que pasen la medianoche, el día calendario', () => {
+    expect(agendaDate(local('2032-03-16T00:30'), tz, [])).toBe('2032-03-16');
+  });
+
+  it('siempre cae dentro del día de la Agenda (agendaRange), también en el cambio de horario', () => {
+    const week = [
+      h(6, '18:00', '02:30'),
+      h(0, '18:00', '06:00'),
+      h(1, '20:00', '01:00'),
+    ];
+    for (const start of [
+      '2032-03-14T00:00',
+      '2026-09-04T00:00',
+      '2026-04-03T00:00',
+    ]) {
+      const first = DateTime.fromISO(start, { zone: tz });
+      for (let i = 0; i < 7 * 24 * 6; i++) {
+        const at = first.plus({ minutes: i * 10 }).toJSDate();
+        const day = agendaDate(at, tz, week);
+        const range = agendaRange(day, day, tz, week);
+        expect([at, at >= range.start && at < range.end]).toEqual([at, true]);
+      }
+    }
   });
 });

@@ -50,3 +50,20 @@ export function agendaRange(
     end: dayStart(last.plus({ days: 1 }), hours).toJSDate(),
   };
 }
+
+// Día de la Agenda (YYYY-MM-DD) en que aparece algo que empieza en `instant`:
+// el día calendario, o el anterior si empieza antes de que empiece ese día
+// (de madrugada, en la jornada del día anterior). Es el día de los enlaces a
+// la Agenda de los correos y avisos push; la misma regla que agendaToday del
+// panel (frontend/src/lib/agenda-day.ts)
+export function agendaDate(
+  instant: Date,
+  timezone: string,
+  hours: AgendaHours[],
+): string {
+  const local = DateTime.fromJSDate(instant, { zone: timezone });
+  const start = dayStartTime(hours, local.weekday % 7);
+  const day =
+    local.toFormat('HH:mm') < start ? local.minus({ days: 1 }) : local;
+  return day.toISODate()!;
+}

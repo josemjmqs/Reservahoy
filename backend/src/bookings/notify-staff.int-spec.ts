@@ -358,3 +358,75 @@ describe('BookingsService.notifyStaff a recepción', () => {
     expect(pushed.some((p) => p.memberIds.includes(ritaId))).toBe(false);
   });
 });
+
+// Horario pasada la medianoche (docs/plan-medianoche.md): Ana atiende el
+// miércoles 4 de mayo de 20:00 a 01:00, así que una reserva el jueves 5 a las
+// 00:30 está en la Agenda del miércoles. El correo y el push dicen la fecha
+// real, y sus enlaces abren el miércoles, donde aparece
+describe('reserva de madrugada', () => {
+  let nightId: string;
+  let anaId: string;
+
+  beforeAll(async () => {
+    anaId = (
+      await prisma.member.findFirstOrThrow({
+        where: { businessId, displayName: 'Ana' },
+      })
+    ).id;
+    await prisma.workingHours.create({
+      data: {
+        memberId: anaId,
+        weekday: 3,
+        opensAt: '20:00',
+        closesAt: '01:00',
+      },
+    });
+    const customer = await prisma.customer.findFirstOrThrow({
+      where: { businessId },
+    });
+    const service = await prisma.service.findFirstOrThrow({
+      where: { businessId },
+    });
+    const startsAt = DateTime.fromISO('2033-05-05T00:30', {
+      zone: 'America/Santiago',
+    });
+    nightId = (
+      await prisma.booking.create({
+        data: {
+          startsAt: startsAt.toJSDate(),
+          endsAt: startsAt.plus({ minutes: 30 }).toJSDate(),
+          businessId,
+          memberId: anaId,
+          customerId: customer.id,
+          items: { create: { serviceId: service.id, position: 0 } },
+        },
+      })
+    ).id;
+  });
+
+  afterAll(async () => {
+    await prisma.workingHours.deleteMany({ where: { memberId: anaId } });
+  });
+
+  beforeEach(() => {
+    sent.length = 0;
+    pushed.length = 0;
+  });
+
+  it('el correo y el push abren la Agenda del miércoles', async () => {
+    await bookings.notifyStaff(nightId);
+    expect(sent.length).toBeGreaterThan(0);
+    for (const s of sent) expect(s.agendaDate).toBe('2033-05-04');
+    const toAna = (await pushedTo()).find((p) => p.to === 'Ana');
+    expect(toAna).toMatchObject({
+      body: expect.stringMatching(/jueves 5 de mayo, 00:30/),
+      url: '/dashboard/agenda?date=2033-05-04',
+    });
+  });
+
+  it('sin el horario de madrugada, el día calendario', async () => {
+    await prisma.workingHours.deleteMany({ where: { memberId: anaId } });
+    await bookings.notifyStaff(nightId);
+    for (const s of sent) expect(s.agendaDate).toBe('2033-05-05');
+  });
+});

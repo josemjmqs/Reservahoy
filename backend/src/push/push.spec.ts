@@ -35,22 +35,26 @@ describe('newBookingPush', () => {
     // 2 de diciembre de 2026, 9:00 en Santiago
     now: new Date('2026-12-02T12:00:00Z'),
   };
+  // El día de la Agenda lo calcula quien lo manda (agendaDate); aquí, el
+  // calendario del negocio
+  const at = (startsAt: string, agendaDate = startsAt.slice(0, 10)) => ({
+    startsAt: new Date(startsAt),
+    agendaDate,
+  });
 
   it('dice "hoy" o "mañana" según el día del negocio, con la hora de 24 horas', () => {
     expect(
-      newBookingPush({ ...base, startsAt: new Date('2026-12-02T18:30:00Z') })
-        .body,
+      newBookingPush({ ...base, ...at('2026-12-02T18:30:00Z') }).body,
     ).toBe('Corte + Barba · hoy, 15:30');
     expect(
-      newBookingPush({ ...base, startsAt: new Date('2026-12-03T12:00:00Z') })
-        .body,
+      newBookingPush({ ...base, ...at('2026-12-03T12:00:00Z') }).body,
     ).toBe('Corte + Barba · mañana, 09:00');
   });
 
   it('más adelante, el día con su nombre, y el profesional si no es quien lo recibe', () => {
     const m = newBookingPush({
       ...base,
-      startsAt: new Date('2026-12-09T14:00:00Z'),
+      ...at('2026-12-09T14:00:00Z'),
       memberName: 'Diego',
     });
     expect(m).toEqual({
@@ -62,12 +66,23 @@ describe('newBookingPush', () => {
   });
 
   // 23:30 del 2 en Santiago ya es el 3 en UTC: el día es el del negocio
-  it('el día y el enlace de la Agenda son los del negocio, no los de UTC', () => {
+  it('el día es el del negocio, no el de UTC', () => {
     const m = newBookingPush({
       ...base,
-      startsAt: new Date('2026-12-03T02:30:00Z'),
+      ...at('2026-12-03T02:30:00Z', '2026-12-02'),
     });
     expect(m.body).toBe('Corte + Barba · hoy, 23:30');
+    expect(m.url).toBe('/dashboard/agenda?date=2026-12-02');
+  });
+
+  // 00:30 del 3 en Santiago, en la jornada del 2 (que cierra de madrugada):
+  // el texto dice mañana y el enlace abre el 2, donde aparece
+  it('de madrugada, el enlace abre el día de la jornada', () => {
+    const m = newBookingPush({
+      ...base,
+      ...at('2026-12-03T03:30:00Z', '2026-12-02'),
+    });
+    expect(m.body).toBe('Corte + Barba · mañana, 00:30');
     expect(m.url).toBe('/dashboard/agenda?date=2026-12-02');
   });
 });
