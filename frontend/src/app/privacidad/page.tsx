@@ -7,7 +7,7 @@ export const metadata = { title: 'Política de privacidad' };
 export default function PrivacyPage() {
   const contact = <a href={`mailto:${CONTACT_EMAIL}`}>{CONTACT_EMAIL}</a>;
   return (
-    <LegalPage title="Política de privacidad" updated="10 de diciembre de 2026">
+    <LegalPage title="Política de privacidad" updated="13 de diciembre de 2026">
       <p>
         Reservahoy es una plataforma que permite a negocios recibir reservas
         online. Esta política explica qué datos personales se tratan, para qué,
@@ -194,6 +194,11 @@ export default function PrivacyPage() {
           días.
         </li>
         <li>
+          Si un cliente pide que se borren sus datos, el negocio los borra desde
+          su panel: su nombre, correo y teléfono y las notas de sus reservas. Sus
+          reservas y pagos se conservan, sin esos datos.
+        </li>
+        <li>
           Si el negocio desconecta su cuenta de Mercado Pago, borramos el
           acceso a ella. Los pagos de sus reservas se guardan con las reservas.
         </li>
@@ -217,8 +222,9 @@ export default function PrivacyPage() {
       <ul>
         <li>
           <strong>Si reservaste en un negocio,</strong> pídelo al negocio, que
-          es el responsable. También puedes escribirnos a {contact}: le haremos
-          llegar tu solicitud y lo ayudaremos a responderla.
+          es el responsable. El negocio puede borrar tus datos desde su panel.
+          También puedes escribirnos a {contact}: le haremos llegar tu solicitud
+          y lo ayudaremos a responderla.
         </li>
         <li>
           <strong>Si tienes una cuenta o nos escribiste,</strong> escríbenos a{' '}
