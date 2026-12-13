@@ -147,6 +147,16 @@ Las canchas necesitan además cosas que no son textos ni valores por defecto, y 
 4. **Agenda en grilla**: una columna por cancha y una fila por hora, para ver de un vistazo qué queda libre.
 5. **Plazo para cancelar**: hoy el cliente cancela con su enlace hasta el último momento. Un plazo mínimo (por ejemplo, 24 horas antes) configurable por el dueño; dentro del plazo, el enlace dice que se comunique con el negocio.
 
+### Preguntas para los primeros negocios de canchas
+
+Para decidir el orden de la lista de arriba con lo que piden los negocios reales (en diciembre de 2026 se le ofrece Reservahoy a un complejo de 3 canchas y a uno de 10). Anotar las respuestas de cada uno aquí.
+
+1. ¿A qué hora cierran? (horario pasada la medianoche)
+2. ¿Cobran distinto según la hora o el día? (precio según la franja)
+3. ¿Cuántas reservas fijas semanales tienen? (reservas fijas; mientras no existan, se cubren con un bloqueo en esa cancha y horario)
+4. ¿Cómo reciben las reservas hoy: WhatsApp, teléfono, otra app? (crear reservas desde el panel, y qué tan grande es el cambio para ellos)
+5. ¿Les preocupan los que reservan y no llegan? (abono con Mercado Pago, que ya existe, y plazo para cancelar)
+
 ## 3. Forma de reservar: citas y pedidos
 
 ### La diferencia
