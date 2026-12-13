@@ -14,6 +14,7 @@
     "start:debug": "nest start --debug --watch",
     "start:prod": "prisma migrate deploy && node dist/main",
     "demo": "node --experimental-strip-types --no-warnings=ExperimentalWarning prisma/demo.mts",
+    "delete-business": "node --experimental-strip-types --no-warnings=ExperimentalWarning prisma/delete-business.mts",
     "lint": "oxlint --type-aware --deny-warnings src/ test/",
     "test": "node --experimental-vm-modules ./node_modules/jest/bin/jest.js",
     "test:watch": "node --experimental-vm-modules ./node_modules/jest/bin/jest.js --watch",
