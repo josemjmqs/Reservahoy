@@ -1,10 +1,27 @@
 import { plainToInstance } from 'class-transformer';
 import { validate } from 'class-validator';
-import { ListAgendaDto, NextAgendaDto } from './list-agenda.dto';
+import { GridAgendaDto, ListAgendaDto, NextAgendaDto } from './list-agenda.dto';
 import { UpdateStatusDto } from './update-status.dto';
 
 const errors = async <T extends object>(cls: new () => T, body: object) =>
   (await validate(plainToInstance(cls, body))).map((e) => e.property);
+
+describe('GridAgendaDto', () => {
+  it('acepta un día', async () => {
+    expect(await errors(GridAgendaDto, { date: '2032-01-20' })).toEqual([]);
+  });
+
+  it.each(['20-01-2032', '2032-01-20T10:00', '2026-02-30', 'hoy', ''])(
+    'rechaza la fecha "%s"',
+    async (date) => {
+      expect(await errors(GridAgendaDto, { date })).toEqual(['date']);
+    },
+  );
+
+  it('exige la fecha', async () => {
+    expect(await errors(GridAgendaDto, {})).toEqual(['date']);
+  });
+});
 
 describe('ListAgendaDto', () => {
   it('acepta un rango de fechas, con o sin profesional', async () => {

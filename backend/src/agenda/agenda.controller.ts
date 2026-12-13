@@ -14,7 +14,11 @@ import {
 import { FilesInterceptor } from '@nestjs/platform-express';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 import { AgendaService, MAX_COMPLETED_PHOTOS } from './agenda.service';
-import { ListAgendaDto, NextAgendaDto } from './dto/list-agenda.dto';
+import {
+  GridAgendaDto,
+  ListAgendaDto,
+  NextAgendaDto,
+} from './dto/list-agenda.dto';
 import { UpdateStatusDto } from './dto/update-status.dto';
 
 // El navegador reduce cada foto antes de subirla; 2 MB deja margen (igual que
@@ -33,6 +37,12 @@ export class AgendaController {
   @Get()
   list(@Request() req: AuthenticatedRequest, @Query() q: ListAgendaDto) {
     return this.agenda.list(req.user.userId, q.from, q.to, q.memberId);
+  }
+
+  // Un día en grilla: columnas, horario, bloqueos y reservas
+  @Get('grid')
+  grid(@Request() req: AuthenticatedRequest, @Query() q: GridAgendaDto) {
+    return this.agenda.grid(req.user.userId, q.date);
   }
 
   @Get('next')

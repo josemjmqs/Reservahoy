@@ -53,6 +53,7 @@ interface Ids {
   service: string;
   product: string;
   booking: string;
+  bookingDate: string; // el día de `booking`, en la zona del negocio
   block: string; // bloqueo de todo el negocio
   ownerBlock: string; // bloqueo solo de la dueña
   customer: string; // un cliente del negocio A (el de la reserva de recepción)
@@ -142,6 +143,40 @@ const PANEL_ROUTES: Record<
       );
       expect(members.length).toBeGreaterThan(0);
       expect(new Set(members)).toEqual(new Set([a.member]));
+    },
+  },
+  "GET /agenda/grid": {
+    call: (c, a) => c.get(`/agenda/grid?date=${a.bookingDate}`),
+    // Su propio negocio: ninguna columna ni reserva de A
+    other: async (res, a) => {
+      const grid = await res.json();
+      const members = grid.members.map((m: { id: string }) => m.id);
+      expect(members).not.toContain(a.member);
+      expect(grid.bookings.map((b: { id: string }) => b.id)).not.toContain(
+        a.booking,
+      );
+    },
+    // Solo su columna y sus reservas, nunca las de la dueña
+    staff: async (res, a) => {
+      const grid = await res.json();
+      expect(grid.members).toHaveLength(1);
+      const own = grid.members[0].id;
+      expect(own).not.toBe(a.member);
+      for (const b of grid.bookings as { member: { id: string } }[]) {
+        expect(b.member.id).toBe(own);
+      }
+    },
+    // Todas las agendas, también la de la dueña con sus reservas de ese día
+    reception: async (res, a) => {
+      const grid = await res.json();
+      const members = grid.members.map((m: { id: string }) => m.id);
+      expect(members).toContain(a.member);
+      expect(members.length).toBeGreaterThan(1);
+      expect(
+        grid.bookings.some(
+          (b: { member: { id: string } }) => b.member.id === a.member,
+        ),
+      ).toBe(true);
     },
   },
   "GET /agenda/next": {
@@ -668,6 +703,9 @@ test.beforeAll(async () => {
     (b: { member: { id: string } }) => b.member.id === a.member,
   );
   a.booking = booking.id;
+  a.bookingDate = new Date(booking.startsAt).toLocaleDateString("en-CA", {
+    timeZone: "America/Santiago",
+  });
   // Para revisar al final que nadie la canceló ni la completó
   bookingStatus = booking.status;
   a.block = (
@@ -731,7 +769,8 @@ test.beforeAll(async () => {
   });
   expect(found.status()).toBe(200);
   a.customer = forReception.customer = (await found.json()).id;
-  a.customerEmail = forReception.customerEmail = `e2e-recepcion-${run}@test.local`;
+  a.customerEmail =
+    forReception.customerEmail = `e2e-recepcion-${run}@test.local`;
   forReception.block = (
     await (
       await ownerA.post("/time-blocks", {
@@ -806,6 +845,7 @@ for (const [route, { call }] of Object.entries(PANEL_ROUTES)) {
       service: "x",
       product: "x",
       booking: "x",
+      bookingDate: "2032-01-01",
       block: "x",
       ownerBlock: "x",
       customer: "x",

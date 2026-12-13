@@ -213,6 +213,22 @@ async function bookingForm(page: Page) {
   await check(page, "formulario de reserva");
 }
 
+// La Agenda en grilla (docs/plan-agenda-grilla.md): se desliza dentro de su
+// caja, sin ensanchar la página, y la tarjeta de una reserva (la de prueba)
+// cabe en la pantalla
+async function agendaGrid(page: Page) {
+  await page.goto(`/dashboard/agenda?date=${booking.date}`);
+  await page.getByRole("button", { name: "Grilla" }).click();
+  const grid = page.getByRole("region", { name: /^Grilla del día/ });
+  await expect(grid).toBeVisible();
+  await check(page, "Agenda en grilla");
+  await checkDialog(
+    page,
+    grid.getByRole("button", { name: new RegExp(customer) }),
+    "Reserva desde la grilla",
+  );
+}
+
 async function agendaDialogs(page: Page) {
   await page.goto(`/dashboard/agenda?date=${booking.date}`);
   const card = page.getByRole("listitem").filter({ hasText: customer });
@@ -256,6 +272,7 @@ for (const width of WIDTHS) {
         await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
         await check(page, path);
       }
+      await agendaGrid(page);
       // Ordenar servicios y categorías (flechas con sangría por nivel)
       await page.goto("/dashboard/services");
       await page.getByRole("button", { name: "Ordenar" }).click();
@@ -349,6 +366,7 @@ test.describe("celular de lado", () => {
     await bookingForm(page);
 
     await loginAsDemo(page);
+    await agendaGrid(page);
     await agendaDialogs(page);
     await hoursDialog(page);
     await page.goto("/dashboard/settings");
