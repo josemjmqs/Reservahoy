@@ -77,8 +77,11 @@ export default function TermsPage() {
         <li>
           <strong>Duración:</strong> mientras tu cuenta esté activa. Al cerrarla,
           Reservahoy borra esos datos dentro de 30 días, y desaparecen de los
-          respaldos cifrados en 30 días más. Si antes de cerrarla pides una
-          copia, te la entregamos en un formato de uso común.
+          respaldos cifrados en 30 días más. Antes de cerrarla puedes
+          descargar una copia de tus clientes y reservas desde tu panel
+          (Ajustes, &quot;Descargar mis datos&quot;), en planillas que se abren
+          con Excel o Google Sheets; si nos la pides, te la entregamos en un
+          formato de uso común.
         </li>
         <li>
           <strong>Confidencialidad y seguridad:</strong> solo acceden a los datos

@@ -96,11 +96,12 @@ En dos partes:
 - Está en `backend/src/export`: `toCsv` y `csvCell` (`csv.ts`) y `BusinessExportService`. Un cliente borrado sale sin correo; los estados y el pago, en español; el nombre del archivo lleva el slug y el día (`clientes-{slug}-{fecha}.csv`).
 - Pruebas: `csv.spec.ts` (comillas, saltos de línea, el escape), `business-export.service.int-spec.ts` (el contenido, la zona horaria, el pago, otro negocio, profesional y recepción 403) y `api-isolation.spec.ts` (otro negocio solo ve lo suyo; profesional y recepción 403).
 
-### PR 3b: panel y términos
+### PR 3b: panel y términos (hecho)
 
 - En Ajustes (solo dueños), "Descargar mis datos" con los dos archivos, junto a los datos del negocio.
 - `/terminos` ("Duración"): la copia antes de cerrar se descarga desde Ajustes (además de pedirla).
-- E2E: descargar los dos archivos y revisar sus columnas.
+- Está en `DataExportCard` (`components/DataExportCard.tsx`): dos enlaces con `download` a `/api/business/export/...`, así el navegador los guarda con su nombre.
+- E2E (`data-export.spec.ts`): descargar los dos archivos y revisar sus columnas.
 
 ## Para más adelante
 
