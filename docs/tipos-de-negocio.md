@@ -141,10 +141,10 @@ Queda por decidir (sección 9) el rol de recepción.
 
 Las canchas necesitan además cosas que no son textos ni valores por defecto, y que pueden servir a otros negocios. Van después del rubro, en este orden:
 
-1. **Horario pasada la medianoche**: hoy apertura y cierre van en el mismo día (`dayHoursError`: `opensAt < closesAt`), así que no se puede cerrar a las 00:00 ni a la 01:00, y la franja de 21:00 a 00:00 es la más pedida. Hay que permitir un cierre al día siguiente en el horario, en `computeSlots` (y en `todayHours`/`closedDays`, que hoy ven un solo día) y en el `TimePicker`.
+1. **Horario pasada la medianoche** (en curso, plan en `docs/plan-medianoche.md`; hecho el backend): un cierre del día siguiente hasta las 06:00 ("20:00 a 01:00"), con la noche en el día en que abre, en la página pública y en la Agenda. Faltan la marca del día siguiente en el `TimePicker`, la madrugada en la página pública y los bloqueos de día completo.
 2. **Precio según la franja**: más caro de noche y el fin de semana. Hoy el precio es uno por servicio; crear "Arriendo noche" como otro servicio no impide reservarlo a las 10:00. Reglas de precio por día de la semana y hora en cada arriendo, con el precio que corresponde guardado en `BookingItem.price` (como ya se guarda para el cobro).
 3. **Reservas fijas semanales** ("todos los martes a las 21:00"), con crear reservas desde el panel, que hoy no existe. Por definir: feriados, cobro (cada semana o por adelantado), cancelar una fecha o toda la serie, y qué pasa si una fecha choca con un bloqueo.
-4. **Agenda en grilla**: una columna por cancha y una fila por hora, para ver de un vistazo qué queda libre. Plan en `docs/plan-agenda-grilla.md`.
+4. **Agenda en grilla** (hecho): una columna por cancha y una fila por hora, para ver de un vistazo qué queda libre. Plan en `docs/plan-agenda-grilla.md`.
 5. **Plazo para cancelar**: hoy el cliente cancela con su enlace hasta el último momento. Un plazo mínimo (por ejemplo, 24 horas antes) configurable por el dueño; dentro del plazo, el enlace dice que se comunique con el negocio.
 
 ### Preguntas para los primeros negocios de canchas

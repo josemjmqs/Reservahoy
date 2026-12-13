@@ -1,3 +1,4 @@
+import { DateTime } from 'luxon';
 import { computeSlots } from './compute-slots';
 
 const base = {
@@ -164,4 +165,100 @@ describe('computeSlots y horario de verano', () => {
       expect(local).toEqual(['09:00', '10:00', '11:00']);
     },
   );
+});
+
+describe('computeSlots: horario pasada la medianoche', () => {
+  const tz = 'America/Santiago';
+  const night = {
+    date: '2026-11-02', // lunes, UTC-3
+    timezone: tz,
+    opensAt: '21:00',
+    closesAt: '01:00',
+    durationMin: 60,
+    busy: [],
+    now: new Date('2026-10-01T00:00:00Z'),
+  };
+  const local = (slots: Date[]) =>
+    slots.map((d) =>
+      DateTime.fromJSDate(d, { zone: tz }).toFormat('ccc HH:mm', {
+        locale: 'en',
+      }),
+    );
+
+  it('la jornada sigue hasta el cierre del día siguiente', () => {
+    expect(local(computeSlots(night))).toEqual([
+      'Mon 21:00',
+      'Mon 22:00',
+      'Mon 23:00',
+      'Tue 00:00',
+    ]);
+  });
+
+  it('cerrar a las 00:00 deja la última hora de 23:00 a 00:00', () => {
+    expect(local(computeSlots({ ...night, closesAt: '00:00' }))).toEqual([
+      'Mon 21:00',
+      'Mon 22:00',
+      'Mon 23:00',
+    ]);
+  });
+
+  it('una reserva de madrugada ocupa su hora', () => {
+    const slots = computeSlots({
+      ...night,
+      busy: [
+        {
+          startsAt: new Date('2026-11-03T03:00:00Z'), // martes 00:00
+          endsAt: new Date('2026-11-03T04:00:00Z'),
+        },
+      ],
+    });
+    expect(local(slots)).not.toContain('Tue 00:00');
+    expect(slots).toHaveLength(3);
+  });
+
+  it('con almuerzo después de la medianoche', () => {
+    const slots = computeSlots({
+      ...night,
+      closesAt: '03:00',
+      breakStartsAt: '00:00',
+      breakEndsAt: '01:00',
+    });
+    expect(local(slots)).toEqual([
+      'Mon 21:00',
+      'Mon 22:00',
+      'Mon 23:00',
+      'Tue 01:00',
+      'Tue 02:00',
+    ]);
+  });
+
+  it('24 horas: de la apertura a la misma hora del día siguiente', () => {
+    const slots = computeSlots({
+      ...night,
+      opensAt: '00:00',
+      closesAt: '00:00',
+    });
+    expect(slots).toHaveLength(24);
+    expect(local(slots).at(-1)).toBe('Mon 23:00');
+  });
+
+  // En Chile la hora cambia a medianoche: la noche del cambio tiene una hora
+  // más o una menos, y la jornada sigue cerrando a las 02:00 del reloj
+  it.each([
+    ['2026-04-04', 'una hora más', 7],
+    ['2026-09-05', 'una hora menos', 5],
+  ])('la noche del %s (%s) cierra a las 02:00 hora local', (date, _, count) => {
+    const slots = computeSlots({
+      ...night,
+      date,
+      opensAt: '20:00',
+      closesAt: '02:00',
+      now: new Date('2026-01-01T00:00:00Z'),
+    });
+    expect(slots).toHaveLength(count);
+    const end = DateTime.fromJSDate(slots.at(-1)!, { zone: tz }).plus({
+      hours: 1,
+    });
+    expect(end.toFormat('HH:mm')).toBe('02:00');
+  });
 });

@@ -9,7 +9,7 @@ import {
   PERMISSIONS_LIST as PANEL_PERMISSIONS,
   roleCan,
 } from '../../frontend/src/lib/permissions';
-import { dayError } from '../../frontend/src/lib/hours';
+import { dayError, weekError } from '../../frontend/src/lib/hours';
 import { mapsUrl as frontendMapsUrl } from '../../frontend/src/lib/maps';
 import {
   bookingAmounts as frontendBookingAmounts,
@@ -33,7 +33,10 @@ import {
   MIN_CHARGE,
   ORDER_TTL_MIN,
 } from './bookings/charges.service';
-import { dayHoursError } from './working-hours/dto/set-working-hours.dto';
+import {
+  dayHoursError,
+  weekHoursError,
+} from './working-hours/dto/set-working-hours.dto';
 import { mapsUrl, whatsappUrl } from './notifications/notifications.service';
 
 // Reglas que están dos veces, en el backend y en el panel: el panel avisa antes
@@ -220,11 +223,71 @@ describe('reglas repetidas en el frontend', () => {
       ['almuerzo justo al cerrar', day('09:00', '18:00', ['17:00', '18:00'])],
       ['almuerzo antes de abrir', day('09:00', '18:00', ['08:00', '10:00'])],
       ['almuerzo después de cerrar', day('09:00', '18:00', ['17:30', '19:00'])],
+      ['cierra a medianoche', day('18:00', '00:00')],
+      ['cierra de madrugada', day('18:00', '01:30')],
+      ['cierra a las 06:00', day('20:00', '06:00')],
+      ['cierra pasadas las 06:00', day('20:00', '06:05')],
+      ['24 horas', day('00:00', '00:00')],
+      [
+        'almuerzo pasada la medianoche',
+        day('18:00', '04:00', ['00:30', '01:00']),
+      ],
+      [
+        'almuerzo que cruza la medianoche',
+        day('18:00', '04:00', ['23:30', '00:30']),
+      ],
+      [
+        'almuerzo después del cierre de madrugada',
+        day('18:00', '02:00', ['01:30', '02:30']),
+      ],
+      [
+        'almuerzo de madrugada al revés',
+        day('18:00', '04:00', ['01:00', '23:00']),
+      ],
     ])('%s: los dos dicen lo mismo', (_, { panel, api }) => {
       const fromApi = dayHoursError(api);
       // El panel lo muestra a continuación del día ("Lunes: la hora...")
       const expected = fromApi && fromApi[0].toLowerCase() + fromApi.slice(1);
       expect(dayError(panel)).toBe(expected);
+    });
+  });
+
+  describe('weekError del horario y weekHoursError de la API', () => {
+    const d = (weekday: number, opensAt: string, closesAt: string) => ({
+      weekday,
+      opensAt,
+      closesAt,
+    });
+    it.each([
+      ['sin madrugada', [d(1, '09:00', '18:00'), d(2, '09:00', '18:00')]],
+      [
+        'cierra antes de que abra el siguiente',
+        [d(1, '18:00', '02:00'), d(2, '09:00', '18:00')],
+      ],
+      [
+        'cierra justo cuando abre el siguiente',
+        [d(1, '18:00', '02:00'), d(2, '02:00', '18:00')],
+      ],
+      [
+        'cierra después de que abre el siguiente',
+        [d(1, '18:00', '05:00'), d(2, '04:00', '18:00')],
+      ],
+      [
+        'el sábado pasa al domingo',
+        [d(6, '18:00', '05:00'), d(0, '04:00', '18:00')],
+      ],
+      ['el día siguiente cerrado', [d(1, '18:00', '05:00')]],
+      ['24 horas seguidas', [d(1, '00:00', '00:00'), d(2, '00:00', '00:00')]],
+    ])('%s: los dos dicen lo mismo', (_, week) => {
+      expect(weekError(week)).toBe(weekHoursError(week));
+    });
+
+    it('avisa del cruce', () => {
+      expect(
+        weekHoursError([d(6, '18:00', '05:00'), d(0, '04:00', '18:00')]),
+      ).toBe(
+        'El sábado cierra a las 05:00 del día siguiente, después de que abre el domingo',
+      );
     });
   });
 });

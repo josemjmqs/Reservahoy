@@ -22,6 +22,7 @@ import { PrismaService } from '../prisma/prisma.service';
 import { ChargesService } from '../bookings/charges.service';
 import { detectImageType } from '../storage/image-type';
 import { kindFeatures } from '../business/kind-features';
+import { agendaRange } from './agenda-day';
 import { gridDay } from './agenda-grid';
 
 // Fotos que se pueden mandar en el correo de "servicio listo"
@@ -106,6 +107,15 @@ export class AgendaService {
     return { businessId: m.businessId, timezone: m.timezone, memberId };
   }
 
+  // Horarios de todo el negocio, para saber dónde empieza cada día de la
+  // Agenda (agendaRange)
+  private hours(businessId: string) {
+    return this.prisma.workingHours.findMany({
+      where: { member: { businessId } },
+      select: { weekday: true, opensAt: true, closesAt: true },
+    });
+  }
+
   async list(userId: string, from: string, to: string, requested?: string) {
     const { businessId, timezone, memberId } = await this.scope(
       userId,
@@ -130,11 +140,13 @@ export class AgendaService {
       );
     }
 
+    // Cada día es su jornada, que puede pasar la medianoche (agenda-day.ts)
+    const range = agendaRange(from, to, timezone, await this.hours(businessId));
     const bookings = await this.prisma.booking.findMany({
       where: {
         businessId,
         ...(memberId && { memberId }),
-        startsAt: { gte: start.toJSDate(), lte: end.toJSDate() },
+        startsAt: { gte: range.start, lt: range.end },
       },
       orderBy: { startsAt: 'asc' },
       select: BOOKING_SELECT,
@@ -150,9 +162,15 @@ export class AgendaService {
   // profesional solo ve la suya
   async grid(userId: string, date: string) {
     const { businessId, timezone, memberId } = await this.scope(userId);
-    const day = DateTime.fromISO(date, { zone: timezone }).startOf('day');
-    const dayStart = day.toJSDate();
-    const dayEnd = day.plus({ days: 1 }).toJSDate();
+    const day = DateTime.fromISO(date, { zone: timezone });
+    // De 00:00 a 00:00, o corrido si un horario pasa la medianoche
+    const window = agendaRange(
+      date,
+      date,
+      timezone,
+      await this.hours(businessId),
+    );
+    const { start: dayStart, end: dayEnd } = window;
     const onDay = {
       status: { not: BookingStatus.CANCELLED },
       startsAt: { gte: dayStart, lt: dayEnd },
@@ -198,6 +216,7 @@ export class AgendaService {
       ...gridDay({
         date,
         timezone,
+        window,
         members,
         hours,
         blocks,

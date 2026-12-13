@@ -13,6 +13,7 @@ import { PrismaService } from '../prisma/prisma.service';
 import {
   dayHoursError,
   SetWorkingHoursDto,
+  weekHoursError,
 } from './dto/set-working-hours.dto';
 
 @Injectable()
@@ -60,6 +61,8 @@ export class WorkingHoursService {
       const error = dayHoursError(d);
       if (error) throw new BadRequestException(error);
     }
+    const weekError = weekHoursError(dto.days);
+    if (weekError) throw new BadRequestException(weekError);
 
     await this.prisma.$transaction([
       this.prisma.workingHours.deleteMany({ where: { memberId } }),

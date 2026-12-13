@@ -7,7 +7,7 @@ import { api } from '@/lib/api';
 import { can, isOwner, useMe, useVocabulary } from '@/lib/me';
 import { Button, Select } from '@/components/ui';
 import { TimePicker } from '@/components/TimePicker';
-import { dayError, type DayHours } from '@/lib/hours';
+import { dayError, weekError, type DayHours } from '@/lib/hours';
 import type { TeamMember, WorkingHour } from '@/lib/types';
 
 // Orden de la semana para mostrar: lunes primero (weekday 0 = domingo)
@@ -152,7 +152,7 @@ function HoursContent() {
         return null;
       }
     }
-    return open.map(({ weekday }) => {
+    const week = open.map(({ weekday }) => {
       const day = days[weekday];
       return {
         weekday,
@@ -162,6 +162,13 @@ function HoursContent() {
         breakEndsAt: day.hasBreak ? day.breakEndsAt : null,
       };
     });
+    // Un cierre de madrugada no puede pasar la apertura del día siguiente
+    const problem = weekError(week);
+    if (problem) {
+      setError(`${problem}.`);
+      return null;
+    }
+    return week;
   }
 
   // Pone este horario en todos los que atienden (las canchas suelen tener el

@@ -23,6 +23,7 @@ import { BookingProductDto, CreateBookingDto } from './dto/create-booking.dto';
 import { NotificationsService } from '../notifications/notifications.service';
 import { newBookingPush } from '../push/push-message';
 import { PushService } from '../push/push.service';
+import { NEXT_DAY_CLOSE_MAX } from '../working-hours/overnight';
 import { bookingAmounts, ChargesService, HOLD_MS } from './charges.service';
 
 @Injectable()
@@ -129,23 +130,30 @@ export class BookingsService {
     }
 
     const startsAt = new Date(dto.startsAt);
-    const day = DateTime.fromJSDate(startsAt, { zone: business.timezone });
-    const date = day.toISODate()!;
+    // La hora puede ser de la jornada que abrió ese día o, de madrugada, de la
+    // del día anterior que pasa la medianoche (docs/plan-medianoche.md)
+    const local = DateTime.fromJSDate(startsAt, { zone: business.timezone });
+    const dates = [local.toISODate()!];
+    if (local.toFormat('HH:mm') < NEXT_DAY_CLOSE_MAX) {
+      dates.push(local.minus({ days: 1 }).toISODate()!);
+    }
+    const isFree = async (id: string) => {
+      for (const date of dates) {
+        const slots = await this.availability.slotsForMember(
+          id,
+          business.id,
+          business.timezone,
+          date,
+          durationMin,
+          stepMin,
+        );
+        if (slots.includes(startsAt.toISOString())) return true;
+      }
+      return false;
+    };
     let memberId: string | null = null;
-
     for (const c of dto.memberId ? candidates : shuffle(candidates)) {
-      const slots = await this.availability.slotsForMember(
-        c.id,
-        business.id,
-        business.timezone,
-        date,
-        day.weekday % 7,
-        day.startOf('day').toJSDate(),
-        day.endOf('day').toJSDate(),
-        durationMin,
-        stepMin,
-      );
-      if (slots.includes(startsAt.toISOString())) {
+      if (await isFree(c.id)) {
         memberId = c.id;
         break;
       }
