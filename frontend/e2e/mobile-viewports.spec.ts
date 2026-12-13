@@ -218,7 +218,7 @@ async function bookingForm(page: Page) {
 // cabe en la pantalla
 async function agendaGrid(page: Page) {
   await page.goto(`/dashboard/agenda?date=${booking.date}`);
-  await page.getByRole("button", { name: "Grilla" }).click();
+  await page.getByRole("button", { name: "Grilla", exact: true }).click();
   const grid = page.getByRole("region", { name: /^Grilla del día/ });
   await expect(grid).toBeVisible();
   await check(page, "Agenda en grilla");
@@ -227,6 +227,9 @@ async function agendaGrid(page: Page) {
     grid.getByRole("button", { name: new RegExp(customer) }),
     "Reserva desde la grilla",
   );
+  // La vista elegida queda en el equipo: de vuelta a la lista
+  await page.getByRole("button", { name: "Lista", exact: true }).click();
+  await expect(grid).toHaveCount(0);
 }
 
 async function agendaDialogs(page: Page) {

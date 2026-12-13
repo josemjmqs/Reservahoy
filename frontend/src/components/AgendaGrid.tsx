@@ -6,7 +6,7 @@
 // gris rayado. Solo dibuja lo que trae GET /agenda/grid: el rango y lo
 // cerrado los calcula el backend. Tocar una reserva abre su tarjeta, con sus
 // botones (onOpen: la página la muestra en BookingSheet)
-import type { CSSProperties } from "react";
+import { useEffect, useRef, type CSSProperties } from "react";
 import { formatTime } from "@/lib/format";
 import { useVocabulary } from "@/lib/me";
 import { AGENDA_TZ, isUnpaid } from "@/lib/agenda";
@@ -72,15 +72,41 @@ function closedParts(spans: Span[], from: number, to: number) {
   return parts;
 }
 
+// Desde la media hora anterior a la primera apertura hasta la siguiente al
+// último cierre. La zona de Chile se corre en horas enteras, así que la media
+// hora en UTC es también la media hora local
+const gridStart = (range: Span) =>
+  Math.floor(ms(range.start) / HALF_HOUR) * HALF_HOUR;
+const gridEnd = (range: Span) =>
+  Math.ceil(ms(range.end) / HALF_HOUR) * HALF_HOUR;
+
 export function AgendaGrid({
   data,
+  now,
   onOpen,
 }: {
   data: AgendaGridData;
+  // Solo si el día es hoy: la línea de la hora actual
+  now?: Date;
   onOpen: (booking: AgendaBooking) => void;
 }) {
   const v = useVocabulary();
   const { range, members, bookings } = data;
+  const section = useRef<HTMLElement>(null);
+  // Hoy, al abrir el día, la grilla baja hasta la hora actual (dos filas
+  // antes, para ver lo que acaba de pasar). Una vez por día: la recarga de
+  // cada 30 segundos no la mueve de donde la dejó quien mira
+  const scrolledFor = useRef<string | null>(null);
+  const nowMs = now?.getTime();
+  useEffect(() => {
+    const el = section.current;
+    if (!el || !range || nowMs === undefined) return;
+    if (scrolledFor.current === range.start) return;
+    scrolledFor.current = range.start;
+    const from = gridStart(range);
+    if (nowMs < from || nowMs > gridEnd(range)) return;
+    el.scrollTop = Math.max(0, (nowMs - from) * PX_PER_MS - ROW_PX * 2);
+  }, [range, nowMs]);
 
   if (!range || members.length === 0) {
     return (
@@ -90,11 +116,8 @@ export function AgendaGrid({
     );
   }
 
-  // Desde la media hora anterior a la primera apertura hasta la siguiente al
-  // último cierre. La zona de Chile se corre en horas enteras, así que la
-  // media hora en UTC es también la media hora local
-  const from = Math.floor(ms(range.start) / HALF_HOUR) * HALF_HOUR;
-  const to = Math.ceil(ms(range.end) / HALF_HOUR) * HALF_HOUR;
+  const from = gridStart(range);
+  const to = gridEnd(range);
   const height = (to - from) * PX_PER_MS;
   const rows = Array.from(
     { length: (to - from) / HALF_HOUR },
@@ -110,6 +133,9 @@ export function AgendaGrid({
     backgroundPosition: `0 ${hourOffset}px, 0 0`,
   };
   const top = (t: number) => (t - from) * PX_PER_MS;
+  // La hora actual, si cae dentro de la grilla
+  const nowTop =
+    nowMs !== undefined && nowMs >= from && nowMs <= to ? top(nowMs) : null;
 
   return (
     // Se desliza dentro de su caja, de lado y hacia abajo (como mucho el alto
@@ -121,6 +147,7 @@ export function AgendaGrid({
     // pantalla, para ver más agendas sin deslizar (como WIDE_SECTION de
     // ServicePicker)
     <section
+      ref={section}
       aria-label={`Grilla del día por ${v.member.toLowerCase()}`}
       className={`max-h-[75dvh] max-w-full overflow-auto lg:max-w-none overscroll-x-contain rounded-card border border-line bg-white scroll-pl-14 pointer-coarse:snap-x pointer-coarse:snap-mandatory ${WIDE}`}
       style={{ "--cols": members.length } as CSSProperties}
@@ -164,6 +191,16 @@ export function AgendaGrid({
               </span>
             );
           })}
+          {/* La hora actual, sobre la de la fila */}
+          {nowTop !== null && (
+            <span
+              data-now-label=""
+              className="time absolute right-1 z-[1] -translate-y-1/2 rounded-[4px] bg-red-600 px-1 text-xs text-white"
+              style={{ top: nowTop }}
+            >
+              {time(new Date(nowMs!).toISOString())}
+            </span>
+          )}
         </div>
 
         {members.map((m) => (
@@ -173,6 +210,16 @@ export function AgendaGrid({
             className="relative snap-start border-l border-line"
             style={{ height, ...lines }}
           >
+            {/* La hora actual cruza todas las columnas, sobre lo cerrado y
+                bajo las reservas, que se siguen pudiendo tocar */}
+            {nowTop !== null && (
+              <div
+                data-now=""
+                aria-hidden
+                className="pointer-events-none absolute inset-x-0 z-[1] h-0.5 -translate-y-1/2 bg-red-600"
+                style={{ top: nowTop }}
+              />
+            )}
             {closedParts(m.spans, from, to).map((p) => (
               <div
                 key={`closed-${p.start}`}
@@ -216,7 +263,7 @@ export function AgendaGrid({
                           : ""
                     }`}
                     onClick={() => onOpen(b)}
-                    className={`absolute inset-x-1 cursor-pointer overflow-hidden rounded-[6px] border border-l-[3px] px-1.5 py-1 text-left leading-tight transition-shadow hover:shadow-float focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-accent ${
+                    className={`absolute inset-x-1 z-[2] cursor-pointer overflow-hidden rounded-[6px] border border-l-[3px] px-1.5 py-1 text-left leading-tight transition-shadow hover:shadow-float focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-accent ${
                       unpaid ? UNPAID : TONE[b.status]
                     }`}
                     style={{

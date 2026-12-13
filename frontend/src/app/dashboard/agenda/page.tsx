@@ -40,12 +40,31 @@ const fetchAgenda = (date: string, memberId: string) =>
 const fetchGrid = (date: string) =>
   api<AgendaGridData>(`/agenda/grid?date=${date}`);
 
-// Lista o grilla (docs/plan-agenda-grilla.md): por ahora la lista por defecto
+// Lista o grilla (docs/plan-agenda-grilla.md). Sin elección, la grilla con
+// GRID_DEFAULT_FROM agendas o más (un club de canchas) y si no la lista; la
+// elección queda guardada en este equipo
 const VIEWS = [
   { key: "list", label: "Lista" },
   { key: "grid", label: "Grilla" },
 ] as const;
 type View = (typeof VIEWS)[number]["key"];
+const GRID_DEFAULT_FROM = 3;
+const VIEW_KEY = "reservahoy.agendaView";
+
+function storedView(): View | null {
+  try {
+    const v = localStorage.getItem(VIEW_KEY);
+    return v === "list" || v === "grid" ? v : null;
+  } catch {
+    return null; // sin localStorage (modo privado antiguo): sin recordar
+  }
+}
+
+function storeView(v: View) {
+  try {
+    localStorage.setItem(VIEW_KEY, v);
+  } catch {}
+}
 
 const fetchNext = (memberId: string) =>
   api<{ booking: AgendaBooking | null }>(
@@ -61,7 +80,9 @@ function AgendaContent() {
   const [bookings, setBookings] = useState<AgendaBooking[]>([]);
   const [members, setMembers] = useState<TeamMember[]>([]);
   const [memberId, setMemberId] = useState(""); // "" = todos
-  const [view, setView] = useState<View>("list");
+  // La lista de quienes atienden ya llegó (decide la vista por defecto)
+  const [membersReady, setMembersReady] = useState(false);
+  const [chosenView, setChosenView] = useState<View | null>(storedView);
   const [grid, setGrid] = useState<AgendaGridData | null>(null);
   // Reserva de la grilla con su tarjeta abierta. Se busca en cada carga: al
   // cambiarla se ve como quedó, y si sale de la grilla (se canceló) se cierra
@@ -92,7 +113,16 @@ function AgendaContent() {
   // La grilla, para quien ve la agenda de todos y con más de una agenda: el
   // profesional tiene una sola columna, que es la lista
   const canGrid = wholeAgenda && members.length > 1;
+  const view =
+    chosenView ?? (members.length >= GRID_DEFAULT_FROM ? "grid" : "list");
   const gridView = canGrid && view === "grid";
+  // Quien ve la agenda de todos carga el día recién con la lista de quienes
+  // atienden: si no, mostraría la lista y enseguida la grilla
+  const ready = !wholeAgenda || membersReady;
+  function chooseView(v: View) {
+    setChosenView(v);
+    storeView(v);
+  }
 
   // Hoy, las reservas que ya terminaron bajan a "Ya pasaron"; las en curso
   // siguen arriba. Otros días se muestran todas juntas, por hora
@@ -103,7 +133,7 @@ function AgendaContent() {
   const past = isToday ? bookings.filter(hasEnded) : [];
 
   // La próxima reserva (de otro día) se muestra si hoy no queda ninguna por venir
-  const showNext = !gridView && isToday && upcoming.length === 0;
+  const showNext = ready && !gridView && isToday && upcoming.length === 0;
 
   const load = useCallback(async () => {
     try {
@@ -129,7 +159,8 @@ function AgendaContent() {
     api<TeamMember[]>("/members")
       // Para filtrar, solo quienes atienden (no el dueño de unas canchas)
       .then((list) => setMembers(list.filter((m) => m.active && m.bookable)))
-      .catch(() => {});
+      .catch(() => {})
+      .finally(() => setMembersReady(true));
   }, [wholeAgenda]);
 
   // Se vuelven a leer con cada carga de la agenda (también la automática):
@@ -149,6 +180,7 @@ function AgendaContent() {
 
   useEffect(() => {
     // al cambiar de día, ignora la respuesta del día anterior si llega tarde
+    if (!ready) return;
     let stale = false;
     (gridView
       ? fetchGrid(date).then((g) => {
@@ -170,7 +202,7 @@ function AgendaContent() {
     return () => {
       stale = true;
     };
-  }, [date, memberId, gridView]);
+  }, [date, memberId, gridView, ready]);
 
   useEffect(() => {
     if (!showNext) return;
@@ -326,7 +358,7 @@ function AgendaContent() {
                 key={o.key}
                 type="button"
                 aria-pressed={view === o.key}
-                onClick={() => setView(o.key)}
+                onClick={() => chooseView(o.key)}
                 className={`inline-flex h-10 min-w-0 items-center rounded-[calc(var(--radius-control)_-_4px)] px-4 text-sm font-medium transition-colors sm:h-8 ${
                   view === o.key
                     ? "bg-white text-ink ring-1 ring-line"
@@ -447,7 +479,13 @@ function AgendaContent() {
       )}
 
       {gridView ? (
-        grid && <AgendaGrid data={grid} onOpen={(b) => setOpenId(b.id)} />
+        grid && (
+          <AgendaGrid
+            data={grid}
+            now={isToday ? now : undefined}
+            onOpen={(b) => setOpenId(b.id)}
+          />
+        )
       ) : (
         <ul className="divide-y divide-gray-200 rounded-card border border-line bg-white">
           {upcoming.map(renderBooking)}
