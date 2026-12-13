@@ -7,7 +7,7 @@ import {
 import { closeDb, createAccountToken, deleteBusinessBySlug } from "./db";
 import { workdayFrom, zonedTime } from "./helpers";
 
-// La Agenda en grilla (docs/plan-agenda-grilla.md, PR 3): una columna por
+// La Agenda en grilla (docs/plan-agenda-grilla.md): una columna por
 // cancha, cada reserva a su hora, lo cerrado (almuerzo) y los bloqueos en gris
 // y sin las canceladas. Un negocio de canchas propio, creado por la API, para
 // conocer exacto su horario y sus reservas
@@ -139,14 +139,10 @@ test("la grilla muestra una columna por cancha, las reservas a su hora y lo cerr
   await page.context().addCookies((await owner.storageState()).cookies);
   await page.goto(`/dashboard/agenda?date=${date}`);
 
-  // Parte en la lista (por ahora es la vista por defecto), con la cancelada
-  await expect(page.getByRole("button", { name: "Lista" })).toHaveAttribute(
-    "aria-pressed",
-    "true",
-  );
-  await expect(page.getByText("Beto Cancelado").first()).toBeVisible();
-
-  await page.getByRole("button", { name: "Grilla" }).click();
+  // Con tres canchas o más parte en la grilla, sin haberla elegido
+  await expect(
+    page.getByRole("button", { name: "Grilla", exact: true }),
+  ).toHaveAttribute("aria-pressed", "true");
   const grid = page.getByRole("region", { name: "Grilla del día por cancha" });
   await expect(grid).toBeVisible();
   // En la grilla las columnas reemplazan el filtro
@@ -205,10 +201,68 @@ test("la grilla muestra una columna por cancha, las reservas a su hora y lo cerr
   await expect(grid).not.toContainText("Beto Cancelado");
   await expect(grid).toContainText("Carla Grilla");
 
-  // Volver a la lista
-  await page.getByRole("button", { name: "Lista" }).click();
+  // Volver a la lista, con la cancelada; la elección queda en este equipo
+  await page.getByRole("button", { name: "Lista", exact: true }).click();
   await expect(grid).toHaveCount(0);
   await expect(page.getByText("Beto Cancelado").first()).toBeVisible();
+  await page.reload();
+  await expect(
+    page.getByRole("button", { name: "Lista", exact: true }),
+  ).toHaveAttribute("aria-pressed", "true");
+  await expect(page.getByText("Beto Cancelado").first()).toBeVisible();
+  await expect(grid).toHaveCount(0);
+});
+
+test("hoy, una línea marca la hora y la grilla parte mostrándola", async ({
+  page,
+}) => {
+  // El navegador cree que es ese día a las 15:10 (la Agenda abre en hoy)
+  await page.clock.install({ time: zonedTime(date, "15:10") });
+  await page.context().addCookies((await owner.storageState()).cookies);
+  await page.goto("/dashboard/agenda");
+  const grid = page.getByRole("region", { name: "Grilla del día por cancha" });
+  await expect(grid).toBeVisible();
+
+  // Una línea por cancha, a 6 h 10 min de las 09:00, y la hora en la columna
+  // de las horas
+  const lines = grid.locator("[data-now]");
+  await expect(lines).toHaveCount(3);
+  const col = (await grid.locator("[data-member]").first().boundingBox())!;
+  const line = (await lines.first().boundingBox())!;
+  const expected = (370 / 30) * ROW_PX;
+  expect(Math.abs(line.y + line.height / 2 - col.y - expected)).toBeLessThan(1);
+  await expect(grid.locator("[data-now-label]")).toHaveText("15:10");
+
+  // Bajó sola hasta la hora: la línea se ve sin desplazar
+  expect(await grid.evaluate((el) => el.scrollTop)).toBeGreaterThan(0);
+  await expect(lines.first()).toBeInViewport();
+
+  // Otro día no hay línea
+  await page.goto(`/dashboard/agenda?date=${workdayFrom(21)}`);
+  await expect(grid).toBeVisible();
+  await expect(grid.locator("[data-now]")).toHaveCount(0);
+});
+
+test("con menos de tres agendas la Agenda parte en la lista", async ({
+  page,
+}) => {
+  // La Cancha 3 desactivada por un rato: quedan dos agendas
+  const patch = (active: boolean) =>
+    owner.patch(`/members/${courts["Cancha 3"]}`, { data: { active } });
+  expect((await patch(false)).ok()).toBe(true);
+  try {
+    await page.context().addCookies((await owner.storageState()).cookies);
+    await page.goto(`/dashboard/agenda?date=${date}`);
+    await expect(
+      page.getByRole("button", { name: "Lista", exact: true }),
+    ).toHaveAttribute("aria-pressed", "true");
+    await expect(page.getByText("Ana Grilla").first()).toBeVisible();
+    await expect(
+      page.getByRole("region", { name: /^Grilla del día/ }),
+    ).toHaveCount(0);
+  } finally {
+    expect((await patch(true)).ok()).toBe(true);
+  }
 });
 
 test("desde la grilla se abre la tarjeta de una reserva y se marca Jugada o se cancela", async ({
@@ -216,7 +270,7 @@ test("desde la grilla se abre la tarjeta de una reserva y se marca Jugada o se c
 }) => {
   await page.context().addCookies((await owner.storageState()).cookies);
   await page.goto(`/dashboard/agenda?date=${date}`);
-  await page.getByRole("button", { name: "Grilla" }).click();
+  await page.getByRole("button", { name: "Grilla", exact: true }).click();
   const grid = page.getByRole("region", { name: "Grilla del día por cancha" });
   const block = (name: string) =>
     grid.getByRole("button", { name: new RegExp(name) });
@@ -268,7 +322,7 @@ test("en un computador la grilla usa el ancho de la pantalla para ver todas las 
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.context().addCookies((await owner.storageState()).cookies);
   await page.goto(`/dashboard/agenda?date=${date}`);
-  await page.getByRole("button", { name: "Grilla" }).click();
+  await page.getByRole("button", { name: "Grilla", exact: true }).click();
   const grid = page.getByRole("region", { name: "Grilla del día por cancha" });
   await expect(grid.getByRole("heading", { level: 3 })).toHaveCount(6);
   const main = (await page.getByRole("main").boundingBox())!;
@@ -294,7 +348,7 @@ test.describe("en un teléfono", () => {
   }) => {
     await page.context().addCookies((await owner.storageState()).cookies);
     await page.goto(`/dashboard/agenda?date=${date}`);
-    await page.getByRole("button", { name: "Grilla" }).click();
+    await page.getByRole("button", { name: "Grilla", exact: true }).click();
     const grid = page.getByRole("region", {
       name: "Grilla del día por cancha",
     });
@@ -342,7 +396,7 @@ test("un día sin horario ni reservas lo dice", async ({ page }) => {
   }
   await page.context().addCookies((await owner.storageState()).cookies);
   await page.goto(`/dashboard/agenda?date=${workdayFrom(30)}`);
-  await page.getByRole("button", { name: "Grilla" }).click();
+  await page.getByRole("button", { name: "Grilla", exact: true }).click();
   await expect(
     page.getByText("Este día no hay horario ni reservas."),
   ).toBeVisible();
