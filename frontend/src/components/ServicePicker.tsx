@@ -273,9 +273,12 @@ export function ServicePicker({
 // desvanece en el borde del lado donde hay más botones (`ChipRow`), lo que dice
 // que se puede deslizar aunque el borde caiga entre dos botones. No ensancha la
 // página: lo que no cabe se desliza dentro de ella. Con mouse se acomodan en
-// varias filas (deslizar de lado no se descubre)
+// varias filas (deslizar de lado no se descubre). Va con `relative`: el texto
+// para lectores de pantalla de un botón (`sr-only`, absoluto) toma de
+// referencia la fila, así uno que queda fuera de la vista se recorta con ella;
+// si no, ensanchaba la página
 const ROW =
-  "flex flex-wrap gap-2 pointer-coarse:flex-nowrap pointer-coarse:overflow-x-auto pointer-coarse:[scrollbar-width:none] pointer-coarse:*:shrink-0 pointer-coarse:[&::-webkit-scrollbar]:hidden data-[fade=end]:[mask-image:linear-gradient(to_right,#000_calc(100%-3rem),transparent)] data-[fade=start]:[mask-image:linear-gradient(to_left,#000_calc(100%-3rem),transparent)] data-[fade=both]:[mask-image:linear-gradient(to_right,transparent,#000_3rem,#000_calc(100%-3rem),transparent)]";
+  "relative flex flex-wrap gap-2 pointer-coarse:flex-nowrap pointer-coarse:overflow-x-auto pointer-coarse:[scrollbar-width:none] pointer-coarse:*:shrink-0 pointer-coarse:[&::-webkit-scrollbar]:hidden data-[fade=end]:[mask-image:linear-gradient(to_right,#000_calc(100%-3rem),transparent)] data-[fade=start]:[mask-image:linear-gradient(to_left,#000_calc(100%-3rem),transparent)] data-[fade=both]:[mask-image:linear-gradient(to_right,transparent,#000_3rem,#000_calc(100%-3rem),transparent)]";
 
 // Marca en `data-fade` de qué lado de la fila hay botones fuera de la vista
 // (start, end, both; nada si caben todos, como con mouse, que se acomodan en
