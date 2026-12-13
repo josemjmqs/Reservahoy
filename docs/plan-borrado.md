@@ -56,7 +56,7 @@ Los términos y la privacidad prometen que al cerrar un negocio se borra todo en
 
 Un pedido de un cliente llega al negocio (o a contacto@, que se lo reenvía) con su nombre o su correo, casi nunca con la fecha de una reserva: por eso la entrada principal es buscarlo por correo, y la tarjeta de la Agenda es un atajo. En cuatro partes, para que el backend (con su prueba de aislamiento) se revise solo y lo legal vaya cuando el panel ya lo hace:
 
-### PR 2a: backend
+### PR 2a: backend (hecho)
 
 - `GET /customers/lookup?email=` (solo un dueño, `assertOwner`): el cliente del negocio con ese correo (normalizado: trim + minúsculas), con cuántas reservas tiene y cuántas por venir; 404 si no hay. Nunca busca en otros negocios.
 - `POST /customers/:id/erase` (solo un dueño; un cliente de otro negocio, 404), en una transacción:
@@ -67,6 +67,7 @@ Un pedido de un cliente llega al negocio (o a contacto@, que se lo reenvía) con
   - si vuelve a reservar con su correo, queda como un cliente nuevo;
   - borrar uno ya borrado responde lo mismo, sin cambiar nada.
 - Una reserva pasada que quedó activa (sin marcar) se puede seguir completando o cancelando: los correos al cliente se saltan a un cliente borrado (el correo inventado termina en `@invalid`, un dominio reservado que nunca recibe), así no se le escribe a nadie ni rebota en Resend.
+- Está en `backend/src/customers` (`CustomersService`; `erased.ts` con `ERASED_NAME`, `erasedEmail` e `isErasedEmail`, que usa `NotificationsService.send` para saltar a los borrados).
 - Pruebas: `customers.service.int-spec.ts` (la regla, el 409, otro negocio, repetir) y `api-isolation.spec.ts` (`PANEL_ROUTES`: otro negocio 404; profesional y recepción 403).
 
 ### PR 2b: panel, buscar y borrar por correo
