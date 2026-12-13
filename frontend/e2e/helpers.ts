@@ -111,7 +111,7 @@ export async function openSlots(
     member,
     slug = DEMO.slug,
   }: {
-    // la categoría, o la categoría y sus subcategorías: ["Cortes", "Hombre"];
+    // la categoría, o la categoría y sus subcategorías: ["Cortes", "Corto"];
     // [] para un servicio sin categoría
     category: string | string[];
     service: string;

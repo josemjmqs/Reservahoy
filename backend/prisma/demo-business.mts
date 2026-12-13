@@ -148,7 +148,7 @@ export async function createBusiness(prisma: PrismaClient, spec: BusinessSpec) {
     name: string,
     durationMin: number,
     price: number,
-    // la categoría y, si tiene, sus subcategorías: ['Cortes', 'Hombre']
+    // la categoría y, si tiene, sus subcategorías: ['Cortes', 'Corto']
     [category, ...subcategories]: string[],
     memberIds: string[],
     extra: { description?: string; imageKey?: string } = {},
@@ -188,8 +188,8 @@ export async function createBusiness(prisma: PrismaClient, spec: BusinessSpec) {
   ]);
 
   // Estilos de corte con foto, en Cortes después del corte genérico (que va
-  // sin foto), separados en las subcategorías Hombre y Mujer. Las fotos están
-  // en frontend/public/seed/cortes:
+  // sin foto), separados por largo en las subcategorías Corto y "Medio y
+  // largo". Las fotos están en frontend/public/seed/cortes:
   // la API arma la URL con R2_PUBLIC_URL, así que en local se ven con
   // R2_PUBLIC_URL=http://localhost:3001 (sin esa variable, los servicios quedan
   // sin foto) y en producción el workflow de la demo las sube al bucket.
@@ -197,26 +197,26 @@ export async function createBusiness(prisma: PrismaClient, spec: BusinessSpec) {
   // Singh; pompadour, Ahmad Ebadi; rapado, Mitchell Orr; bob, Lu; capas,
   // "Jessie Dee" Dabrowski
   const photo = (file: string) => `seed/cortes/${file}.webp`;
-  await service('Degradado', 45, 14000, [CUTS, 'Hombre'], [camila.id, diego.id], {
+  await service('Degradado', 45, 14000, [CUTS, 'Corto'], [camila.id, diego.id], {
     description:
       'Máquina a los costados que se funde con el largo de arriba. Puede llevar un diseño con navaja.',
     imageKey: photo('degradado'),
   });
-  await service('Pompadour', 50, 16000, [CUTS, 'Hombre'], [camila.id, diego.id], {
+  await service('Pompadour', 50, 16000, [CUTS, 'Corto'], [camila.id, diego.id], {
     description:
       'Volumen hacia atrás arriba y costados cortos. Incluye el peinado con cera o pomada.',
     imageKey: photo('pompadour'),
   });
-  await service('Rapado', 20, 8000, [CUTS, 'Hombre'], [camila.id, diego.id], {
+  await service('Rapado', 20, 8000, [CUTS, 'Corto'], [camila.id, diego.id], {
     description: 'Todo a máquina, al mismo largo o con un leve degradado en la nuca.',
     imageKey: photo('rapado'),
   });
-  await service('Corte bob', 60, 20000, [CUTS, 'Mujer'], [camila.id], {
+  await service('Corte bob', 60, 20000, [CUTS, 'Medio y largo'], [camila.id], {
     description:
       'Recto, a la altura de la mandíbula o del mentón. Incluye lavado y secado.',
     imageKey: photo('bob'),
   });
-  await service('Corte en capas', 60, 22000, [CUTS, 'Mujer'], [camila.id], {
+  await service('Corte en capas', 60, 22000, [CUTS, 'Medio y largo'], [camila.id], {
     description:
       'Para pelo largo: capas que dan movimiento y quitan peso. Incluye lavado y secado.',
     imageKey: photo('capas'),
