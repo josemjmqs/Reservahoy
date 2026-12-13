@@ -24,6 +24,7 @@ import { SupportModule } from './support/support.module';
 import { PushModule } from './push/push.module';
 import { PaymentsModule } from './payments/payments.module';
 import { CustomersModule } from './customers/customers.module';
+import { ExportModule } from './export/export.module';
 
 @Module({
   imports: [
@@ -50,6 +51,7 @@ import { CustomersModule } from './customers/customers.module';
     InvitationsModule,
     SupportModule,
     CustomersModule,
+    ExportModule,
     PushModule,
     PaymentsModule,
   ],
