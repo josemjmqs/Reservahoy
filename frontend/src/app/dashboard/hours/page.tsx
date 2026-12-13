@@ -315,7 +315,9 @@ function HoursContent() {
               )}
               {day.enabled ? (
                 <div className="flex flex-col gap-2">
-                  <div className="flex items-center gap-2">
+                  {/* flex-wrap: "01:00 del día siguiente" no cabe junto a la
+                      apertura en 280 px */}
+                  <div className="flex flex-wrap items-center gap-2">
                     <TimePicker
                       label={`${label}: apertura`}
                       value={day.opensAt}
@@ -326,6 +328,7 @@ function HoursContent() {
                     <TimePicker
                       label={`${label}: cierre`}
                       value={day.closesAt}
+                      opensAt={day.opensAt}
                       disabled={readOnly}
                       onChange={(v) => update(weekday, { closesAt: v })}
                     />

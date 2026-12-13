@@ -8,6 +8,7 @@ import { can, isOwner, useMe, useVocabulary } from "@/lib/me";
 import { formatPrice } from "@/lib/payments";
 import { syncDrafts } from "@/lib/photo-drafts";
 import { AGENDA_TZ as TZ, agendaDay as nextDay } from "@/lib/agenda";
+import { agendaToday } from "@/lib/agenda-day";
 import { AgendaBookingCard } from "@/components/AgendaBookingCard";
 import { AgendaGrid, type AgendaGridData } from "@/components/AgendaGrid";
 import { BookingSheet } from "@/components/BookingSheet";
@@ -66,6 +67,11 @@ function storeView(v: View) {
   } catch {}
 }
 
+// Hora en que empieza cada día de la semana (un horario puede pasar la
+// medianoche: docs/plan-medianoche.md)
+const fetchDayStarts = () =>
+  api<{ dayStarts: string[] }>("/agenda/day-starts").then((r) => r.dayStarts);
+
 const fetchNext = (memberId: string) =>
   api<{ booking: AgendaBooking | null }>(
     `/agenda/next${memberId ? `?memberId=${memberId}` : ""}`,
@@ -73,9 +79,16 @@ const fetchNext = (memberId: string) =>
 
 function AgendaContent() {
   // ?date=YYYY-MM-DD abre ese día (lo usa el enlace del correo de reserva nueva)
-  const initialDate = useSearchParams().get("date");
+  const param = useSearchParams().get("date");
+  const initialDate = param && isDay(param) ? param : null;
+  // Dónde empieza cada día: entre la medianoche y el último cierre de
+  // madrugada, "Hoy" sigue siendo el día anterior. Hasta que llegan, el día
+  // calendario (y la agenda espera: ready)
+  const [dayStarts, setDayStarts] = useState<string[] | null>(null);
+  const [dayStartsReady, setDayStartsReady] = useState(false);
+  const today = (now: Date) => agendaToday(now, TZ, dayStarts);
   const [date, setDate] = useState(
-    initialDate && isDay(initialDate) ? initialDate : iso(new Date()),
+    () => initialDate ?? agendaToday(new Date(), TZ, null),
   );
   const [bookings, setBookings] = useState<AgendaBooking[]>([]);
   const [members, setMembers] = useState<TeamMember[]>([]);
@@ -118,7 +131,7 @@ function AgendaContent() {
   const gridView = canGrid && view === "grid";
   // Quien ve la agenda de todos carga el día recién con la lista de quienes
   // atienden: si no, mostraría la lista y enseguida la grilla
-  const ready = !wholeAgenda || membersReady;
+  const ready = dayStartsReady && (!wholeAgenda || membersReady);
   function chooseView(v: View) {
     setChosenView(v);
     storeView(v);
@@ -127,7 +140,7 @@ function AgendaContent() {
   // Hoy, las reservas que ya terminaron bajan a "Ya pasaron"; las en curso
   // siguen arriba. Otros días se muestran todas juntas, por hora
   const now = new Date();
-  const isToday = date === iso(now);
+  const isToday = date === today(now);
   const hasEnded = (b: AgendaBooking) => new Date(b.endsAt) <= now;
   const upcoming = isToday ? bookings.filter((b) => !hasEnded(b)) : bookings;
   const past = isToday ? bookings.filter(hasEnded) : [];
@@ -153,6 +166,23 @@ function AgendaContent() {
     await load();
     setRefreshing(false);
   }
+
+  useEffect(() => {
+    fetchDayStarts()
+      .then((starts) => {
+        setDayStarts(starts);
+        // Sin ?date=, abre en el día de la Agenda (de madrugada, el anterior)
+        // si quien mira no cambió de día mientras llegaban
+        if (!initialDate) {
+          const calendar = agendaToday(new Date(), TZ, null);
+          setDate((cur) =>
+            cur === calendar ? agendaToday(new Date(), TZ, starts) : cur,
+          );
+        }
+      })
+      .catch(() => {}) // sin ellas, el día calendario, como antes
+      .finally(() => setDayStartsReady(true));
+  }, [initialDate]);
 
   useEffect(() => {
     if (!wholeAgenda) return;
@@ -342,7 +372,7 @@ function AgendaContent() {
           <Button
             variant="secondary"
             className="px-3 sm:px-4"
-            onClick={() => setDate(iso(new Date()))}
+            onClick={() => setDate(today(new Date()))}
           >
             Hoy
           </Button>

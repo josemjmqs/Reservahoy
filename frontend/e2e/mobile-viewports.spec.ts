@@ -244,6 +244,8 @@ async function agendaDialogs(page: Page) {
 async function hoursDialog(page: Page) {
   await page.goto("/dashboard/hours");
   await checkDialog(page, page.getByLabel("Lunes: apertura"), "Elegir hora");
+  // El cierre, con las horas "Del día siguiente" debajo de las 24
+  await checkDialog(page, page.getByLabel("Lunes: cierre"), "Elegir cierre");
 }
 
 for (const width of WIDTHS) {
