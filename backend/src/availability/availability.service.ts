@@ -11,6 +11,7 @@ import { PRODUCT_ORDER } from '../products/product-order';
 import { SERVICE_ORDER } from '../services/service-order';
 import { StorageService } from '../storage/storage.service';
 import { MAX_SERVICES_PER_BOOKING } from './booking-limits';
+import { workingIntervals } from './compute-slots';
 import { findMemberSlots } from './member-slots';
 
 type DayHours = { opensAt: string; closesAt: string };
@@ -49,9 +50,6 @@ export class AvailabilityService {
       memberId,
     );
 
-    const weekday = day.weekday % 7;
-    const dayStart = day.startOf('day').toJSDate();
-    const dayEnd = day.endOf('day').toJSDate();
     const all = new Set<string>();
 
     for (const m of members) {
@@ -60,9 +58,6 @@ export class AvailabilityService {
         business.id,
         business.timezone,
         date,
-        weekday,
-        dayStart,
-        dayEnd,
         durationMin,
         stepMin,
       );
@@ -71,15 +66,13 @@ export class AvailabilityService {
     return { slots: [...all].sort() };
   }
 
-  // Horas libres de un profesional concreto (también la usa bookings)
+  // Horas libres de un profesional concreto en la jornada de `date` (también
+  // la usa bookings)
   async slotsForMember(
     memberId: string,
     businessId: string,
     timezone: string,
     date: string,
-    weekday: number,
-    dayStart: Date,
-    dayEnd: Date,
     durationMin: number,
     stepMin?: number,
   ): Promise<string[]> {
@@ -88,9 +81,6 @@ export class AvailabilityService {
       businessId,
       timezone,
       date,
-      weekday,
-      dayStart,
-      dayEnd,
       durationMin,
       stepMin,
     });
@@ -250,7 +240,7 @@ export class AvailabilityService {
   // profesionales que atienden hoy. No cuenta a quien tiene un bloqueo (suyo o
   // de todo el negocio) que cubre todo su horario de hoy; si nadie atiende, null.
   // El almuerzo no corta el rango: es un resumen, las horas reales las da
-  // getSlots
+  // getSlots. Un cierre del día siguiente ("18:00 a 01:00") es el último
   async todayHours(
     business: { slug: string; timezone: string },
     memberIds: string[],
@@ -260,9 +250,9 @@ export class AvailabilityService {
     return today.hours;
   }
 
-  // Lo mismo que todayHours para cada uno de los próximos `days` días (desde
-  // hoy, en la zona del negocio), con dos consultas en total. La página pública
-  // marca como cerrados los días sin horario
+  // Lo que todayHours para cada uno de los próximos `days` días (desde hoy, en
+  // la zona del negocio), con dos consultas en total. La página pública marca
+  // como cerrados los días sin horario
   async dailyHours(
     business: { slug: string; timezone: string },
     memberIds: string[],
@@ -290,7 +280,8 @@ export class AvailabilityService {
           this.prisma.timeBlock.findMany({
             where: {
               business: { slug: business.slug },
-              startsAt: { lt: today.plus({ days }).toJSDate() },
+              // La última jornada puede terminar al día siguiente
+              startsAt: { lt: today.plus({ days: days + 1 }).toJSDate() },
               endsAt: { gt: today.toJSDate() },
             },
             select: { memberId: true, startsAt: true, endsAt: true },
@@ -298,30 +289,41 @@ export class AvailabilityService {
         ])
       : [[], []];
     return dates.map((day) => {
-      const at = (hhmm: string) => {
-        const [hour, minute] = hhmm.split(':').map(Number);
-        return day.set({ hour, minute }).toJSDate();
-      };
-      const working = hours.filter(
-        (h) =>
-          h.weekday === day.weekday % 7 &&
-          !blocks.some(
-            (b) =>
-              (b.memberId === null || b.memberId === h.memberId) &&
-              b.startsAt <= at(h.opensAt) &&
-              b.endsAt >= at(h.closesAt),
-          ),
-      );
+      const date = day.toISODate()!;
+      const working = hours
+        .filter((h) => h.weekday === day.weekday % 7)
+        .map((h) => {
+          // De la apertura al cierre, aunque sea del día siguiente
+          const [span] = workingIntervals({
+            date,
+            timezone: business.timezone,
+            opensAt: h.opensAt,
+            closesAt: h.closesAt,
+          });
+          return { ...h, ...span };
+        })
+        .filter(
+          (h) =>
+            !blocks.some(
+              (b) =>
+                (b.memberId === null || b.memberId === h.memberId) &&
+                b.startsAt <= h.startsAt &&
+                b.endsAt >= h.endsAt,
+            ),
+        );
+      const time = (d: Date) => d.getTime();
+      const opens = [...working].sort(
+        (a, b) => time(a.startsAt) - time(b.startsAt),
+      )[0];
+      const closes = [...working].sort(
+        (a, b) => time(b.endsAt) - time(a.endsAt),
+      )[0];
       return {
-        date: day.toISODate()!,
-        // "HH:mm" se ordena igual como texto que como hora
+        date,
         hours: working.length
           ? {
-              opensAt: working.map((h) => h.opensAt).sort()[0],
-              closesAt: working
-                .map((h) => h.closesAt)
-                .sort()
-                .at(-1)!,
+              opensAt: opens.opensAt,
+              closesAt: closes.closesAt,
             }
           : null,
       };
