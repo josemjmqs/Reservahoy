@@ -9,6 +9,7 @@ import { formatPrice } from "@/lib/payments";
 import { syncDrafts } from "@/lib/photo-drafts";
 import { AGENDA_TZ as TZ, agendaDay as nextDay } from "@/lib/agenda";
 import { AgendaBookingCard } from "@/components/AgendaBookingCard";
+import { AgendaGrid, type AgendaGridData } from "@/components/AgendaGrid";
 import { useBookingActions } from "@/components/useBookingActions";
 import { RefreshIcon } from "@/components/icons";
 import { Button, Input } from "@/components/ui";
@@ -35,6 +36,16 @@ const fetchAgenda = (date: string, memberId: string) =>
     `/agenda?from=${date}&to=${date}${memberId ? `&memberId=${memberId}` : ""}`,
   );
 
+const fetchGrid = (date: string) =>
+  api<AgendaGridData>(`/agenda/grid?date=${date}`);
+
+// Lista o grilla (docs/plan-agenda-grilla.md): por ahora la lista por defecto
+const VIEWS = [
+  { key: "list", label: "Lista" },
+  { key: "grid", label: "Grilla" },
+] as const;
+type View = (typeof VIEWS)[number]["key"];
+
 const fetchNext = (memberId: string) =>
   api<{ booking: AgendaBooking | null }>(
     `/agenda/next${memberId ? `?memberId=${memberId}` : ""}`,
@@ -49,6 +60,8 @@ function AgendaContent() {
   const [bookings, setBookings] = useState<AgendaBooking[]>([]);
   const [members, setMembers] = useState<TeamMember[]>([]);
   const [memberId, setMemberId] = useState(""); // "" = todos
+  const [view, setView] = useState<View>("list");
+  const [grid, setGrid] = useState<AgendaGridData | null>(null);
   const [error, setError] = useState("");
   // Aviso tras marcar Completada con el correo de "servicio listo" activado
   const [notice, setNotice] = useState("");
@@ -65,6 +78,18 @@ function AgendaContent() {
   // dueños): se avisan arriba de la agenda hasta resolverlos
   const [unmatched, setUnmatched] = useState<UnmatchedPayment[]>([]);
 
+  // El dueño y recepción (wholeAgenda) eligen profesional: el profesional ve
+  // únicamente su agenda, sin el filtro ni el "Con {nombre}" (ambos aparecen
+  // con más de un miembro). Los pagos sin hora son solo de los dueños
+  const me = useMe();
+  const v = useVocabulary();
+  const owner = isOwner(me);
+  const wholeAgenda = can(me, "wholeAgenda");
+  // La grilla, para quien ve la agenda de todos y con más de una agenda: el
+  // profesional tiene una sola columna, que es la lista
+  const canGrid = wholeAgenda && members.length > 1;
+  const gridView = canGrid && view === "grid";
+
   // Hoy, las reservas que ya terminaron bajan a "Ya pasaron"; las en curso
   // siguen arriba. Otros días se muestran todas juntas, por hora
   const now = new Date();
@@ -74,17 +99,18 @@ function AgendaContent() {
   const past = isToday ? bookings.filter(hasEnded) : [];
 
   // La próxima reserva (de otro día) se muestra si hoy no queda ninguna por venir
-  const showNext = isToday && upcoming.length === 0;
+  const showNext = !gridView && isToday && upcoming.length === 0;
 
   const load = useCallback(async () => {
     try {
-      setBookings(await fetchAgenda(date, memberId));
+      if (gridView) setGrid(await fetchGrid(date));
+      else setBookings(await fetchAgenda(date, memberId));
       setUpdatedAt(new Date().toISOString());
       setError("");
     } catch (e) {
       setError(e instanceof Error ? e.message : "Error inesperado");
     }
-  }, [date, memberId]);
+  }, [date, memberId, gridView]);
 
   // Clic en "Actualizar": el ícono gira mientras carga (la recarga
   // automática no lo hace girar, para no distraer)
@@ -94,13 +120,6 @@ function AgendaContent() {
     setRefreshing(false);
   }
 
-  // El dueño y recepción (wholeAgenda) eligen profesional: el profesional ve
-  // únicamente su agenda, sin el filtro ni el "Con {nombre}" (ambos aparecen
-  // con más de un miembro). Los pagos sin hora son solo de los dueños
-  const me = useMe();
-  const v = useVocabulary();
-  const owner = isOwner(me);
-  const wholeAgenda = can(me, "wholeAgenda");
   useEffect(() => {
     if (!wholeAgenda) return;
     api<TeamMember[]>("/members")
@@ -127,10 +146,16 @@ function AgendaContent() {
   useEffect(() => {
     // al cambiar de día, ignora la respuesta del día anterior si llega tarde
     let stale = false;
-    fetchAgenda(date, memberId)
-      .then((list) => {
+    (gridView
+      ? fetchGrid(date).then((g) => {
+          if (!stale) setGrid(g);
+        })
+      : fetchAgenda(date, memberId).then((list) => {
+          if (!stale) setBookings(list);
+        })
+    )
+      .then(() => {
         if (stale) return;
-        setBookings(list);
         setUpdatedAt(new Date().toISOString());
         setError("");
       })
@@ -141,7 +166,7 @@ function AgendaContent() {
     return () => {
       stale = true;
     };
-  }, [date, memberId]);
+  }, [date, memberId, gridView]);
 
   useEffect(() => {
     if (!showNext) return;
@@ -277,7 +302,31 @@ function AgendaContent() {
             Hoy
           </Button>
         </div>
-        {members.length > 1 && (
+        {canGrid && (
+          <div
+            role="group"
+            aria-label="Vista"
+            className="inline-flex max-w-full rounded-control border border-line bg-paper p-1"
+          >
+            {VIEWS.map((o) => (
+              <button
+                key={o.key}
+                type="button"
+                aria-pressed={view === o.key}
+                onClick={() => setView(o.key)}
+                className={`inline-flex h-10 min-w-0 items-center rounded-[calc(var(--radius-control)_-_4px)] px-4 text-sm font-medium transition-colors sm:h-8 ${
+                  view === o.key
+                    ? "bg-white text-ink ring-1 ring-line"
+                    : "text-muted hover:text-ink"
+                }`}
+              >
+                {o.label}
+              </button>
+            ))}
+          </div>
+        )}
+        {/* En la grilla las columnas reemplazan el filtro */}
+        {members.length > 1 && !gridView && (
           <select
             aria-label={v.member}
             value={memberId}
@@ -384,16 +433,20 @@ function AgendaContent() {
         </section>
       )}
 
-      <ul className="divide-y divide-gray-200 rounded-card border border-line bg-white">
-        {upcoming.map(renderBooking)}
-        {upcoming.length === 0 && (
-          <li className="p-6 text-center text-sm text-gray-500">
-            {bookings.length === 0
-              ? "Sin reservas este día."
-              : "No quedan reservas por hoy."}
-          </li>
-        )}
-      </ul>
+      {gridView ? (
+        grid && <AgendaGrid data={grid} />
+      ) : (
+        <ul className="divide-y divide-gray-200 rounded-card border border-line bg-white">
+          {upcoming.map(renderBooking)}
+          {upcoming.length === 0 && (
+            <li className="p-6 text-center text-sm text-gray-500">
+              {bookings.length === 0
+                ? "Sin reservas este día."
+                : "No quedan reservas por hoy."}
+            </li>
+          )}
+        </ul>
+      )}
 
       {showNext && next && (
         <section className="mt-8">
@@ -410,7 +463,7 @@ function AgendaContent() {
       )}
 
       {/* Sin atenuar y con sus botones: aquí se marcan Completada / No se presentó */}
-      {past.length > 0 && (
+      {!gridView && past.length > 0 && (
         <section className="mt-8">
           <h2 className="mb-3 text-base font-semibold tracking-tight">
             Ya pasaron
