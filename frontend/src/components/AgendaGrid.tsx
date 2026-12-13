@@ -4,8 +4,8 @@
 // (cancha o profesional) y una fila cada media hora, con cada reserva puesta
 // exacta al minuto y lo cerrado (fuera del horario, almuerzo, bloqueos) en
 // gris rayado. Solo dibuja lo que trae GET /agenda/grid: el rango y lo
-// cerrado los calcula el backend. Por ahora en solo lectura (PR 3); tocar una
-// reserva para abrir su tarjeta llega en el PR 4
+// cerrado los calcula el backend. Tocar una reserva abre su tarjeta, con sus
+// botones (onOpen: la página la muestra en BookingSheet)
 import { formatTime } from "@/lib/format";
 import { useVocabulary } from "@/lib/me";
 import { AGENDA_TZ, isUnpaid } from "@/lib/agenda";
@@ -65,7 +65,13 @@ function closedParts(spans: Span[], from: number, to: number) {
   return parts;
 }
 
-export function AgendaGrid({ data }: { data: AgendaGridData }) {
+export function AgendaGrid({
+  data,
+  onOpen,
+}: {
+  data: AgendaGridData;
+  onOpen: (booking: AgendaBooking) => void;
+}) {
   const v = useVocabulary();
   const { range, members, bookings } = data;
 
@@ -177,12 +183,21 @@ export function AgendaGrid({ data }: { data: AgendaGridData }) {
                 const unpaid = isUnpaid(b);
                 return (
                   // 1 px de aire arriba y abajo: dos reservas seguidas se ven
-                  // como dos bloques
-                  <article
+                  // como dos bloques. Es un botón: abre la tarjeta
+                  <button
                     key={b.id}
+                    type="button"
                     data-booking={b.id}
                     data-status={unpaid ? "UNPAID" : b.status}
-                    className={`absolute inset-x-1 overflow-hidden rounded-[6px] border border-l-[3px] px-1.5 py-1 leading-tight ${
+                    aria-label={`${time(b.startsAt)} a ${time(b.endsAt)}, ${b.customer.name}${
+                      unpaid
+                        ? ", por pagar"
+                        : b.status === "NO_SHOW"
+                          ? ", no se presentó"
+                          : ""
+                    }`}
+                    onClick={() => onOpen(b)}
+                    className={`absolute inset-x-1 cursor-pointer overflow-hidden rounded-[6px] border border-l-[3px] px-1.5 py-1 text-left leading-tight transition-shadow hover:shadow-float focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-accent ${
                       unpaid ? UNPAID : TONE[b.status]
                     }`}
                     style={{
@@ -193,30 +208,31 @@ export function AgendaGrid({ data }: { data: AgendaGridData }) {
                       ),
                     }}
                   >
-                    <p className="time text-sm">
+                    {/* Dentro de un botón, span (un <p> no es válido ahí) */}
+                    <span className="time block text-sm">
                       {time(b.startsAt)}
                       <span className="font-normal text-gray-500">
                         {" "}
                         – {time(b.endsAt)}
                       </span>
-                    </p>
-                    <p className="truncate text-xs font-medium">
+                    </span>
+                    <span className="block truncate text-xs font-medium">
                       {b.services.map((s) => s.name).join(" + ")}
-                    </p>
-                    <p className="truncate text-xs text-muted">
+                    </span>
+                    <span className="block truncate text-xs text-muted">
                       {b.customer.name}
-                    </p>
+                    </span>
                     {unpaid && (
-                      <p className="truncate text-xs font-medium text-amber-700">
+                      <span className="block truncate text-xs font-medium text-amber-700">
                         Por pagar
-                      </p>
+                      </span>
                     )}
                     {b.status === "NO_SHOW" && (
-                      <p className="truncate text-xs font-medium text-red-700">
+                      <span className="block truncate text-xs font-medium text-red-700">
                         No se presentó
-                      </p>
+                      </span>
                     )}
-                  </article>
+                  </button>
                 );
               })}
           </div>
