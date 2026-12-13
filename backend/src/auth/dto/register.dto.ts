@@ -9,6 +9,7 @@ import {
   ValidateIf,
 } from 'class-validator';
 import { Transform } from 'class-transformer';
+import { DEMO_SLUGS } from '../../business/demos';
 
 const RESERVED_SLUGS = [
   'login',
@@ -24,8 +25,8 @@ const RESERVED_SLUGS = [
   'terminos',
   'invitacion',
   'pago',
-  // el negocio de demostración (prisma/demo.mts) se crea directo en la base
-  'demo',
+  // las demos de cada rubro (prisma/demos.mts) se crean directo en la base
+  ...Object.values(DEMO_SLUGS),
 ];
 
 export class RegisterDto {

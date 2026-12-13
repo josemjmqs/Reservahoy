@@ -1,25 +1,40 @@
-// Negocio de canchas (rubro COURTS) para probar en local cómo se ve
-// Reservahoy cuando lo que se reserva es una cancha: los dueños no atienden
-// (bookable: false) y las canchas son miembros sin cuenta. Solo lo crea el
-// seed local (prisma/seed.mts), nunca la demo de producción. Tiene 10 canchas
-// y reservas de ayer a cuatro días más, para mostrar cómo se ve un club grande.
-//
-// Panel: canchas@reservahoy.local / demo1234 (y marcela@reservahoy.local, una
-// encargada que entra como segunda dueña, como hoy deja una invitación) ·
-// página pública: /demo-canchas
+// Negocio de canchas (rubro COURTS): lo que se reserva es una cancha, los
+// dueños no atienden (bookable: false) y las canchas son miembros sin cuenta.
+// Tiene 10 canchas y reservas de ayer a cuatro días más, para mostrar cómo se
+// ve un club grande. Con él se arman dos negocios:
+// - la demo de producción (/demo-canchas, prisma/demos.mts): el dueño y una
+//   encargada de recepción, de solo lectura
+// - uno local para probar (prisma/seed.mts): panel canchas@reservahoy.local /
+//   demo1234 (y marcela@reservahoy.local, una encargada que entra como
+//   segunda dueña, como hoy deja una invitación) · página pública
+//   /ejemplo-canchas
 import type { PrismaClient } from '@prisma/client';
 import bcrypt from 'bcrypt';
+import { randomBytes } from 'crypto';
 import { DateTime } from 'luxon';
-import { removeBusiness, TZ, type BusinessSpec } from './demo-business.mts';
+import { DEMO_SLUGS } from '../src/business/demos.ts';
+import { TZ, type BusinessSpec } from './demo-business.mts';
 
 export const COURTS: BusinessSpec = {
-  slug: 'demo-canchas',
+  slug: 'ejemplo-canchas',
   demo: false,
   owner: { email: 'canchas@reservahoy.local', name: 'Pedro Muñoz' },
   // La encargada: con cuenta, sin atender
   staff: { email: 'marcela@reservahoy.local', name: 'Marcela Soto' },
+  staffRole: 'OWNER',
   password: 'demo1234',
   bookingsToday: false,
+};
+
+export const COURTS_DEMO: BusinessSpec = {
+  slug: DEMO_SLUGS.COURTS,
+  demo: true,
+  name: 'Complejo Deportivo Demo',
+  owner: { email: 'dueno@canchas.demo.reservahoy.cl', name: 'Pedro Muñoz' },
+  staff: { email: 'recepcion@canchas.demo.reservahoy.cl', name: 'Marcela Soto' },
+  staffRole: 'RECEPTION',
+  password: null,
+  bookingsToday: true,
 };
 
 // Cada cancha con los arriendos que ofrece (por nombre)
@@ -39,11 +54,17 @@ const RENTALS: [string, string, number, number][] = [
   ['Fútbol 7 1 hora', 'Fútbol 7', 60, 45000],
 ];
 
-export async function createCourtsBusiness(prisma: PrismaClient) {
-  await removeBusiness(prisma, COURTS);
-  const password = await bcrypt.hash(COURTS.password!, 10);
+export async function createCourtsBusiness(
+  prisma: PrismaClient,
+  spec: BusinessSpec,
+) {
+  // Sin contraseña: una al azar que nadie conoce
+  const password = await bcrypt.hash(
+    spec.password ?? randomBytes(32).toString('hex'),
+    10,
+  );
   const users = await Promise.all(
-    [COURTS.owner, COURTS.staff].map(({ email, name }) =>
+    [spec.owner, spec.staff].map(({ email, name }) =>
       prisma.user.create({
         data: { email, name, password, emailVerifiedAt: new Date() },
       }),
@@ -52,19 +73,21 @@ export async function createCourtsBusiness(prisma: PrismaClient) {
 
   const { id: businessId } = await prisma.business.create({
     data: {
-      name: 'Complejo Deportivo El Golazo',
-      slug: COURTS.slug,
+      name: spec.name ?? 'Complejo Deportivo El Golazo',
+      slug: spec.slug,
       kind: 'COURTS',
+      demo: spec.demo,
       phone: '+56 9 7654 3210',
       address: 'Av. Departamental 1200, La Florida',
     },
   });
 
-  // Las dos personas son dueñas y no atienden
+  // Ninguna de las dos atiende: el dueño y la encargada (segunda dueña o
+  // recepción, según spec.staffRole)
   for (const [i, user] of users.entries()) {
     await prisma.member.create({
       data: {
-        role: 'OWNER',
+        role: i === 0 ? 'OWNER' : (spec.staffRole ?? 'OWNER'),
         bookable: false,
         newBookingsScope: i === 0 ? 'ALL' : 'NONE',
         displayName: user.name.split(' ')[0],
