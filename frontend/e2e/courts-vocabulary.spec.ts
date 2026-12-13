@@ -183,3 +183,27 @@ test("una cancha nueva trae los arriendos y no se invita; una persona sí", asyn
   ).toBeVisible();
   await expect(row("Encargado")).toContainText("Sin cuenta");
 });
+
+// Va al final: suma arriendos, y la prueba anterior cuenta los que trae una
+// cancha nueva
+test("el panel de una categoría cuenta arriendos, no servicios", async ({
+  page,
+}) => {
+  // Dos arriendos en Futbolito; el primero sigue sin categoría (va en Otros),
+  // así hay dos categorías principales y Futbolito, la primera, parte abierta.
+  // El dueño no atiende: quedan en las canchas que atienden
+  for (const name of ["Futbolito 1 hora y media", "Futbolito 2 horas"]) {
+    const created = await owner.post("/services", {
+      data: { name, category: "Futbolito", durationMin: 90, price: 42000 },
+    });
+    expect(created.ok()).toBe(true);
+  }
+
+  await page.goto(`/${slug}`);
+  const panel = page.locator("#category-Futbolito");
+  await expect(
+    panel.getByRole("heading", { name: "Futbolito", exact: true }),
+  ).toBeVisible();
+  await expect(panel).toContainText("2 arriendos");
+  await expect(panel).not.toContainText("servicio");
+});
