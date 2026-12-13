@@ -3,7 +3,12 @@ import { Logo, LogoMark } from "@/components/Logo";
 import { WhatsAppLink, WhatsAppNumber } from "@/components/WhatsAppLink";
 import { CONTACT_EMAIL } from "@/lib/contact";
 import { formatPrice } from "@/lib/payments";
-import { FOUNDERS_UNTIL, FUTURE_MONTHLY_PRICE } from "@/lib/pricing";
+import {
+  EXTRA_AGENDA_PRICE,
+  FOUNDERS_UNTIL,
+  FUTURE_MONTHLY_PRICE,
+  INCLUDED_AGENDAS,
+} from "@/lib/pricing";
 
 // Sin display: `hidden` e `inline-flex` en la misma clase chocan
 const primaryLook =
@@ -386,7 +391,12 @@ export default function Home() {
                 <span className="font-semibold text-gray-900">
                   {formatPrice(FUTURE_MONTHLY_PRICE)} al mes
                 </span>{" "}
-                con IVA incluido
+                con IVA incluido, con hasta {INCLUDED_AGENDAS} agendas
+              </p>
+              <p className="mt-1 text-sm leading-normal text-gray-600">
+                Cada agenda más suma {formatPrice(EXTRA_AGENDA_PRICE)} al mes.
+                Una agenda es cada profesional o cancha que recibe reservas;
+                quien solo administra o atiende la recepción no cuenta.
               </p>
               <ul className="mt-4 flex flex-col gap-2">
                 {PRICE_POINTS.map((point) => (
