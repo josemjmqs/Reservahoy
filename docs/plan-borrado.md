@@ -77,11 +77,11 @@ Un pedido de un cliente llega al negocio (o a contacto@, que se lo reenvía) con
 - Está en `CustomerDataSettings` (`components/CustomerDataSettings.tsx`); el panel reconoce a un cliente borrado con `isErasedEmail` de `lib/customers.ts` (igual al del backend, `shared-rules.spec.ts`). Con uno borrado, cancelar no pide el motivo ni dice que se le escribirá, y "Completada" la marca directo, sin el diálogo del correo.
 - E2E (`customer-erase.spec.ts`): buscar, borrar, ver la reserva como "Cliente borrado", el 409 con una por venir, y a 280 px (`mobile-viewports.spec.ts`).
 
-### PR 2c: atajo desde la Agenda
+### PR 2c: atajo desde la Agenda (fuera por ahora)
 
 - En la tarjeta de una reserva (solo dueños), "Borrar datos del cliente" abre el mismo diálogo con ese cliente. Se puede dejar fuera si el 2b basta.
 
-### PR 2d: privacidad y términos
+### PR 2d: privacidad y términos (hecho)
 
 - `/privacidad` ("Tus derechos"): el negocio puede borrar los datos de un cliente desde su panel; `/terminos` (encargo): Reservahoy le da cómo hacerlo. Con la fecha de las dos páginas.
 

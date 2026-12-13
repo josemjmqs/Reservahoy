@@ -8,7 +8,7 @@ export const metadata = { title: 'Términos de uso' };
 
 export default function TermsPage() {
   return (
-    <LegalPage title="Términos de uso" updated="9 de diciembre de 2026">
+    <LegalPage title="Términos de uso" updated="13 de diciembre de 2026">
       <p>
         Reservahoy es operado por {OPERATOR_NAME}, persona natural (en estos
         términos, &quot;Reservahoy&quot;). Al usar Reservahoy aceptas estos
@@ -95,9 +95,12 @@ export default function TermsPage() {
           no estás de acuerdo.
         </li>
         <li>
-          <strong>Derechos de tus clientes:</strong> si un cliente nos pide
-          acceder, rectificar o suprimir sus datos, te lo haremos llegar y te
-          ayudaremos a responder.
+          <strong>Derechos de tus clientes:</strong> si un cliente te pide
+          suprimir sus datos, puedes borrarlos desde tu panel (Ajustes,
+          &quot;Datos de un cliente&quot;): su nombre, correo y teléfono y las
+          notas de sus reservas; las reservas y los pagos se conservan sin esos
+          datos. Si un cliente nos pide a nosotros acceder, rectificar o
+          suprimir sus datos, te lo haremos llegar y te ayudaremos a responder.
         </li>
         <li>
           <strong>Incidentes:</strong> si ocurre un incidente de seguridad que

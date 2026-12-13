@@ -179,3 +179,21 @@ test("buscar a un cliente, borrar sus datos y verlo como Cliente borrado", async
     pastCard.getByRole("button", { name: "Completada" }),
   ).toHaveCount(0);
 });
+
+// Es un compromiso: la privacidad (a los clientes) y los términos (a los
+// negocios, en el encargo) dicen que el negocio borra los datos desde su panel
+test("privacidad y términos dicen que el negocio puede borrar los datos de un cliente", async ({
+  page,
+}) => {
+  await page.goto("/privacidad");
+  await expect(page.locator("main")).toContainText(
+    "El negocio puede borrar tus datos desde su panel.",
+  );
+  await expect(page.locator("main")).toContainText(
+    "Si un cliente pide que se borren sus datos, el negocio los borra desde su panel",
+  );
+  await page.goto("/terminos");
+  await expect(page.locator("main")).toContainText(
+    'puedes borrarlos desde tu panel (Ajustes, "Datos de un cliente")',
+  );
+});
