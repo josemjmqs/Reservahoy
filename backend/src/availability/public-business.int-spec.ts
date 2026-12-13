@@ -164,9 +164,13 @@ describe('AvailabilityService.getBusiness (página pública)', () => {
         'services',
         'slug',
         'timezone',
+        'today',
         'todayHours',
       ].sort(),
     );
+    // Sin horarios que pasen la medianoche, hoy es el día calendario del
+    // negocio (overnight.int-spec.ts prueba la madrugada)
+    expect(page.today).toBe(DateTime.now().setZone(page.timezone).toISODate());
     expect(Object.keys(page.members[0]).sort()).toEqual(
       ['displayName', 'id', 'services'].sort(),
     );

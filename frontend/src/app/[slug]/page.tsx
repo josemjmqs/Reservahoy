@@ -1,6 +1,6 @@
 "use client";
 
-import { use, useCallback, useEffect, useRef, useState } from "react";
+import { Fragment, use, useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { api } from "@/lib/api";
 import { Button, Field, Input } from "@/components/ui";
@@ -377,7 +377,11 @@ export default function PublicPage({
 
   useEffect(() => {
     api<PublicBusiness>(`/public/${slug}`)
-      .then(setBusiness)
+      .then((b) => {
+        setBusiness(b);
+        // El hoy del negocio: de madrugada puede ser el día anterior
+        if (b.today) setDate(b.today);
+      })
       .catch(() => setNotFound(true));
   }, [slug]);
 
@@ -525,6 +529,15 @@ export default function PublicPage({
 
   const tz = business.timezone;
   const fmt = (iso: string) => formatTime(iso, tz);
+  // Fecha real ("YYYY-MM-DD") y nombre del día de una hora, en la zona del
+  // negocio
+  const dayOf = (iso: string) =>
+    new Date(iso).toLocaleDateString("en-CA", { timeZone: tz });
+  const weekdayOf = (iso: string) =>
+    new Date(iso).toLocaleDateString("es-CL", {
+      weekday: "long",
+      timeZone: tz,
+    });
   const slotsLoading = slotsFor !== slotsKey;
 
   const selected = serviceIds
@@ -912,6 +925,7 @@ export default function PublicPage({
               value={date}
               onChange={setDate}
               closedDays={business.closedDays}
+              today={business.today}
             />
             <p className="mb-3 mt-4 text-sm font-medium text-gray-700">
               {capitalize(longDate(`${date}T12:00:00`, tz))}
@@ -933,23 +947,32 @@ export default function PublicPage({
               </div>
             ) : slots.length > 0 ? (
               <div className="grid grid-cols-4 gap-2 sm:grid-cols-5">
-                {slots.map((s) => (
-                  <button
-                    key={s}
-                    type="button"
-                    aria-pressed={startsAt === s}
-                    onClick={() => {
-                      scrollToDetails.current = true;
-                      setStartsAt(s);
-                    }}
-                    className={`h-10 rounded-control border text-[15px] time transition ${
-                      startsAt === s
-                        ? "border-brand bg-brand text-brand-fg"
-                        : "border-gray-200 bg-white hover:border-brand/40"
-                    }`}
-                  >
-                    {fmt(s)}
-                  </button>
+                {slots.map((s, i) => (
+                  <Fragment key={s}>
+                    {/* Las horas después de la medianoche son de este día (la
+                      jornada), pero su fecha real es la del día siguiente */}
+                    {dayOf(s) !== date &&
+                      (i === 0 || dayOf(slots[i - 1]) === date) && (
+                        <p className="col-span-full mt-2 text-sm font-medium text-gray-700 first:mt-0">
+                          Madrugada del {weekdayOf(s)}
+                        </p>
+                      )}
+                    <button
+                      type="button"
+                      aria-pressed={startsAt === s}
+                      onClick={() => {
+                        scrollToDetails.current = true;
+                        setStartsAt(s);
+                      }}
+                      className={`h-10 rounded-control border text-[15px] time transition ${
+                        startsAt === s
+                          ? "border-brand bg-brand text-brand-fg"
+                          : "border-gray-200 bg-white hover:border-brand/40"
+                      }`}
+                    >
+                      {fmt(s)}
+                    </button>
+                  </Fragment>
                 ))}
               </div>
             ) : (

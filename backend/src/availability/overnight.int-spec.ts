@@ -134,6 +134,28 @@ describe('horario pasada la medianoche', () => {
     ]);
   });
 
+  // "Hoy" en la página pública, como en la Agenda: a las 00:30 del martes
+  // sigue la jornada del lunes; desde la 01:00 ya es el martes
+  it('de madrugada, hoy sigue siendo el lunes hasta el cierre', async () => {
+    const at0030 = await availability.dailyHours(
+      { slug, timezone: tz },
+      [memberId],
+      2,
+      DateTime.fromISO(`${tuesdayDate}T00:30`, { zone: tz }),
+    );
+    expect(at0030).toEqual([
+      { date: mondayDate, hours: { opensAt: '20:00', closesAt: '01:00' } },
+      { date: tuesdayDate, hours: { opensAt: '10:00', closesAt: '14:00' } },
+    ]);
+    const [at0100] = await availability.dailyHours(
+      { slug, timezone: tz },
+      [memberId],
+      1,
+      DateTime.fromISO(`${tuesdayDate}T01:00`, { zone: tz }),
+    );
+    expect(at0100.date).toBe(tuesdayDate);
+  });
+
   it('reserva la hora de madrugada y deja de ofrecerla', async () => {
     const r = await bookings.create(slug, {
       serviceIds: [arriendo],

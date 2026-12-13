@@ -5,6 +5,7 @@ import {
   Optional,
 } from '@nestjs/common';
 import { DateTime } from 'luxon';
+import { agendaDate } from '../agenda/agenda-day';
 import { PaymentsService } from '../payments/payments.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { PRODUCT_ORDER } from '../products/product-order';
@@ -229,6 +230,10 @@ export class AvailabilityService {
       services,
       products,
       acceptsBookings,
+      // Hoy, como en la Agenda: de madrugada, mientras dure la jornada del día
+      // anterior, sigue siendo ese día (docs/plan-medianoche.md). La grilla de
+      // días parte aquí
+      today: days[0].date,
       todayHours: days[0].hours,
       // Días de la grilla en que nadie atiende ("YYYY-MM-DD", zona del negocio)
       closedDays: days.filter((d) => !d.hours).map((d) => d.date),
@@ -252,42 +257,45 @@ export class AvailabilityService {
 
   // Lo que todayHours para cada uno de los próximos `days` días (desde hoy, en
   // la zona del negocio), con dos consultas en total. La página pública marca
-  // como cerrados los días sin horario
+  // como cerrados los días sin horario. Hoy es el día de la jornada en curso,
+  // como en la Agenda (agendaDate): de madrugada, si un horario de quienes
+  // atienden cerró después de la medianoche, sigue siendo el día anterior
   async dailyHours(
     business: { slug: string; timezone: string },
     memberIds: string[],
     days: number,
     now: DateTime = DateTime.now(),
   ): Promise<{ date: string; hours: DayHours | null }[]> {
-    const today = now.setZone(business.timezone).startOf('day');
+    // Todos los días de la semana: hoy depende también del horario de ayer
+    const hours = memberIds.length
+      ? await this.prisma.workingHours.findMany({
+          where: { memberId: { in: memberIds } },
+          select: {
+            memberId: true,
+            weekday: true,
+            opensAt: true,
+            closesAt: true,
+          },
+        })
+      : [];
+    const today = DateTime.fromISO(
+      agendaDate(now.toJSDate(), business.timezone, hours),
+      { zone: business.timezone },
+    ).startOf('day');
     const dates = Array.from({ length: days }, (_, i) =>
       today.plus({ days: i }),
     );
-    const [hours, blocks] = memberIds.length
-      ? await Promise.all([
-          this.prisma.workingHours.findMany({
-            where: {
-              memberId: { in: memberIds },
-              weekday: { in: [...new Set(dates.map((d) => d.weekday % 7))] },
-            },
-            select: {
-              memberId: true,
-              weekday: true,
-              opensAt: true,
-              closesAt: true,
-            },
-          }),
-          this.prisma.timeBlock.findMany({
-            where: {
-              business: { slug: business.slug },
-              // La última jornada puede terminar al día siguiente
-              startsAt: { lt: today.plus({ days: days + 1 }).toJSDate() },
-              endsAt: { gt: today.toJSDate() },
-            },
-            select: { memberId: true, startsAt: true, endsAt: true },
-          }),
-        ])
-      : [[], []];
+    const blocks = memberIds.length
+      ? await this.prisma.timeBlock.findMany({
+          where: {
+            business: { slug: business.slug },
+            // La última jornada puede terminar al día siguiente
+            startsAt: { lt: today.plus({ days: days + 1 }).toJSDate() },
+            endsAt: { gt: today.toJSDate() },
+          },
+          select: { memberId: true, startsAt: true, endsAt: true },
+        })
+      : [];
     return dates.map((day) => {
       const date = day.toISODate()!;
       const working = hours
