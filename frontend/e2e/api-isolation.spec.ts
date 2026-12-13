@@ -467,6 +467,27 @@ const PANEL_ROUTES: Record<
     staff: 403,
     reception: 403,
   },
+  "GET /business/export/customers.csv": {
+    // B descarga los clientes de su propio negocio: ninguno de A
+    call: (c) => c.get("/business/export/customers.csv"),
+    other: async (res, a) => {
+      const csv = await res.text();
+      expect(csv).toContain("Nombre,Correo,Teléfono");
+      expect(csv).not.toContain(a.customerEmail);
+    },
+    staff: 403, // los datos de todo el negocio son solo de los dueños
+    reception: 403,
+  },
+  "GET /business/export/bookings.csv": {
+    call: (c) => c.get("/business/export/bookings.csv"),
+    other: async (res, a) => {
+      const csv = await res.text();
+      expect(csv).toContain("Fecha,Inicio,Término");
+      expect(csv).not.toContain(a.customerEmail);
+    },
+    staff: 403,
+    reception: 403,
+  },
   "POST /support": {
     // Cada miembro escribe por su cuenta (dueño o profesional): el negocio
     // sale de su membresía y no puede apuntar a otro
@@ -867,4 +888,11 @@ test("los datos del negocio A siguen intactos", async () => {
     id: a.customer,
     name: "Cliente e2e recepción",
   });
+  // La dueña sí lo ve en la planilla que descarga
+  const exported = await ownerA.get("/business/export/customers.csv");
+  expect(exported.headers()["content-type"]).toContain("text/csv");
+  expect(exported.headers()["content-disposition"]).toMatch(
+    /^attachment; filename="clientes-demo-peluqueria-\d{4}-\d{2}-\d{2}\.csv"$/,
+  );
+  expect(await exported.text()).toContain(a.customerEmail);
 });

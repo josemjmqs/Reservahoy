@@ -9,7 +9,7 @@ Plataforma de reservas online para pequeños negocios. Cada negocio tiene una p�
 - Infra: Vercel (frontend), Render (API), Neon (DB), Cloudflare (DNS, R2 para respaldos y para fotos de servicios), Resend (correo)
 
 ## Estructura
-- `backend/`: API (auth, business, services, products, members, working-hours, time-blocks, availability, bookings, agenda, notifications, payments, push, settings, storage, support, health)
+- `backend/`: API (auth, business, services, products, members, working-hours, time-blocks, availability, bookings, agenda, notifications, payments, push, settings, storage, support, customers, export, health)
 - `frontend/`: Next.js. El navegador llama a `/api/*` (rewrite hacia el backend con `API_URL`), así la cookie de sesión es first-party
 - `docker-compose.yml`: PostgreSQL local en el puerto 5433
 
@@ -105,7 +105,7 @@ Plataforma de reservas online para pequeños negocios. Cada negocio tiene una p�
 
 ## Pendientes conocidos
 - Revisión legal de `/privacidad` y `/terminos` (Ley 21.719): si basta el nombre o hace falta RUT y domicilio; si aceptar los términos al registrarse alcanza como contrato de encargo o hace falta un check explícito; cómo informar las transferencias fuera de Chile; datos de salud en las notas de una reserva; la base "interés legítimo"; los plazos y el aviso de incidentes (detalle en el PR #146); los pagos con Mercado Pago (`/terminos#pagos` y lo suyo en `/privacidad`): que Reservahoy no es parte de la compraventa, el papel de Mercado Pago frente a los datos de los clientes (proveedor de pagos del negocio, que los recibe directo, no un subencargado de Reservahoy) y si basta el aviso por correo para sumarlo
-- Descargar los datos del negocio antes de cerrar (PR 3 de `docs/plan-borrado.md`); hoy la copia se arma a mano. El atajo para borrar a un cliente desde la tarjeta de la Agenda (PR 2c) quedó fuera
+- Descargar los datos del negocio antes de cerrar (PR 3 de `docs/plan-borrado.md`; hecho el backend, PR 3a: `GET /business/export/customers.csv` y `GET /business/export/bookings.csv`, solo dueños, en `backend/src/export`, CSV con BOM y las celdas que empiezan con `=`, `+`, `-` o `@` con un apóstrofo delante para que no se abran como fórmula; falta el botón en Ajustes, PR 3b); hoy la copia se descarga con esas rutas. El atajo para borrar a un cliente desde la tarjeta de la Agenda (PR 2c) quedó fuera
 - Recordatorios por correo 24 h antes
 - Trabajadores con cuenta propia: los permisos por rol, las invitaciones por correo, quitar acceso, el panel según el rol, el panel en celular, el panel instalable (PWA) con avisos push y que el invitado quede como segundo dueño están listos; faltan:
   - Permisos configurables: que el dueño elija qué puede hacer cada miembro invitado (hoy queda como `OWNER` o, si no atiende, como recepción). Considerar que un dueño invitado no pueda desactivar al que creó el negocio

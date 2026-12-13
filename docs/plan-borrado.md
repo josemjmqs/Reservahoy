@@ -89,11 +89,12 @@ Un pedido de un cliente llega al negocio (o a contacto@, que se lo reenvía) con
 
 En dos partes:
 
-### PR 3a: backend
+### PR 3a: backend (hecho)
 
 - `GET /business/export/customers.csv` y `GET /business/export/bookings.csv` (solo un dueño): los clientes (nombre, correo, teléfono, desde cuándo) y las reservas (fecha y hora en la zona del negocio, servicios, productos, profesional, estado, notas, pago y monto). CSV con BOM para que Excel lea los acentos, sin dependencias nuevas. Sirve también para un pedido de acceso de un cliente (filtrando la planilla).
 - Que una celda que empieza con `=`, `+`, `-` o `@` no se ejecute como fórmula al abrirla (inyección de fórmulas en CSV): se antepone `'`.
-- Pruebas: int-spec del contenido y del escape, y `api-isolation.spec.ts` (otro negocio solo ve lo suyo; profesional y recepción 403).
+- Está en `backend/src/export`: `toCsv` y `csvCell` (`csv.ts`) y `BusinessExportService`. Un cliente borrado sale sin correo; los estados y el pago, en español; el nombre del archivo lleva el slug y el día (`clientes-{slug}-{fecha}.csv`).
+- Pruebas: `csv.spec.ts` (comillas, saltos de línea, el escape), `business-export.service.int-spec.ts` (el contenido, la zona horaria, el pago, otro negocio, profesional y recepción 403) y `api-isolation.spec.ts` (otro negocio solo ve lo suyo; profesional y recepción 403).
 
 ### PR 3b: panel y términos
 
