@@ -45,30 +45,59 @@ Los términos y la privacidad prometen que al cerrar un negocio se borra todo en
 - Sin correos a nadie: el aviso de cierre lo responde el operador al correo de quien lo pidió.
 - Pruebas: `deletion-preview.int-spec.ts` (lo que cuenta, los pagos que se deben y el script de punta a punta: solo mostrar no cambia nada, otro slug en `--confirm`, sin R2, con pagos que se deben y la demo no borran, y con `--confirm` borra) y `business-images.spec.ts` (con un bucket simulado: borra lo suyo y nada más, sin permiso para listar y cuando falla).
 
-## PR 1c: el workflow "Borrar negocio" y la documentación
+## PR 1c: el workflow "Borrar negocio" y la documentación (hecho)
 
 - `.github/workflows/delete-business.yml`, solo a mano (`workflow_dispatch`), con dos entradas: el slug y la confirmación (el slug otra vez, vacía para solo mostrar), y una casilla `force`. Corre el script contra `NEON_DATABASE_URL`, con las claves de R2 del bucket de fotos (las de la demo, `R2_IMAGES_*`). No necesita las de Mercado Pago.
 - El registro de la corrida es la constancia: fecha, slug y cuánto se borró, sin nombres ni correos.
 - CLAUDE.md: cómo se cierra un negocio (el pedido por correo, la corrida que solo muestra, revisar, la corrida que borra, responder el correo) y se saca de "Pendientes conocidos".
 - Revisar a mano en Cloudflare que el bucket de respaldos tenga la regla que borra a los 30 días (no está en el repo) y si la clave de R2 del bucket de fotos puede listarlo.
 
-## PR 2: borrar los datos de un cliente (Agenda)
+## PR 2: borrar los datos de un cliente
 
-- En la tarjeta de una reserva, "Borrar datos de este cliente" (solo dueños), con un diálogo que dice qué se borra y qué se conserva.
-- `POST /customers/:id/erase` (solo un dueño, `assertOwner`; un cliente de otro negocio, 404):
+Un pedido de un cliente llega al negocio (o a contacto@, que se lo reenvía) con su nombre o su correo, casi nunca con la fecha de una reserva: por eso la entrada principal es buscarlo por correo, y la tarjeta de la Agenda es un atajo. En cuatro partes, para que el backend (con su prueba de aislamiento) se revise solo y lo legal vaya cuando el panel ya lo hace:
+
+### PR 2a: backend
+
+- `GET /customers/lookup?email=` (solo un dueño, `assertOwner`): el cliente del negocio con ese correo (normalizado: trim + minúsculas), con cuántas reservas tiene y cuántas por venir; 404 si no hay. Nunca busca en otros negocios.
+- `POST /customers/:id/erase` (solo un dueño; un cliente de otro negocio, 404), en una transacción:
   - el nombre queda "Cliente borrado", el correo un valor que no se puede usar (`borrado-{id}@invalid`, para no chocar con `@@unique([businessId, email])`) y el teléfono vacío;
   - se borran las notas de todas sus reservas;
-  - con reservas futuras activas responde 409 (que las cancele antes, así se le avisa);
-  - si vuelve a reservar con su correo, queda como un cliente nuevo.
+  - con reservas futuras activas (o por pagar) responde 409: que las cancele antes, así se le avisa;
+  - las reservas, sus servicios y productos y los pagos se conservan (sin datos personales: el pago nunca los tuvo);
+  - si vuelve a reservar con su correo, queda como un cliente nuevo;
+  - borrar uno ya borrado responde lo mismo, sin cambiar nada.
+- Una reserva pasada que quedó activa (sin marcar) se puede seguir completando o cancelando: los correos al cliente se saltan a un cliente borrado (el correo inventado termina en `@invalid`, un dominio reservado que nunca recibe), así no se le escribe a nadie ni rebota en Resend.
+- Pruebas: `customers.service.int-spec.ts` (la regla, el 409, otro negocio, repetir) y `api-isolation.spec.ts` (`PANEL_ROUTES`: otro negocio 404; profesional y recepción 403).
+
+### PR 2b: panel, buscar y borrar por correo
+
+- En Ajustes (solo dueños), "Datos de un cliente": un campo de correo, "Buscar", y con el resultado su nombre, cuántas reservas tiene y "Borrar sus datos", con un diálogo que dice qué se borra (nombre, correo, teléfono, notas) y qué se conserva (las reservas y los pagos, sin sus datos). Con reservas por venir, el diálogo dice que primero hay que cancelarlas.
 - La Agenda muestra "Cliente borrado" sin enlaces de contacto.
-- Pruebas: int-spec de la regla, `api-isolation.spec.ts` (`PANEL_ROUTES`: otro negocio 404, profesional y recepción 403) y una e2e.
-- Privacidad: decir que el negocio puede borrar los datos de un cliente desde su panel.
+- E2E: buscar, borrar, ver la reserva como "Cliente borrado", el 409 con una por venir, y a 280 px (`mobile-viewports.spec.ts`).
+
+### PR 2c: atajo desde la Agenda
+
+- En la tarjeta de una reserva (solo dueños), "Borrar datos del cliente" abre el mismo diálogo con ese cliente. Se puede dejar fuera si el 2b basta.
+
+### PR 2d: privacidad y términos
+
+- `/privacidad` ("Tus derechos"): el negocio puede borrar los datos de un cliente desde su panel; `/terminos` (encargo): Reservahoy le da cómo hacerlo. Con la fecha de las dos páginas.
 
 ## PR 3: descargar los datos del negocio
 
-- `GET /business/export` (solo un dueño): un CSV con los clientes y otro con las reservas (fecha, servicios, profesional, estado, pago), en un `.zip`, o un solo CSV por cada uno si se prefiere sin dependencias.
-- En Ajustes, "Descargar mis datos", junto a los datos del negocio.
-- Términos: la copia antes de cerrar se descarga desde Ajustes.
+En dos partes:
+
+### PR 3a: backend
+
+- `GET /business/export/customers.csv` y `GET /business/export/bookings.csv` (solo un dueño): los clientes (nombre, correo, teléfono, desde cuándo) y las reservas (fecha y hora en la zona del negocio, servicios, productos, profesional, estado, notas, pago y monto). CSV con BOM para que Excel lea los acentos, sin dependencias nuevas. Sirve también para un pedido de acceso de un cliente (filtrando la planilla).
+- Que una celda que empieza con `=`, `+`, `-` o `@` no se ejecute como fórmula al abrirla (inyección de fórmulas en CSV): se antepone `'`.
+- Pruebas: int-spec del contenido y del escape, y `api-isolation.spec.ts` (otro negocio solo ve lo suyo; profesional y recepción 403).
+
+### PR 3b: panel y términos
+
+- En Ajustes (solo dueños), "Descargar mis datos" con los dos archivos, junto a los datos del negocio.
+- `/terminos` ("Duración"): la copia antes de cerrar se descarga desde Ajustes (además de pedirla).
+- E2E: descargar los dos archivos y revisar sus columnas.
 
 ## Para más adelante
 
@@ -83,4 +112,4 @@ Los términos y la privacidad prometen que al cerrar un negocio se borra todo en
 
 ## Orden
 
-PR 1a, 1b y 1c (con eso se cumple la promesa de los términos), después PR 2 y PR 3.
+PR 1a, 1b y 1c (con eso se cumple la promesa de los términos), después PR 2a, 2b, (2c) y 2d, y PR 3a y 3b. El PR 3 puede ir antes que el 2 si un negocio pide cerrar pronto: la copia es lo primero que se le ofrece.
