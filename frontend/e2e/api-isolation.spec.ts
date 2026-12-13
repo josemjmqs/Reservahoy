@@ -55,6 +55,8 @@ interface Ids {
   booking: string;
   block: string; // bloqueo de todo el negocio
   ownerBlock: string; // bloqueo solo de la dueña
+  customer: string; // un cliente del negocio A (el de la reserva de recepción)
+  customerEmail: string;
 }
 type Call = (ctx: APIRequestContext, a: Ids) => Promise<APIResponse>;
 // Estado esperado (o varios aceptables) o una revisión propia de la respuesta
@@ -452,6 +454,19 @@ const PANEL_ROUTES: Record<
     staff: 200, // sus propios ajustes; afterAll los deja como estaban
     reception: 200, // afterAll los deja como estaban
   },
+  "GET /customers/lookup": {
+    call: (c, a) =>
+      c.get("/customers/lookup", { params: { email: a.customerEmail } }),
+    other: 404, // busca solo en su negocio
+    staff: 403, // los datos de un cliente son solo de los dueños
+    reception: 403,
+  },
+  "POST /customers/:id/erase": {
+    call: (c, a) => c.post(`/customers/${a.customer}/erase`),
+    other: 404,
+    staff: 403,
+    reception: 403,
+  },
   "POST /support": {
     // Cada miembro escribe por su cuenta (dueño o profesional): el negocio
     // sale de su membresía y no puede apuntar a otro
@@ -689,6 +704,13 @@ test.beforeAll(async () => {
     expect(booked.status()).toBe(201);
     forReception.booking = (await booked.json()).id;
   }
+  // Su cliente: nadie más que la dueña lo puede buscar ni borrar
+  const found = await ownerA.get("/customers/lookup", {
+    params: { email: `e2e-recepcion-${run}@test.local` },
+  });
+  expect(found.status()).toBe(200);
+  a.customer = forReception.customer = (await found.json()).id;
+  a.customerEmail = forReception.customerEmail = `e2e-recepcion-${run}@test.local`;
   forReception.block = (
     await (
       await ownerA.post("/time-blocks", {
@@ -765,6 +787,8 @@ for (const [route, { call }] of Object.entries(PANEL_ROUTES)) {
       booking: "x",
       block: "x",
       ownerBlock: "x",
+      customer: "x",
+      customerEmail: "x@test.local",
     };
     expect((await call(anon, fake)).status()).toBe(401);
   });
@@ -835,4 +859,12 @@ test("los datos del negocio A siguen intactos", async () => {
   });
   const blocks = (await (await ownerA.get("/time-blocks")).json()).blocks;
   expect(blocks.map((b: { id: string }) => b.id)).toContain(a.block);
+  // Nadie más borró los datos de su cliente
+  const customer = await ownerA.get("/customers/lookup", {
+    params: { email: a.customerEmail },
+  });
+  expect(await customer.json()).toMatchObject({
+    id: a.customer,
+    name: "Cliente e2e recepción",
+  });
 });

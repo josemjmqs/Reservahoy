@@ -23,6 +23,7 @@ import { InvitationsModule } from './invitations/invitations.module';
 import { SupportModule } from './support/support.module';
 import { PushModule } from './push/push.module';
 import { PaymentsModule } from './payments/payments.module';
+import { CustomersModule } from './customers/customers.module';
 
 @Module({
   imports: [
@@ -48,6 +49,7 @@ import { PaymentsModule } from './payments/payments.module';
     BusinessModule,
     InvitationsModule,
     SupportModule,
+    CustomersModule,
     PushModule,
     PaymentsModule,
   ],

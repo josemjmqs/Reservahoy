@@ -102,6 +102,29 @@ describe('NotificationsService: reintentos de correo', () => {
   });
 });
 
+describe('NotificationsService: cliente borrado', () => {
+  it('no le escribe a un cliente borrado (correo @invalid)', async () => {
+    const { service, calls } = setup([]);
+    await service.passwordReset('borrado-c1@invalid', 'A', 'token');
+    expect(calls).toEqual([]);
+  });
+
+  it('de varios destinatarios, solo deja fuera al borrado', async () => {
+    const { service, calls } = setup([]);
+    await (
+      service as unknown as {
+        send(label: string, email: object): Promise<void>;
+      }
+    ).send('prueba', {
+      from: 'x@test.local',
+      to: ['a@test.local', 'borrado-c2@INVALID'],
+      subject: 's',
+      html: 'h',
+    });
+    expect(calls.map((c) => c.to)).toEqual([['a@test.local']]);
+  });
+});
+
 describe('NotificationsService: confirmación de reserva', () => {
   const booking = {
     to: 'cliente@test.local',

@@ -7,6 +7,7 @@ import * as Sentry from '@sentry/nestjs';
 import { scrubText } from '../monitoring/scrub';
 import type { BusinessKind } from '@prisma/client';
 import { emailVocabularyFor, fill } from './vocabulary';
+import { isErasedEmail } from '../customers/erased';
 
 type EmailOptions = Parameters<Resend['emails']['send']>[0];
 interface SendError {
@@ -301,6 +302,15 @@ export class NotificationsService {
   // Envía con reintentos ante fallas pasajeras. Nunca lanza: un correo que no
   // sale queda en el log, pero no rompe la reserva ni el registro
   private async send(label: string, email: EmailOptions): Promise<void> {
+    // Un cliente borrado (customers/erased.ts) no recibe nada: completar o
+    // cancelar una reserva pasada suya no le escribe ni rebota en Resend
+    if (Array.isArray(email.to)) {
+      const to = email.to.filter((address) => !isErasedEmail(address));
+      if (to.length === 0) return;
+      email = { ...email, to };
+    } else if (isErasedEmail(email.to)) {
+      return;
+    }
     if (!this.resend) {
       this.logger.warn(
         `RESEND_API_KEY no configurada: correo "${label}" omitido`,
