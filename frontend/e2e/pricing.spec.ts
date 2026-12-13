@@ -1,7 +1,7 @@
 import { expect, test } from "@playwright/test";
 
 // El precio es un compromiso público: hoy es gratis, después $3.000 al mes con
-// IVA con hasta 3 agendas y $1.000 por cada agenda más, y los negocios creados hasta FOUNDERS_UNTIL son fundadores (nunca pagan
+// IVA con hasta 2 agendas y $1.000 por cada agenda más, y los negocios creados hasta FOUNDERS_UNTIL son fundadores (nunca pagan
 // por lo que exista al empezar el cobro). La portada y los términos deben decir
 // lo mismo.
 test("la portada dice que hoy es gratis y lo que costará", async ({ page }) => {
@@ -9,7 +9,7 @@ test("la portada dice que hoy es gratis y lo que costará", async ({ page }) => 
   const price = page.locator("#precio");
   await expect(price.getByText("Gratis por ahora")).toBeVisible();
   await expect(price).toContainText(
-    "Más adelante costará $3.000 al mes con IVA incluido, con hasta 3 agendas",
+    "Más adelante costará $3.000 al mes con IVA incluido, con hasta 2 agendas",
   );
   await expect(price).toContainText("Cada agenda más suma $1.000 al mes.");
   await expect(price).toContainText("quien solo administra o atiende la recepción no cuenta");
@@ -26,7 +26,7 @@ test("los términos dicen el precio futuro y quiénes son fundadores", async ({ 
   await page.goto("/terminos#precio");
   const section = page.locator("#precio ~ p").first();
   await expect(section).toContainText(
-    "$3.000 al mes por negocio, con IVA incluido, con hasta 3 agendas, y $1.000 al mes más, con IVA incluido, por cada agenda adicional",
+    "$3.000 al mes por negocio, con IVA incluido, con hasta 2 agendas, y $1.000 al mes más, con IVA incluido, por cada agenda adicional",
   );
   await expect(section).toContainText(
     "las personas que solo administran el negocio o atienden la recepción no cuentan",
