@@ -178,6 +178,19 @@ describe('horario pasada la medianoche', () => {
     ]);
   });
 
+  it('el martes de la Agenda empieza a la 01:00 (el panel lo usa para "Hoy")', async () => {
+    const { dayStarts } = await agenda.dayStarts(userId);
+    expect(dayStarts).toEqual([
+      '00:00', // domingo
+      '00:00', // lunes
+      '01:00', // martes: el lunes cierra a la 01:00
+      '00:00',
+      '00:00',
+      '00:00',
+      '00:00',
+    ]);
+  });
+
   it('un bloqueo de toda la jornada cierra el lunes', async () => {
     const block = await prisma.timeBlock.create({
       data: {

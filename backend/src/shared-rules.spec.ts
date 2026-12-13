@@ -10,6 +10,9 @@ import {
   roleCan,
 } from '../../frontend/src/lib/permissions';
 import { dayError, weekError } from '../../frontend/src/lib/hours';
+import { agendaToday } from '../../frontend/src/lib/agenda-day';
+import { DateTime } from 'luxon';
+import { agendaRange, dayStartTime } from './agenda/agenda-day';
 import { mapsUrl as frontendMapsUrl } from '../../frontend/src/lib/maps';
 import {
   bookingAmounts as frontendBookingAmounts,
@@ -289,5 +292,43 @@ describe('reglas repetidas en el frontend', () => {
         'El sábado cierra a las 05:00 del día siguiente, después de que abre el domingo',
       );
     });
+  });
+
+  it('"Hoy" del panel es el día de la Agenda que contiene la hora actual', () => {
+    const tz = 'America/Santiago';
+    const h = (weekday: number, opensAt: string, closesAt: string) => ({
+      weekday,
+      opensAt,
+      closesAt,
+    });
+    const weeks = [
+      [],
+      [h(1, '20:00', '01:00'), h(2, '10:00', '14:00')],
+      // El sábado pasa la medianoche del cambio de horario (septiembre)
+      [h(6, '18:00', '02:30'), h(0, '18:00', '06:00'), h(1, '18:00', '00:00')],
+    ];
+    // Cada 10 minutos de una semana común y de la del cambio de horario
+    const starts = ['2026-12-13T00:00', '2026-09-04T00:00', '2026-04-03T00:00'];
+    for (const hours of weeks) {
+      const dayStarts = Array.from({ length: 7 }, (_, w) =>
+        dayStartTime(hours, w),
+      );
+      for (const start of starts) {
+        const first = DateTime.fromISO(start, { zone: tz });
+        for (let i = 0; i < 7 * 24 * 6; i++) {
+          const now = first.plus({ minutes: i * 10 });
+          const today = agendaToday(now.toJSDate(), tz, dayStarts);
+          const range = agendaRange(today, today, tz, hours);
+          expect([
+            now.toISO(),
+            now >= DateTime.fromJSDate(range.start),
+          ]).toEqual([now.toISO(), true]);
+          expect([now.toISO(), now < DateTime.fromJSDate(range.end)]).toEqual([
+            now.toISO(),
+            true,
+          ]);
+        }
+      }
+    }
   });
 });

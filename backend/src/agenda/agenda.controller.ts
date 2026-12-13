@@ -45,6 +45,12 @@ export class AgendaController {
     return this.agenda.grid(req.user.userId, q.date);
   }
 
+  // Dónde empieza cada día (un horario puede pasar la medianoche)
+  @Get('day-starts')
+  dayStarts(@Request() req: AuthenticatedRequest) {
+    return this.agenda.dayStarts(req.user.userId);
+  }
+
   @Get('next')
   next(@Request() req: AuthenticatedRequest, @Query() q: NextAgendaDto) {
     return this.agenda.next(req.user.userId, q.memberId);
