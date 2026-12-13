@@ -1,4 +1,4 @@
-import { ForbiddenException } from '@nestjs/common';
+import { ForbiddenException, NotFoundException } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
 import { PrismaClient } from '@prisma/client';
 import { DateTime } from 'luxon';
@@ -32,19 +32,26 @@ const bookings = new BookingsService(db, availability, notifications, noPush);
 
 const run = Date.now().toString(36);
 const demoSlug = `int-demo-${run}`;
+const courtsSlug = `int-demo-canchas-${run}`;
 const realSlug = `int-real-${run}`;
 const ownerEmail = `demo-owner-${run}@test.local`;
 const staffEmail = `demo-staff-${run}@test.local`;
 const realEmail = `real-${run}@test.local`;
+const courtsOwnerEmail = `demo-courts-owner-${run}@test.local`;
+const receptionEmail = `demo-reception-${run}@test.local`;
 const ids: Record<string, string> = {};
 
-async function business(slug: string, demo: boolean) {
-  return prisma.business.create({ data: { name: slug, slug, demo } });
+async function business(
+  slug: string,
+  demo: boolean,
+  kind: 'HAIR' | 'COURTS' = 'HAIR',
+) {
+  return prisma.business.create({ data: { name: slug, slug, demo, kind } });
 }
 async function memberWithUser(
   businessId: string,
   email: string,
-  role: 'OWNER' | 'STAFF',
+  role: 'OWNER' | 'STAFF' | 'RECEPTION',
 ) {
   const user = await prisma.user.create({
     data: { email, name: email, password: 'x', emailVerifiedAt: new Date() },
@@ -65,6 +72,15 @@ beforeAll(async () => {
   ids.owner = owner.member.id;
   ids.staffUser = (await memberWithUser(demo.id, staffEmail, 'STAFF')).user.id;
   ids.realUser = (await memberWithUser(real.id, realEmail, 'OWNER')).user.id;
+  // Otra demo, de canchas: su segunda cuenta es de recepción
+  const courts = await business(courtsSlug, true, 'COURTS');
+  ids.courts = courts.id;
+  ids.courtsOwnerUser = (
+    await memberWithUser(courts.id, courtsOwnerEmail, 'OWNER')
+  ).user.id;
+  ids.receptionUser = (
+    await memberWithUser(courts.id, receptionEmail, 'RECEPTION')
+  ).user.id;
   const service = await prisma.service.create({
     data: {
       name: 'Corte',
@@ -80,13 +96,23 @@ beforeAll(async () => {
 });
 
 afterAll(async () => {
-  const businessIds = [ids.demo, ids.real];
+  const businessIds = [ids.demo, ids.real, ids.courts];
   await prisma.service.deleteMany({ where: { businessId: { in: businessIds } } });
   await prisma.workingHours.deleteMany({ where: { member: { businessId: { in: businessIds } } } });
   await prisma.member.deleteMany({ where: { businessId: { in: businessIds } } });
   await prisma.business.deleteMany({ where: { id: { in: businessIds } } });
   await prisma.user.deleteMany({
-    where: { id: { in: [ids.ownerUser, ids.staffUser, ids.realUser] } },
+    where: {
+      id: {
+        in: [
+          ids.ownerUser,
+          ids.staffUser,
+          ids.realUser,
+          ids.courtsOwnerUser,
+          ids.receptionUser,
+        ],
+      },
+    },
   });
   await prisma.$disconnect();
 });
@@ -112,20 +138,54 @@ describe('sesión de la demo', () => {
 });
 
 describe('demoLogin', () => {
-  // Puede haber otra demo en la base (la del seed): se revisa que la sesión
-  // sea de una cuenta demo con el rol pedido, no cuál
-  it.each([
-    ['owner', 'OWNER'],
-    ['staff', 'STAFF'],
-  ] as const)('entra como %s de un negocio demo', async (role, dbRole) => {
-    const { accessToken } = await auth.demoLogin(role);
+  // Puede haber otras demos en la base (las del seed): se revisa que la sesión
+  // sea de una cuenta demo del rubro y con el rol pedidos, no cuál
+  const memberOf = async (accessToken: string) => {
     const { sub } = jwt.verify<{ sub: string }>(accessToken);
-    const member = await prisma.member.findFirstOrThrow({
+    return prisma.member.findFirstOrThrow({
       where: { userId: sub },
       include: { business: true },
     });
-    expect(member.role).toBe(dbRole);
-    expect(member.business.demo).toBe(true);
+  };
+
+  it.each([
+    ['owner', 'OWNER'],
+    ['staff', 'STAFF'],
+  ] as const)(
+    'sin rubro, entra como %s de la demo de peluquería',
+    async (role, dbRole) => {
+      const member = await memberOf((await auth.demoLogin(role)).accessToken);
+      expect(member.role).toBe(dbRole);
+      expect(member.business).toMatchObject({ demo: true, kind: 'HAIR' });
+    },
+  );
+
+  it.each([
+    ['owner', 'OWNER'],
+    ['staff', 'RECEPTION'],
+  ] as const)(
+    'con el rubro, entra como %s de la demo de ese rubro',
+    async (role, dbRole) => {
+      const member = await memberOf(
+        (await auth.demoLogin(role, 'COURTS')).accessToken,
+      );
+      expect(member.role).toBe(dbRole);
+      expect(member.business).toMatchObject({ demo: true, kind: 'COURTS' });
+    },
+  );
+
+  it('sin una demo de ese rubro responde 404', async () => {
+    // Las del seed son de cada rubro: se busca uno sin demo en esta base
+    const kinds = ['BEAUTY', 'DENTAL', 'MECHANIC'] as const;
+    const withDemo = await prisma.business.findMany({
+      where: { demo: true, kind: { in: [...kinds] } },
+      select: { kind: true },
+    });
+    const missing = kinds.find((k) => !withDemo.some((b) => b.kind === k));
+    if (!missing) return;
+    await expect(auth.demoLogin('owner', missing)).rejects.toBeInstanceOf(
+      NotFoundException,
+    );
   });
 });
 

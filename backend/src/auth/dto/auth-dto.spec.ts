@@ -5,6 +5,7 @@ import { join } from 'path';
 import { LoginDto } from './login.dto';
 import { ForgotPasswordDto } from './password-reset.dto';
 import { RegisterDto } from './register.dto';
+import { DEMO_SLUGS } from '../../business/demos';
 
 // Validación de entrada tal como la aplica el ValidationPipe global
 const valid = {
@@ -66,6 +67,15 @@ describe('RegisterDto', () => {
 
   it.each([...routes, 'api', 'admin'])(
     'la ruta "%s" no se puede usar como slug',
+    async (slug) => {
+      expect(await registerErrors({ slug })).toEqual(['slug']);
+    },
+  );
+
+  // Las demos de cada rubro se crean directo en la base: un negocio real con
+  // su slug haría que el workflow "Demo" no pudiera crearla
+  it.each(Object.values(DEMO_SLUGS))(
+    'el slug de la demo "%s" no se puede usar',
     async (slug) => {
       expect(await registerErrors({ slug })).toEqual(['slug']);
     },

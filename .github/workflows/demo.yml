@@ -1,8 +1,9 @@
 name: Demo
 
-# Vuelve a crear la demo de solo lectura (reservahoy.cl/demo) en producción para
-# que sus reservas sigan alrededor de hoy (prisma/demo.mts). Solo toca el
-# negocio "demo" y sus dos cuentas.
+# Vuelve a crear las demos de solo lectura, una por rubro (reservahoy.cl/demo,
+# /demo-estetica, …; prisma/demos.mts), en producción para que sus reservas
+# sigan alrededor de hoy (prisma/demo.mts). Solo toca esos negocios demo y sus
+# cuentas: si el slug de una es de un negocio real, esa se salta y falla.
 on:
   schedule:
     - cron: "47 6 * * *" # todos los días, 06:47 UTC (de madrugada en Chile), después del respaldo

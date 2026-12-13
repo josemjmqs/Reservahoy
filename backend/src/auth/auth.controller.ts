@@ -57,7 +57,7 @@ export class AuthController {
     @Body() dto: DemoLoginDto,
     @Res({ passthrough: true }) res: Response,
   ) {
-    const { accessToken } = await this.auth.demoLogin(dto.role);
+    const { accessToken } = await this.auth.demoLogin(dto.role, dto.kind);
     res.cookie('token', accessToken, COOKIE);
     return { ok: true };
   }

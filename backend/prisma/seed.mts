@@ -9,22 +9,24 @@
 // demo1234 (profesional, STAFF) y recepcion@reservahoy.local / demo1234
 // (recepción: ve toda la agenda sin atender) · página pública: /demo-peluqueria
 //
-// También crea la demo de solo lectura (/demo, la misma de producción) para
-// probar "Ver el panel de demostración" en /login, y un negocio con un
-// catálogo grande (/demo-catalogo, catalogo@reservahoy.local / demo1234) para
-// ver la página pública con muchas categorías y servicios, y uno de canchas
-// (/demo-canchas, canchas@reservahoy.local / demo1234) donde los dueños no
+// También crea las demos de solo lectura de cada rubro (/demo, /demo-estetica,
+// …: las mismas de producción, prisma/demos.mts) para probar "Ver el panel de
+// demostración" en /login, y un negocio con un catálogo grande
+// (/demo-catalogo, catalogo@reservahoy.local / demo1234) para ver la página
+// pública con muchas categorías y servicios, y uno de canchas
+// (/ejemplo-canchas, canchas@reservahoy.local / demo1234) donde los dueños no
 // atienden y lo que se reserva son las canchas
 import { PrismaClient } from '@prisma/client';
 import bcrypt from 'bcrypt';
 import {
   createBusiness,
-  recreateDemo,
   removeBusiness,
   type BusinessSpec,
 } from './demo-business.mts';
 import { CATALOG, createCatalogBusiness } from './catalog-business.mts';
 import { COURTS, createCourtsBusiness } from './courts-business.mts';
+import { recreateDemos } from './demos.mts';
+import { DEMO_SLUGS } from '../src/business/demos.ts';
 
 const SEED: BusinessSpec = {
   slug: 'demo-peluqueria',
@@ -132,12 +134,21 @@ async function main() {
   await createBusiness(prisma, SEED);
   await createProducts(SEED.slug);
   await createReception(SEED.slug);
-  await recreateDemo(prisma);
+  // El de canchas local antes estaba en /demo-canchas, que ahora es la demo
+  // de canchas: se quita de ahí antes de crear las demos
+  await removeBusiness(prisma, COURTS);
+  const oldCourts = await prisma.business.findUnique({
+    where: { slug: DEMO_SLUGS.COURTS },
+  });
+  if (oldCourts && !oldCourts.demo) {
+    await removeBusiness(prisma, { ...COURTS, slug: DEMO_SLUGS.COURTS });
+  }
+  await recreateDemos(prisma);
   const catalogServices = await createCatalogBusiness(prisma);
-  await createCourtsBusiness(prisma);
+  await createCourtsBusiness(prisma, COURTS);
 
   console.log(
-    `Negocio demo listo: entra con ${SEED.owner.email} (dueña) o ${SEED.staff.email} (profesional) o ${RECEPTION.email} (recepción), contraseña ${SEED.password} (página pública: /${SEED.slug}). Demo de solo lectura: /demo y "Ver el panel de demostración" en /login`,
+    `Negocio demo listo: entra con ${SEED.owner.email} (dueña) o ${SEED.staff.email} (profesional) o ${RECEPTION.email} (recepción), contraseña ${SEED.password} (página pública: /${SEED.slug}). Demos de solo lectura: ${Object.values(DEMO_SLUGS).map((s) => `/${s}`).join(', ')} y "Ver el panel de demostración" en /login`,
   );
   console.log(
     `Catálogo grande (${catalogServices} servicios): /${CATALOG.slug}, panel con ${CATALOG.owner.email} / ${CATALOG.password}`,
