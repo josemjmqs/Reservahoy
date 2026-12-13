@@ -60,6 +60,19 @@ async function getHours(request: APIRequestContext) {
   }));
 }
 
+// Va en el motivo de los bloqueos de este archivo, para borrarlos al final
+const run = Date.now().toString(36);
+
+async function removeBlocks(request: APIRequestContext) {
+  const res = await request.get("/api/time-blocks");
+  if (!res.ok()) return;
+  const { blocks } = (await res.json()) as {
+    blocks: { id: string; reason: string | null }[];
+  };
+  for (const b of blocks.filter((b) => b.reason?.endsWith(run)))
+    await request.delete(`/api/time-blocks/${b.id}`);
+}
+
 async function openHours(page: Page) {
   const loaded = page.waitForResponse(
     (r) =>
@@ -180,6 +193,35 @@ test("el dueño cierra a la 01:00 y la página pública ofrece la noche", async 
       page.getByText(new RegExp(`^${nextLong}, a las 00:30`, "i")),
     ).toBeVisible();
 
+    // Bloquear a Camila "todo el día" cubre su jornada, con la madrugada
+    // del día siguiente (Lavado y peinado es solo suyo: no queda ninguna
+    // hora), y Bloqueos lo muestra como un solo día
+    await page.goto("/dashboard/blocks");
+    await page.getByLabel("Aplica a").selectOption({ label: "Camila" });
+    await page
+      .getByPlaceholder("Vacaciones, feriado, trámite...")
+      .fill(`E2E jornada ${run}`);
+    const [from, to] = await page.locator('input[type="date"]').all();
+    await from.fill(date);
+    await to.fill(date);
+    await page.getByRole("button", { name: "Bloquear" }).click();
+    const blockRow = page
+      .getByRole("listitem")
+      .filter({ hasText: `Camila · E2E jornada ${run}` });
+    await expect(blockRow).toContainText(
+      `${label.toLowerCase()}, ${Number(date.slice(8))} de`,
+    );
+    await expect(blockRow).toContainText("Todo el día");
+    await expect(blockRow).not.toContainText(" al ");
+    expect(
+      await openSlots(page, {
+        category: "Pelo",
+        service: "Lavado y peinado",
+        date,
+      }),
+    ).toEqual([]);
+    await removeBlocks(page.request);
+
     // A las 00:30 del día siguiente, la página pública parte en el día de la
     // jornada (el `today` del negocio, no el día del navegador). El backend
     // calcula `today` con la hora real: aquí se simula su respuesta
@@ -230,6 +272,7 @@ test("el dueño cierra a la 01:00 y la página pública ofrece la noche", async 
     await page.goto("/dashboard/agenda");
     await expect(dayField).toHaveValue(nextDate);
   } finally {
+    await removeBlocks(page.request);
     const res = await page.request.put("/api/working-hours", {
       data: { days: original },
     });

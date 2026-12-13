@@ -5,6 +5,7 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import type { TimeBlock } from '@prisma/client';
+import { businessHours } from '../agenda/business-hours';
 import { can, getMembership } from '../auth/membership';
 import { PrismaService } from '../prisma/prisma.service';
 import { CreateTimeBlockDto } from './dto/create-time-block.dto';
@@ -26,7 +27,8 @@ export class TimeBlocksService {
       startsAt: block.startsAt,
       endsAt: block.endsAt,
       reason: block.reason,
-      allDay: isAllDay(block, timezone),
+      // Los de antes de guardar allDay se reconocen por ir de 00:00 a 00:00
+      allDay: block.allDay || isAllDay(block, timezone),
       member: block.memberId
         ? {
             id: block.memberId,
@@ -95,13 +97,19 @@ export class TimeBlocksService {
       names.set(member.id, member.displayName);
     }
 
-    const range = resolveBlockRange({
+    const input = {
       timezone,
       startDate: dto.startDate,
       endDate: dto.endDate,
       allDay: dto.allDay,
       startTime: dto.startTime,
       endTime: dto.endTime,
+    };
+    // Un día completo cubre la jornada, como el día de la Agenda: con los
+    // horarios de todo el negocio, también si es de un profesional
+    const range = resolveBlockRange({
+      ...input,
+      hours: dto.allDay ? await businessHours(this.prisma, businessId) : [],
     });
     if (!range) {
       throw new BadRequestException('El término debe ser posterior al inicio');
@@ -109,7 +117,8 @@ export class TimeBlocksService {
     if (range.endsAt.getTime() <= Date.now()) {
       throw new BadRequestException('Ese período ya pasó');
     }
-    if (exceedsDays(range, timezone, MAX_DAYS)) {
+    // El año se cuenta en días de calendario, sin la madrugada de la jornada
+    if (exceedsDays(resolveBlockRange(input)!, timezone, MAX_DAYS)) {
       throw new BadRequestException('Un bloqueo no puede durar más de un año');
     }
 
@@ -119,6 +128,7 @@ export class TimeBlocksService {
       const created = await tx.timeBlock.create({
         data: {
           ...range,
+          allDay: dto.allDay,
           reason: dto.reason?.trim() || null,
           businessId,
           memberId: dto.memberId ?? null,

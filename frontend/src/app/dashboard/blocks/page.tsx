@@ -16,9 +16,11 @@ function today() {
 // Describe el período en la zona horaria del negocio
 function describe(block: TimeBlock, timeZone: string) {
   const start = new Date(block.startsAt);
-  // El fin es exclusivo: un día completo termina a medianoche del día siguiente
+  // El fin es exclusivo: un día completo termina donde empieza el día
+  // siguiente, a medianoche o, si la jornada pasa la medianoche, de madrugada
+  // (hasta las 06:00); 12 horas antes siempre es el último día
   const end = new Date(
-    new Date(block.endsAt).getTime() - (block.allDay ? 1 : 0),
+    new Date(block.endsAt).getTime() - (block.allDay ? 12 * 3600_000 : 0),
   );
   const key = (d: Date) => d.toLocaleDateString('en-CA', { timeZone });
   const sameDay = key(start) === key(end);

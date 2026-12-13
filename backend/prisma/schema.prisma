@@ -298,6 +298,8 @@ model TimeBlock {
   id         String   @id @default(cuid())
   startsAt   DateTime
   endsAt     DateTime
+  // De día completo: cubre la jornada de cada día, con su madrugada
+  allDay     Boolean  @default(false)
   reason     String?
   businessId String
   memberId   String?
