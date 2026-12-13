@@ -99,6 +99,8 @@ test("la ayuda del link al registrarse se abre y se cierra", async ({
   await expect(note).toContainText(
     "Usa solo letras minúsculas, números y guiones.",
   );
+  await expect(note).toContainText("Si escribes taller-perez, tu link será:");
+  await expect(note).not.toContainText("Por ejemplo");
   await expect(note).toContainText("reservahoy.cl/taller-perez");
 
   // Escape la cierra
