@@ -6,6 +6,7 @@ import type { PrismaClient } from '@prisma/client';
 import bcrypt from 'bcrypt';
 import { randomBytes } from 'crypto';
 import { DateTime } from 'luxon';
+import { deleteBusiness } from '../src/business/business-deletion.ts';
 
 export const TZ = 'America/Santiago';
 
@@ -34,17 +35,11 @@ export async function removeBusiness(prisma: PrismaClient, spec: BusinessSpec) {
   const business = await prisma.business.findUnique({
     where: { slug: spec.slug },
   });
-  if (business) {
-    const businessId = business.id;
-    await prisma.booking.deleteMany({ where: { businessId } });
-    await prisma.customer.deleteMany({ where: { businessId } });
-    await prisma.timeBlock.deleteMany({ where: { businessId } });
-    await prisma.supportRequest.deleteMany({ where: { businessId } });
-    await prisma.workingHours.deleteMany({ where: { member: { businessId } } });
-    await prisma.member.deleteMany({ where: { businessId } });
-    await prisma.service.deleteMany({ where: { businessId } });
-    await prisma.business.delete({ where: { id: businessId } });
-  }
+  // Lo mismo que al cerrar un negocio real (también se lleva sus cuentas).
+  // Las fotos de la demo se suben con una clave fija y se reemplazan: no se
+  // borran de R2
+  if (business) await deleteBusiness(prisma, business.id);
+  // Cuentas con estos correos que hayan quedado sin el negocio
   for (const { email } of [spec.owner, spec.staff]) {
     const user = await prisma.user.findUnique({ where: { email } });
     if (!user) continue;
