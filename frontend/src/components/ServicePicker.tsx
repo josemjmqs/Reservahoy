@@ -10,6 +10,7 @@ import {
 import { publicDuration } from "@/lib/format";
 import { allServices, categoryTree, type CategoryNode } from "@/lib/services";
 import type { PublicBusiness } from "@/lib/types";
+import { countLabel } from "@/lib/vocabulary";
 
 type PublicService = PublicBusiness["services"][number];
 type Node = CategoryNode<PublicService>;
@@ -93,6 +94,7 @@ export function ServicePicker({
   maxReached = false,
   title,
   emptyText,
+  serviceNoun,
 }: {
   services: PublicService[];
   selectedIds: string[];
@@ -100,6 +102,7 @@ export function ServicePicker({
   maxReached?: boolean; // ya se eligió el máximo: no se pueden sumar más
   title: React.ReactNode; // el título de la sección, que se ensancha con la grilla
   emptyText: string; // sin servicios (según el rubro: lib/vocabulary.ts)
+  serviceNoun: [string, string]; // "servicio(s)", "arriendo(s)": el conteo del panel
 }) {
   // Por lista: si alguno tiene foto, los que no la tienen dejan ese espacio
   // vacío, así el texto queda alineado. Una lista sin fotos va sin ese espacio
@@ -234,7 +237,7 @@ export function ServicePicker({
                       {open.name}
                     </h3>
                     <span className="text-sm text-gray-500">
-                      {servicesCount(allServices(open).length)}
+                      {countLabel(allServices(open).length, serviceNoun)}
                     </span>
                   </div>
                 )}
@@ -354,9 +357,6 @@ function showInRow(button: HTMLElement) {
         : 0;
   if (left !== 0) row.scrollBy({ left, behavior: "smooth" });
 }
-
-const servicesCount = (n: number) =>
-  `${n} ${n === 1 ? "servicio" : "servicios"}`;
 
 const panelId = (path: string[]) =>
   `category-${path.join("-").replace(/\W+/g, "-")}`;
