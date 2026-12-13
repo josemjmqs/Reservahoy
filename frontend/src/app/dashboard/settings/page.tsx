@@ -8,6 +8,7 @@ import {
 } from "react";
 import Link from "next/link";
 import { ColorPicker } from "@/components/ColorPicker";
+import { CustomerDataSettings } from "@/components/CustomerDataSettings";
 import { InstallAppCard } from "@/components/InstallAppCard";
 import { PaymentSettings } from "@/components/PaymentSettings";
 import { PushSettings } from "@/components/PushSettings";
@@ -643,6 +644,7 @@ export default function SettingsPage() {
       {/* Los datos del negocio son del dueño */}
       {owner && <BusinessSection />}
       {owner && <PaymentSettings />}
+      {owner && <CustomerDataSettings />}
 
       <h2 className="mb-2 mt-6 text-sm font-medium text-gray-900">
         Notificaciones

@@ -13,6 +13,7 @@ import { CompleteBookingDialog } from "@/components/CompleteBookingDialog";
 import { RefreshIcon } from "@/components/icons";
 import { Button, Input } from "@/components/ui";
 import { canComplete } from "@/lib/types";
+import { isErasedEmail } from "@/lib/customers";
 import { fill } from "@/lib/vocabulary";
 import { kindFeatures } from "@/lib/business-kind";
 import type {
@@ -390,8 +391,15 @@ function AgendaContent() {
             </p>
             {/* wrap-anywhere: un correo largo no tiene espacios donde cortarse */}
             <p className="mt-0.5 text-sm text-gray-600 wrap-anywhere">
-              {b.customer.name} · {b.customer.email}
-              {b.customer.phone && ` · ${b.customer.phone}`}
+              {/* Un cliente que borró sus datos: solo "Cliente borrado" */}
+              {isErasedEmail(b.customer.email) ? (
+                b.customer.name
+              ) : (
+                <>
+                  {b.customer.name} · {b.customer.email}
+                  {b.customer.phone && ` · ${b.customer.phone}`}
+                </>
+              )}
             </p>
             {payment && (
               <p className={`mt-0.5 text-sm font-medium ${payment.tone}`}>
@@ -452,8 +460,9 @@ function AgendaContent() {
               onClick={() =>
                 // Se confirma en un diálogo que dice que se le escribirá al
                 // cliente que su servicio está listo (y deja sumar fotos). Un
-                // rubro sin ese correo (canchas) la marca directo
-                features.completedEmail
+                // rubro sin ese correo (canchas) la marca directo, y también
+                // a un cliente que borró sus datos: no hay a quién escribirle
+                features.completedEmail && !isErasedEmail(b.customer.email)
                   ? setToComplete(b)
                   : setStatus(b.id, "COMPLETED")
               }
@@ -606,10 +615,12 @@ function AgendaContent() {
                   <span className="time">{time(p.startsAt)}</span> · con{" "}
                   {p.member.displayName}
                 </p>
-                <p className="mt-0.5 text-sm text-gray-600 wrap-anywhere">
-                  {p.customer.email}
-                  {p.customer.phone && ` · ${p.customer.phone}`}
-                </p>
+                {!isErasedEmail(p.customer.email) && (
+                  <p className="mt-0.5 text-sm text-gray-600 wrap-anywhere">
+                    {p.customer.email}
+                    {p.customer.phone && ` · ${p.customer.phone}`}
+                  </p>
+                )}
                 {p.refundedAmount > 0 && (
                   <p className="mt-0.5 text-sm text-gray-600">
                     Ya se le devolvieron {formatPrice(p.refundedAmount)}

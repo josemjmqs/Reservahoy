@@ -277,6 +277,18 @@ for (const width of WIDTHS) {
       await page.goto("/dashboard/settings");
       await checkDialog(page, page.getByRole("button", { name: "Otro color" }), "Otro color");
       await checkDialog(page, () => pickLogo(page), "Ajustar logo");
+      // Datos de un cliente: el de la reserva de prueba tiene una por venir,
+      // así que el diálogo de borrar solo pide cancelarla antes (no borra nada)
+      const customerData = page.getByRole("region", { name: "Datos de un cliente" });
+      await customerData.getByLabel("Correo del cliente").fill(`e2e-celulares-${run}@ejemplo.cl`);
+      await customerData.getByRole("button", { name: "Buscar" }).click();
+      await expect(customerData).toContainText(customer);
+      await check(page, "Datos de un cliente");
+      await checkDialog(
+        page,
+        customerData.getByRole("button", { name: "Borrar sus datos" }),
+        "Borrar los datos de un cliente",
+      );
 
       // Cobros con la cuenta conectada (simulada) y todos sus campos a la vista
       await fakePayments(page, { connected: true });

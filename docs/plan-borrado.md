@@ -70,11 +70,12 @@ Un pedido de un cliente llega al negocio (o a contacto@, que se lo reenvía) con
 - Está en `backend/src/customers` (`CustomersService`; `erased.ts` con `ERASED_NAME`, `erasedEmail` e `isErasedEmail`, que usa `NotificationsService.send` para saltar a los borrados).
 - Pruebas: `customers.service.int-spec.ts` (la regla, el 409, otro negocio, repetir) y `api-isolation.spec.ts` (`PANEL_ROUTES`: otro negocio 404; profesional y recepción 403).
 
-### PR 2b: panel, buscar y borrar por correo
+### PR 2b: panel, buscar y borrar por correo (hecho)
 
 - En Ajustes (solo dueños), "Datos de un cliente": un campo de correo, "Buscar", y con el resultado su nombre, cuántas reservas tiene y "Borrar sus datos", con un diálogo que dice qué se borra (nombre, correo, teléfono, notas) y qué se conserva (las reservas y los pagos, sin sus datos). Con reservas por venir, el diálogo dice que primero hay que cancelarlas.
 - La Agenda muestra "Cliente borrado" sin enlaces de contacto.
-- E2E: buscar, borrar, ver la reserva como "Cliente borrado", el 409 con una por venir, y a 280 px (`mobile-viewports.spec.ts`).
+- Está en `CustomerDataSettings` (`components/CustomerDataSettings.tsx`); el panel reconoce a un cliente borrado con `isErasedEmail` de `lib/customers.ts` (igual al del backend, `shared-rules.spec.ts`). Con uno borrado, cancelar no pide el motivo ni dice que se le escribirá, y "Completada" la marca directo, sin el diálogo del correo.
+- E2E (`customer-erase.spec.ts`): buscar, borrar, ver la reserva como "Cliente borrado", el 409 con una por venir, y a 280 px (`mobile-viewports.spec.ts`).
 
 ### PR 2c: atajo desde la Agenda
 
