@@ -22,6 +22,7 @@ import { PrismaService } from '../prisma/prisma.service';
 import { ChargesService } from '../bookings/charges.service';
 import { detectImageType } from '../storage/image-type';
 import { kindFeatures } from '../business/kind-features';
+import { gridDay } from './agenda-grid';
 
 // Fotos que se pueden mandar en el correo de "servicio listo"
 export const MAX_COMPLETED_PHOTOS = 4;
@@ -139,6 +140,75 @@ export class AgendaService {
       select: BOOKING_SELECT,
     });
     return bookings.map(toAgendaBooking);
+  }
+
+  // Un día de la Agenda en grilla (docs/plan-agenda-grilla.md): una columna
+  // por agenda con su horario y sus bloqueos, las reservas que no están
+  // canceladas y el rango de horas que se dibuja. Las columnas son quienes
+  // atienden y están activos, más cualquiera que tenga reservas ese día (uno
+  // desactivado con reservas pendientes): ninguna reserva queda fuera. Un
+  // profesional solo ve la suya
+  async grid(userId: string, date: string) {
+    const { businessId, timezone, memberId } = await this.scope(userId);
+    const day = DateTime.fromISO(date, { zone: timezone }).startOf('day');
+    const dayStart = day.toJSDate();
+    const dayEnd = day.plus({ days: 1 }).toJSDate();
+    const onDay = {
+      status: { not: BookingStatus.CANCELLED },
+      startsAt: { gte: dayStart, lt: dayEnd },
+    };
+
+    const [members, bookings] = await Promise.all([
+      this.prisma.member.findMany({
+        where: memberId
+          ? { id: memberId }
+          : {
+              businessId,
+              OR: [
+                { active: true, bookable: true },
+                { bookings: { some: onDay } },
+              ],
+            },
+        orderBy: { id: 'asc' },
+        select: { id: true, displayName: true },
+      }),
+      this.prisma.booking.findMany({
+        where: { businessId, ...(memberId && { memberId }), ...onDay },
+        orderBy: { startsAt: 'asc' },
+        select: BOOKING_SELECT,
+      }),
+    ]);
+    const ids = members.map((m) => m.id);
+    const [hours, blocks] = await Promise.all([
+      this.prisma.workingHours.findMany({
+        where: { memberId: { in: ids }, weekday: day.weekday % 7 },
+      }),
+      this.prisma.timeBlock.findMany({
+        where: {
+          businessId,
+          OR: [{ memberId: null }, { memberId: { in: ids } }],
+          startsAt: { lt: dayEnd },
+          endsAt: { gt: dayStart },
+        },
+        select: { memberId: true, startsAt: true, endsAt: true, reason: true },
+      }),
+    ]);
+
+    return {
+      ...gridDay({
+        date,
+        timezone,
+        members,
+        hours,
+        blocks,
+        bookings: bookings.map((b) => ({
+          memberId: b.member.id,
+          startsAt: b.startsAt,
+          endsAt: b.endsAt,
+        })),
+      }),
+      bookings: bookings.map(toAgendaBooking),
+    };
   }
 
   // Próxima reserva activa (pendiente o confirmada) que aún no empieza.

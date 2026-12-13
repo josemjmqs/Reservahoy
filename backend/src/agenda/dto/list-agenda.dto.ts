@@ -24,3 +24,9 @@ export class NextAgendaDto {
   @IsString()
   memberId?: string;
 }
+
+export class GridAgendaDto {
+  @Matches(DATE_SHAPE, { message: 'date debe tener formato YYYY-MM-DD' })
+  @IsISO8601({ strict: true }, { message: 'date no es una fecha válida' })
+  date: string;
+}

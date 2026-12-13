@@ -92,14 +92,14 @@ test("la primera categoría parte abierta", async ({ page }) => {
     "true",
   );
   const panel = page.locator("#category-Cortes");
-  for (const name of [/^Pelo/, /^Barba/, /^Hombre/, /^Mujer/, /^Otros/])
+  for (const name of [/^Pelo/, /^Barba/, /^Corto/, /^Medio y largo/, /^Otros/])
     await expect(page.getByRole("button", { name })).toHaveAttribute(
       "aria-expanded",
       "false",
     );
   await expect(
-    panel.getByRole("button", { name: /^(Hombre|Mujer|Otros)/ }),
-  ).toHaveText([/^Hombre/, /^Mujer/, /^Otros/]);
+    panel.getByRole("button", { name: /^(Corto|Medio y largo|Otros)/ }),
+  ).toHaveText([/^Corto/, /^Medio y largo/, /^Otros/]);
   await expect(
     page.getByRole("button", { name: "Seleccionar Corte de pelo" }),
   ).toHaveCount(0);
@@ -114,7 +114,7 @@ test("la primera categoría parte abierta", async ({ page }) => {
 });
 
 // Las categorías son botones: al tocar uno su contenido aparece debajo (sus
-// servicios o sus subcategorías, Cortes › Hombre, Mujer y Otros en el seed,
+// servicios o sus subcategorías, Cortes › Corto, Medio y largo y Otros en el seed,
 // que también son botones), una abierta por nivel, y cerrada una categoría dice
 // cuántos hay elegidos
 test("las subcategorías se abren dentro de su categoría", async ({ page }) => {
@@ -129,29 +129,29 @@ test("las subcategorías se abren dentro de su categoría", async ({ page }) => 
     (await pelo.boundingBox())!.y,
   );
 
-  const hombre = page.getByRole("button", { name: /^Hombre/ });
-  const mujer = page.getByRole("button", { name: /^Mujer/ });
+  const corto = page.getByRole("button", { name: /^Corto/ });
+  const largo = page.getByRole("button", { name: /^Medio y largo/ });
   // el servicio propio de Cortes va en Otros, no suelto junto a los botones
   await expect(page.getByText("Corte de pelo", { exact: true })).toHaveCount(0);
-  await expect(hombre).toHaveAttribute("aria-expanded", "false");
+  await expect(corto).toHaveAttribute("aria-expanded", "false");
   await expect(page.getByText("Degradado", { exact: true })).toHaveCount(0);
   // el contenido va en un panel con el nombre de la categoría de título,
   // aparte de los botones principales
   await expect(
     panel.getByRole("heading", { name: "Cortes", exact: true }),
   ).toBeVisible();
-  // y cuántos servicios trae (3 de Hombre, 2 de Mujer y Corte de pelo)
+  // y cuántos servicios trae (3 de Corto, 2 de Medio y largo y Corte de pelo)
   await expect(panel).toContainText("6 servicios");
 
-  await hombre.click();
+  await corto.click();
   await expect(page.getByText("Degradado", { exact: true })).toBeVisible();
   // debajo de los botones de las subcategorías
   expect(
     (await page.getByText("Degradado", { exact: true }).boundingBox())!.y,
-  ).toBeGreaterThan((await mujer.boundingBox())!.y);
+  ).toBeGreaterThan((await largo.boundingBox())!.y);
   // abrir otra subcategoría cierra la anterior
-  await mujer.click();
-  await expect(hombre).toHaveAttribute("aria-expanded", "false");
+  await largo.click();
+  await expect(corto).toHaveAttribute("aria-expanded", "false");
   await expect(page.getByText("Degradado", { exact: true })).toHaveCount(0);
   await page.getByRole("button", { name: /^Corte bob/ }).click();
   await page.getByRole("button", { name: "Seleccionar Corte bob" }).click();
@@ -160,8 +160,8 @@ test("las subcategorías se abren dentro de su categoría", async ({ page }) => 
   await cortes.click();
   await expect(cortes).toContainText("1 elegido");
   await cortes.click();
-  await expect(mujer).toHaveAttribute("aria-expanded", "false");
-  await expect(mujer).toContainText("1 elegido");
+  await expect(largo).toHaveAttribute("aria-expanded", "false");
+  await expect(largo).toContainText("1 elegido");
 
   // abrir otra categoría cierra la anterior y muestra solo lo suyo
   await pelo.click();
@@ -267,15 +267,15 @@ test("abrir una categoría desplaza la página hasta su contenido", async ({
   await expect(cortes).toBeInViewport();
 
   // una subcategoría también: su contenido queda a la vista
-  await page.getByRole("button", { name: /^Mujer/ }).click();
+  await page.getByRole("button", { name: /^Medio y largo/ }).click();
   await expect(
     page.getByText("Corte en capas", { exact: true }),
   ).toBeInViewport();
 
   // cerrar no baja la página (puede subir sola si la página queda más corta).
-  // Se mide cuando terminó de deslizarse al abrir Mujer
+  // Se mide cuando terminó de deslizarse al abrir Medio y largo
   const before = await settledScrollY();
-  await page.getByRole("button", { name: /^Mujer/ }).click();
+  await page.getByRole("button", { name: /^Medio y largo/ }).click();
   expect(await settledScrollY()).toBeLessThanOrEqual(before);
 });
 
@@ -307,7 +307,7 @@ test("las categorías van lado a lado en el computador y apiladas en el celular"
   await expect(page.locator("[data-fade]")).toHaveCount(0);
 
   // Cortes, la primera, parte abierta
-  await page.getByRole("button", { name: /^Hombre/ }).click();
+  await page.getByRole("button", { name: /^Corto/ }).click();
   const cuts = ["Degradado", "Pompadour", "Rapado"];
   const wide = await boxes(cuts);
   // en la misma fila de la grilla (el nombre baja un poco en una tarjeta sin
@@ -342,7 +342,7 @@ test("las categorías van lado a lado en el computador y apiladas en el celular"
   // medidas a la vez: Degradado quedó abierto y la página puede seguir
   // deslizándose)
   const gaps = await page
-    .locator("#category-Cortes-Hombre")
+    .locator("#category-Cortes-Corto")
     .getByRole("listitem")
     .evaluateAll((cards) =>
       cards.slice(1).map((card, i) => {
@@ -437,13 +437,13 @@ test.describe("en un teléfono", () => {
     const panel = page.locator("#category-Cortes");
     const button = (name: string) =>
       panel.getByRole("button", { name: new RegExp(`^${name}`) });
-    const names = ["Hombre", "Mujer", ...extra, "Otros"];
+    const names = ["Corto", "Medio y largo", ...extra, "Otros"];
     await expect(button("Otros")).toBeAttached();
     const ys = await Promise.all(
       names.map(async (name) => (await button(name).boundingBox())!.y),
     );
     expect(new Set(ys.map(Math.round)).size).toBe(1);
-    const row = button("Hombre").locator("..");
+    const row = button("Corto").locator("..");
     expect(await row.evaluate((el) => el.scrollWidth > el.clientWidth)).toBe(
       true,
     );

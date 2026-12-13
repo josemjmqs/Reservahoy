@@ -34,7 +34,7 @@ test("ordenar categorías y servicios cambia el orden de la página pública", a
     ).toBeDisabled();
     // Una subcategoría y un servicio dentro de su categoría
     await page
-      .getByRole("button", { name: "Subir la categoría Mujer" })
+      .getByRole("button", { name: "Subir la categoría Medio y largo" })
       .click();
     await page.getByRole("button", { name: "Subir Lavado y peinado" }).click();
     await page.getByRole("button", { name: "Guardar orden" }).click();
@@ -45,8 +45,8 @@ test("ordenar categorías y servicios cambia el orden de la página pública", a
     ).toBeVisible();
     const headers = page.locator("section > h2");
     await expect(headers.nth(0)).toContainText("Cortes");
-    await expect(headers.nth(1)).toContainText("Cortes › Mujer");
-    await expect(headers.nth(2)).toContainText("Cortes › Hombre");
+    await expect(headers.nth(1)).toContainText("Cortes › Medio y largo");
+    await expect(headers.nth(2)).toContainText("Cortes › Corto");
     await expect(headers.nth(3)).toContainText("Barba");
     await expect(headers.nth(4)).toContainText("Pelo");
 

@@ -2,7 +2,12 @@ import Link from 'next/link';
 import { LegalPage } from '@/components/LegalPage';
 import { CONTACT_EMAIL, OPERATOR_NAME } from '@/lib/contact';
 import { formatPrice } from '@/lib/payments';
-import { FOUNDERS_UNTIL, FUTURE_MONTHLY_PRICE } from '@/lib/pricing';
+import {
+  EXTRA_AGENDA_PRICE,
+  FOUNDERS_UNTIL,
+  FUTURE_MONTHLY_PRICE,
+  INCLUDED_AGENDAS,
+} from '@/lib/pricing';
 
 export const metadata = { title: 'Términos de uso' };
 
@@ -27,15 +32,20 @@ export default function TermsPage() {
       <p>
         Hoy Reservahoy es gratis. Cuando empecemos a cobrar, el precio será de{' '}
         {formatPrice(FUTURE_MONTHLY_PRICE)} al mes por negocio, con IVA
-        incluido. Lo anunciaremos por correo a todos los negocios con al menos
-        30 días de anticipación, y antes de esa fecha no se cobrará nada.
+        incluido, con hasta {INCLUDED_AGENDAS} agendas, y{' '}
+        {formatPrice(EXTRA_AGENDA_PRICE)} al mes más, con IVA incluido, por cada
+        agenda adicional. Una agenda es cada profesional, cancha u otro recurso
+        activo que recibe reservas en tu página; las personas que solo
+        administran el negocio o atienden la recepción no cuentan. Lo
+        anunciaremos por correo a todos los negocios con al menos 30 días de
+        anticipación, y antes de esa fecha no se cobrará nada.
       </p>
       <p>
         Los negocios que crearon su cuenta hasta el {FOUNDERS_UNTIL}, inclusive,
         son negocios fundadores: nunca pagarán por las funciones que Reservahoy
-        tenga el día en que empecemos a cobrar, mientras su cuenta siga
-        abierta. Si más adelante sumamos funciones de pago, cada negocio
-        fundador decide si las contrata.
+        tenga el día en que empecemos a cobrar, tengan las agendas que tengan,
+        mientras su cuenta siga abierta. Si más adelante sumamos funciones de
+        pago, cada negocio fundador decide si las contrata.
       </p>
 
       <h2>Cuentas de negocio</h2>

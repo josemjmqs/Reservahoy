@@ -5,114 +5,21 @@ import { useSearchParams } from "next/navigation";
 import { api } from "@/lib/api";
 import { capitalize, formatTime } from "@/lib/format";
 import { can, isOwner, useMe, useVocabulary } from "@/lib/me";
-import { completeBooking } from "@/lib/image";
 import { formatPrice } from "@/lib/payments";
 import { syncDrafts } from "@/lib/photo-drafts";
-import { CancelBookingDialog } from "@/components/CancelBookingDialog";
-import { CompleteBookingDialog } from "@/components/CompleteBookingDialog";
+import { AGENDA_TZ as TZ, agendaDay as nextDay } from "@/lib/agenda";
+import { AgendaBookingCard } from "@/components/AgendaBookingCard";
+import { AgendaGrid, type AgendaGridData } from "@/components/AgendaGrid";
+import { BookingSheet } from "@/components/BookingSheet";
+import { useBookingActions } from "@/components/useBookingActions";
 import { RefreshIcon } from "@/components/icons";
 import { Button, Input } from "@/components/ui";
-import { canComplete } from "@/lib/types";
 import { isErasedEmail } from "@/lib/customers";
-import { fill } from "@/lib/vocabulary";
-import { kindFeatures } from "@/lib/business-kind";
 import type {
   AgendaBooking,
-  BookingStatus,
-  SettableStatus,
   TeamMember,
   UnmatchedPayment,
 } from "@/lib/types";
-
-const TZ = "America/Santiago";
-
-const LABELS: Record<BookingStatus, string> = {
-  PENDING: "Pendiente",
-  CONFIRMED: "Confirmada",
-  COMPLETED: "Completada",
-  CANCELLED: "Cancelada",
-  NO_SHOW: "No se presentó",
-};
-
-const BADGE: Record<BookingStatus, string> = {
-  PENDING: "bg-amber-50 text-amber-700 ring-amber-200",
-  CONFIRMED: "bg-indigo-50 text-indigo-700 ring-indigo-200",
-  COMPLETED: "bg-green-50 text-green-700 ring-green-200",
-  CANCELLED: "bg-gray-100 text-gray-600 ring-gray-200",
-  NO_SHOW: "bg-red-50 text-red-700 ring-red-200",
-};
-
-// Por pagar: se cobró al reservar y el cliente todavía no paga (sin cobro,
-// PENDING sigue "Pendiente")
-const isUnpaid = (b: AgendaBooking) =>
-  b.status === "PENDING" && b.payment?.status === "PENDING";
-
-// El pago de una reserva, bajo el cliente: cuánto se pagó o falta pagar, o en
-// qué quedó un pago que no la confirmó (docs/plan-pagos.md)
-function paymentLine(b: AgendaBooking, now: Date) {
-  const p = b.payment;
-  if (!p) return null;
-  const amount = formatPrice(p.amount);
-  // Lo devuelto desde Mercado Pago (una devolución parcial deja el pago igual)
-  const refunded = p.refundedAmount
-    ? ` · se le devolvieron ${formatPrice(p.refundedAmount)}`
-    : "";
-  switch (p.status) {
-    case "PENDING":
-      if (b.status !== "PENDING") return null;
-      return {
-        tone: "text-amber-700",
-        text:
-          new Date(p.expiresAt) > now
-            ? `Por pagar ${amount} · si no paga, la hora se libera a las ${formatTime(p.expiresAt, TZ)}`
-            : `Por pagar ${amount} · se acabó el plazo para pagar`,
-      };
-    case "APPROVED":
-      // Se canceló después de pagar: la devolución, si corresponde, la hace
-      // un dueño desde Mercado Pago (Reservahoy no tiene el dinero)
-      if (refunded)
-        return { tone: "text-gray-600", text: `Pagó ${amount}${refunded}` };
-      if (b.status === "CANCELLED")
-        return {
-          tone: "text-amber-700",
-          text: `Pagó ${amount} · la devolución, si corresponde, se hace desde Mercado Pago`,
-        };
-      return {
-        tone: "text-green-700",
-        text:
-          p.amount < p.total
-            ? `Abono pagado ${amount} · ${formatPrice(p.total - p.amount)} en el local`
-            : `Pagada ${amount}`,
-      };
-    case "WAIVED":
-      return { tone: "text-gray-600", text: "Confirmada sin el pago en línea" };
-    case "EXPIRED":
-      return {
-        tone: "text-gray-600",
-        text: "No pagó a tiempo y la hora se liberó",
-      };
-    case "CANCELLED":
-      return { tone: "text-gray-600", text: "Se canceló antes del pago" };
-    case "UNMATCHED":
-      return {
-        tone: "text-red-700",
-        text: refunded
-          ? `Pagó ${amount} cuando la hora ya no estaba${refunded}`
-          : `Pagó ${amount} cuando la hora ya no estaba: devuélveselo desde Mercado Pago o dale otra hora`,
-      };
-    case "REFUNDED":
-      return { tone: "text-gray-600", text: `Pago de ${amount} devuelto` };
-    case "CHARGED_BACK":
-      return {
-        tone: "text-red-700",
-        text: `Pago de ${amount} revertido en Mercado Pago`,
-      };
-  }
-}
-
-// Botones de una reserva: llenan la fila en el celular
-const ACTION =
-  "h-10 flex-1 whitespace-nowrap px-1.5 py-0 sm:h-auto sm:flex-none sm:px-3 sm:py-1";
 
 function iso(d: Date) {
   const p = (n: number) => String(n).padStart(2, "0");
@@ -130,6 +37,16 @@ const fetchAgenda = (date: string, memberId: string) =>
     `/agenda?from=${date}&to=${date}${memberId ? `&memberId=${memberId}` : ""}`,
   );
 
+const fetchGrid = (date: string) =>
+  api<AgendaGridData>(`/agenda/grid?date=${date}`);
+
+// Lista o grilla (docs/plan-agenda-grilla.md): por ahora la lista por defecto
+const VIEWS = [
+  { key: "list", label: "Lista" },
+  { key: "grid", label: "Grilla" },
+] as const;
+type View = (typeof VIEWS)[number]["key"];
+
 const fetchNext = (memberId: string) =>
   api<{ booking: AgendaBooking | null }>(
     `/agenda/next${memberId ? `?memberId=${memberId}` : ""}`,
@@ -144,14 +61,15 @@ function AgendaContent() {
   const [bookings, setBookings] = useState<AgendaBooking[]>([]);
   const [members, setMembers] = useState<TeamMember[]>([]);
   const [memberId, setMemberId] = useState(""); // "" = todos
+  const [view, setView] = useState<View>("list");
+  const [grid, setGrid] = useState<AgendaGridData | null>(null);
+  // Reserva de la grilla con su tarjeta abierta. Se busca en cada carga: al
+  // cambiarla se ve como quedó, y si sale de la grilla (se canceló) se cierra
+  const [openId, setOpenId] = useState<string | null>(null);
   const [error, setError] = useState("");
   // Aviso tras marcar Completada con el correo de "servicio listo" activado
   const [notice, setNotice] = useState("");
   const [next, setNext] = useState<AgendaBooking | null>(null);
-  // Reserva que el dueño está por cancelar (abre la confirmación)
-  const [toCancel, setToCancel] = useState<AgendaBooking | null>(null);
-  // Reserva que se está por completar avisando al cliente (abre el diálogo)
-  const [toComplete, setToComplete] = useState<AgendaBooking | null>(null);
   // Fotos guardadas sin enviar por reserva (borradores en este navegador) y
   // un contador para volver a leerlas al cerrar el diálogo
   const [drafts, setDrafts] = useState<Record<string, number>>({});
@@ -164,6 +82,18 @@ function AgendaContent() {
   // dueños): se avisan arriba de la agenda hasta resolverlos
   const [unmatched, setUnmatched] = useState<UnmatchedPayment[]>([]);
 
+  // El dueño y recepción (wholeAgenda) eligen profesional: el profesional ve
+  // únicamente su agenda, sin el filtro ni el "Con {nombre}" (ambos aparecen
+  // con más de un miembro). Los pagos sin hora son solo de los dueños
+  const me = useMe();
+  const v = useVocabulary();
+  const owner = isOwner(me);
+  const wholeAgenda = can(me, "wholeAgenda");
+  // La grilla, para quien ve la agenda de todos y con más de una agenda: el
+  // profesional tiene una sola columna, que es la lista
+  const canGrid = wholeAgenda && members.length > 1;
+  const gridView = canGrid && view === "grid";
+
   // Hoy, las reservas que ya terminaron bajan a "Ya pasaron"; las en curso
   // siguen arriba. Otros días se muestran todas juntas, por hora
   const now = new Date();
@@ -173,17 +103,18 @@ function AgendaContent() {
   const past = isToday ? bookings.filter(hasEnded) : [];
 
   // La próxima reserva (de otro día) se muestra si hoy no queda ninguna por venir
-  const showNext = isToday && upcoming.length === 0;
+  const showNext = !gridView && isToday && upcoming.length === 0;
 
   const load = useCallback(async () => {
     try {
-      setBookings(await fetchAgenda(date, memberId));
+      if (gridView) setGrid(await fetchGrid(date));
+      else setBookings(await fetchAgenda(date, memberId));
       setUpdatedAt(new Date().toISOString());
       setError("");
     } catch (e) {
       setError(e instanceof Error ? e.message : "Error inesperado");
     }
-  }, [date, memberId]);
+  }, [date, memberId, gridView]);
 
   // Clic en "Actualizar": el ícono gira mientras carga (la recarga
   // automática no lo hace girar, para no distraer)
@@ -193,15 +124,6 @@ function AgendaContent() {
     setRefreshing(false);
   }
 
-  // El dueño y recepción (wholeAgenda) eligen profesional: el profesional ve
-  // únicamente su agenda, sin el filtro ni el "Con {nombre}" (ambos aparecen
-  // con más de un miembro). Los pagos sin hora son solo de los dueños
-  const me = useMe();
-  const v = useVocabulary();
-  const features = kindFeatures(me.membership.business.kind);
-  const labels = { ...LABELS, COMPLETED: v.completed };
-  const owner = isOwner(me);
-  const wholeAgenda = can(me, "wholeAgenda");
   useEffect(() => {
     if (!wholeAgenda) return;
     api<TeamMember[]>("/members")
@@ -228,10 +150,16 @@ function AgendaContent() {
   useEffect(() => {
     // al cambiar de día, ignora la respuesta del día anterior si llega tarde
     let stale = false;
-    fetchAgenda(date, memberId)
-      .then((list) => {
+    (gridView
+      ? fetchGrid(date).then((g) => {
+          if (!stale) setGrid(g);
+        })
+      : fetchAgenda(date, memberId).then((list) => {
+          if (!stale) setBookings(list);
+        })
+    )
+      .then(() => {
         if (stale) return;
-        setBookings(list);
         setUpdatedAt(new Date().toISOString());
         setError("");
       })
@@ -242,7 +170,7 @@ function AgendaContent() {
     return () => {
       stale = true;
     };
-  }, [date, memberId]);
+  }, [date, memberId, gridView]);
 
   useEffect(() => {
     if (!showNext) return;
@@ -261,15 +189,21 @@ function AgendaContent() {
 
   // Al cargar la agenda: cuántas fotos guardadas tiene cada reserva, y se
   // borran las de reservas que ya no están activas
+  // (en la grilla, las de la grilla)
   useEffect(() => {
     let stale = false;
-    syncDrafts(next ? [...bookings, next] : bookings).then((counts) => {
+    const shown = gridView
+      ? (grid?.bookings ?? [])
+      : next
+        ? [...bookings, next]
+        : bookings;
+    syncDrafts(shown).then((counts) => {
       if (!stale) setDrafts(counts);
     });
     return () => {
       stale = true;
     };
-  }, [bookings, next, draftsVersion]);
+  }, [bookings, next, grid, gridView, draftsVersion]);
 
   useEffect(() => {
     const refresh = () => {
@@ -291,39 +225,14 @@ function AgendaContent() {
     setDate(iso(d));
   }
 
-  async function setStatus(
-    id: string,
-    status: SettableStatus,
-    reason?: string,
-  ) {
-    setError("");
-    setNotice("");
-    try {
-      await api(`/agenda/${id}/status`, {
-        method: "PATCH",
-        body: JSON.stringify({
-          status,
-          ...(reason?.trim() && { reason: reason.trim() }),
-        }),
-      });
-      await load();
-    } catch (e) {
-      setError(e instanceof Error ? e.message : "Error inesperado");
-    }
-  }
-
-  // Por pagar: el negocio la confirma sin esperar el pago (por ejemplo, el
-  // cliente pagará en el local). El backend cancela antes el cobro en Mercado
-  // Pago; si justo alcanzó a pagar, queda pagada
-  async function confirmUnpaid(b: AgendaBooking) {
-    if (
-      !window.confirm(
-        `¿Confirmar la reserva de ${b.customer.name} sin el pago en línea? Ya no podrá pagarla con Mercado Pago y le enviaremos la confirmación por correo.`,
-      )
-    )
-      return;
-    await setStatus(b.id, "CONFIRMED");
-  }
+  // Completada, No se presentó, Cancelar y Confirmar sin pago, con sus
+  // diálogos (los mismos que usará la grilla)
+  const { actions, dialogs } = useBookingActions({
+    reload: load,
+    setError,
+    setNotice,
+    onDraftsChanged: () => setDraftsVersion((v) => v + 1),
+  });
 
   // El dueño ya le devolvió el pago o le dio otra hora: deja de avisarse
   async function resolveUnmatched(p: UnmatchedPayment) {
@@ -343,19 +252,6 @@ function AgendaContent() {
     }
   }
 
-  // Desde el diálogo: si falla, lanza y el diálogo muestra el error
-  async function complete(b: AgendaBooking, photos: Blob[]) {
-    setError("");
-    setNotice("");
-    const { notified } = await completeBooking(b.id, photos);
-    setToComplete(null);
-    setDraftsVersion((v) => v + 1);
-    if (notified) {
-      setNotice(fill(v.completedNoticeSent, { customer: b.customer.name }));
-    }
-    await load();
-  }
-
   const time = (s: string) => formatTime(s, TZ);
 
   const dayLabel = new Date(`${date}T12:00:00`).toLocaleDateString("es-CL", {
@@ -364,134 +260,21 @@ function AgendaContent() {
     month: "long",
   });
 
-  const nextDay = (s: string) =>
-    new Date(s).toLocaleDateString("es-CL", {
-      weekday: "long",
-      day: "numeric",
-      month: "long",
-      timeZone: TZ,
-    });
+  const opened =
+    (gridView && grid?.bookings.find((b) => b.id === openId)) || null;
 
-  // Tarjeta de una reserva (la misma para el día y para la próxima)
-  const renderBooking = (b: AgendaBooking) => {
-    const unpaid = isUnpaid(b);
-    const payment = paymentLine(b, now);
-    return (
-      <li key={b.id} className="p-4">
-        <div className="flex items-start justify-between gap-3">
-          <div className="min-w-0">
-            {/* La hora primero y grande (utilidad `time`): es lo que se busca
-              al mirar la agenda; el término, más suave */}
-            <p className="time text-xl leading-tight">
-              {time(b.startsAt)}
-              <span className="text-gray-500"> – {time(b.endsAt)}</span>
-            </p>
-            <p className="mt-1 font-medium">
-              {b.services.map((s) => s.name).join(" + ")}
-            </p>
-            {/* wrap-anywhere: un correo largo no tiene espacios donde cortarse */}
-            <p className="mt-0.5 text-sm text-gray-600 wrap-anywhere">
-              {/* Un cliente que borró sus datos: solo "Cliente borrado" */}
-              {isErasedEmail(b.customer.email) ? (
-                b.customer.name
-              ) : (
-                <>
-                  {b.customer.name} · {b.customer.email}
-                  {b.customer.phone && ` · ${b.customer.phone}`}
-                </>
-              )}
-            </p>
-            {payment && (
-              <p className={`mt-0.5 text-sm font-medium ${payment.tone}`}>
-                {payment.text}
-              </p>
-            )}
-            {members.length > 1 && (
-              <p className="mt-0.5 text-xs text-gray-500">
-                Con {b.member.displayName}
-              </p>
-            )}
-            {/* Fotos elegidas en el diálogo de Completada que aún no se envían
-              (quedan en este dispositivo) */}
-            {drafts[b.id] > 0 && (
-              <p className="mt-1 text-xs font-medium text-amber-700">
-                {drafts[b.id] === 1
-                  ? "1 foto guardada, sin enviar"
-                  : `${drafts[b.id]} fotos guardadas, sin enviar`}
-              </p>
-            )}
-          </div>
-          <span
-            className={`shrink-0 rounded-full px-2.5 py-0.5 text-xs font-medium ring-1 ring-inset ${BADGE[b.status]}`}
-          >
-            {unpaid ? "Por pagar" : labels[b.status]}
-          </span>
-        </div>
-
-        {/* En el celular, los tres en una fila (en dos si la pantalla es muy
-          angosta) y de 40 px de alto (cómodos
-          para el dedo); desde `sm`, más chicos. "No se presentó" deja solo
-          Completada, por si se marcó por error y el cliente sí vino */}
-        {/* Por pagar no se completa ni se marca "No se presentó" (el backend
-          responde 409): se confirma sin pago o se cancela */}
-        {unpaid && (
-          <div className="mt-3 flex flex-wrap gap-1 sm:gap-2">
-            <Button
-              variant="secondary"
-              className={ACTION}
-              onClick={() => confirmUnpaid(b)}
-            >
-              Confirmar sin pago
-            </Button>
-            <Button
-              variant="danger"
-              className={ACTION}
-              onClick={() => setToCancel(b)}
-            >
-              Cancelar
-            </Button>
-          </div>
-        )}
-        {!unpaid && canComplete(b.status) && (
-          <div className="mt-3 flex flex-wrap gap-1 sm:gap-2">
-            <Button
-              variant="secondary"
-              className={ACTION}
-              onClick={() =>
-                // Se confirma en un diálogo que dice que se le escribirá al
-                // cliente que su servicio está listo (y deja sumar fotos). Un
-                // rubro sin ese correo (canchas) la marca directo, y también
-                // a un cliente que borró sus datos: no hay a quién escribirle
-                features.completedEmail && !isErasedEmail(b.customer.email)
-                  ? setToComplete(b)
-                  : setStatus(b.id, "COMPLETED")
-              }
-            >
-              {v.completed}
-            </Button>
-            {b.status !== "NO_SHOW" && (
-              <>
-                <Button
-                  variant="secondary"
-                  className={ACTION}
-                  onClick={() => setStatus(b.id, "NO_SHOW")}
-                >
-                  No se presentó
-                </Button>
-                <Button
-                  variant="danger"
-                  className={ACTION}
-                  onClick={() => setToCancel(b)}
-                >
-                  Cancelar
-                </Button>
-              </>
-            )}
-          </div>
-        )}
-      </li>
-    );
-  };
+  // Tarjeta de una reserva (la misma para el día, la próxima y la grilla)
+  const renderBooking = (b: AgendaBooking) => (
+    <li key={b.id} className="p-4">
+      <AgendaBookingCard
+        booking={b}
+        now={now}
+        showMember={members.length > 1}
+        drafts={drafts[b.id] ?? 0}
+        actions={actions}
+      />
+    </li>
+  );
 
   return (
     <div>
@@ -532,7 +315,31 @@ function AgendaContent() {
             Hoy
           </Button>
         </div>
-        {members.length > 1 && (
+        {canGrid && (
+          <div
+            role="group"
+            aria-label="Vista"
+            className="inline-flex max-w-full rounded-control border border-line bg-paper p-1"
+          >
+            {VIEWS.map((o) => (
+              <button
+                key={o.key}
+                type="button"
+                aria-pressed={view === o.key}
+                onClick={() => setView(o.key)}
+                className={`inline-flex h-10 min-w-0 items-center rounded-[calc(var(--radius-control)_-_4px)] px-4 text-sm font-medium transition-colors sm:h-8 ${
+                  view === o.key
+                    ? "bg-white text-ink ring-1 ring-line"
+                    : "text-muted hover:text-ink"
+                }`}
+              >
+                {o.label}
+              </button>
+            ))}
+          </div>
+        )}
+        {/* En la grilla las columnas reemplazan el filtro */}
+        {members.length > 1 && !gridView && (
           <select
             aria-label={v.member}
             value={memberId}
@@ -639,16 +446,20 @@ function AgendaContent() {
         </section>
       )}
 
-      <ul className="divide-y divide-gray-200 rounded-card border border-line bg-white">
-        {upcoming.map(renderBooking)}
-        {upcoming.length === 0 && (
-          <li className="p-6 text-center text-sm text-gray-500">
-            {bookings.length === 0
-              ? "Sin reservas este día."
-              : "No quedan reservas por hoy."}
-          </li>
-        )}
-      </ul>
+      {gridView ? (
+        grid && <AgendaGrid data={grid} onOpen={(b) => setOpenId(b.id)} />
+      ) : (
+        <ul className="divide-y divide-gray-200 rounded-card border border-line bg-white">
+          {upcoming.map(renderBooking)}
+          {upcoming.length === 0 && (
+            <li className="p-6 text-center text-sm text-gray-500">
+              {bookings.length === 0
+                ? "Sin reservas este día."
+                : "No quedan reservas por hoy."}
+            </li>
+          )}
+        </ul>
+      )}
 
       {showNext && next && (
         <section className="mt-8">
@@ -665,7 +476,7 @@ function AgendaContent() {
       )}
 
       {/* Sin atenuar y con sus botones: aquí se marcan Completada / No se presentó */}
-      {past.length > 0 && (
+      {!gridView && past.length > 0 && (
         <section className="mt-8">
           <h2 className="mb-3 text-base font-semibold tracking-tight">
             Ya pasaron
@@ -676,31 +487,19 @@ function AgendaContent() {
         </section>
       )}
 
-      <CompleteBookingDialog
-        booking={toComplete}
-        onClose={() => {
-          setToComplete(null);
-          setDraftsVersion((v) => v + 1);
-        }}
-        onConfirm={async (photos) => {
-          if (toComplete) await complete(toComplete, photos);
-        }}
-      />
+      {opened && (
+        <BookingSheet booking={opened} onClose={() => setOpenId(null)}>
+          <AgendaBookingCard
+            booking={opened}
+            now={now}
+            showMember
+            drafts={drafts[opened.id] ?? 0}
+            actions={actions}
+          />
+        </BookingSheet>
+      )}
 
-      <CancelBookingDialog
-        booking={toCancel}
-        when={
-          toCancel
-            ? `${nextDay(toCancel.startsAt)}, ${time(toCancel.startsAt)}`
-            : ""
-        }
-        onClose={() => setToCancel(null)}
-        onConfirm={async (reason) => {
-          if (!toCancel) return;
-          await setStatus(toCancel.id, "CANCELLED", reason);
-          setToCancel(null);
-        }}
-      />
+      {dialogs}
     </div>
   );
 }
