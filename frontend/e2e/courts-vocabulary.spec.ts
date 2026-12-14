@@ -5,7 +5,7 @@ import {
   type APIRequestContext,
 } from "@playwright/test";
 import { closeDb, createAccountToken, deleteBusinessBySlug } from "./db";
-import { bookFirstSlot, workdayFrom } from "./helpers";
+import { bookFirstSlot, slotButtons, workdayFrom } from "./helpers";
 
 // Un negocio de Canchas ve sus propios textos (lib/vocabulary.ts) en el panel y
 // en la página pública, y funciona a su modo (kindFeatures): "Jugada" no le
@@ -145,6 +145,45 @@ test("la página pública usa los textos de canchas y Jugada no avisa al cliente
   await expect(card.getByRole("button", { name: "Jugada" })).toHaveCount(0);
   await expect(card).toContainText("Jugada");
   await expect(page.getByRole("status")).toHaveCount(0);
+});
+
+// "Nueva reserva" en la Agenda (docs/plan-reservas-panel.md, PR 3b-2) con los
+// textos de canchas. El dueño no atiende, pero ve la agenda de todos: anota
+test("Nuevo arriendo: el dueño, que no atiende, anota uno en una cancha", async ({
+  page,
+}) => {
+  const customer = `Arriendo Panel ${run}`;
+  const date = workdayFrom(16);
+  await page.context().addCookies((await owner.storageState()).cookies);
+  await page.goto("/dashboard/agenda");
+  await expect(page.getByText(/^Actualizada a las/)).toBeVisible();
+  await page.getByRole("button", { name: "Nuevo arriendo" }).click();
+  const sheet = page.getByRole("dialog", { name: "Nuevo arriendo" });
+  await expect(sheet.getByRole("heading", { name: "Arriendos" })).toBeVisible();
+  await expect(sheet).toContainText("Elige el arriendo, el día y la hora.");
+  await sheet.getByRole("button", { name: new RegExp(`^${SERVICE}`) }).click();
+  await expect(sheet.getByRole("heading", { name: "Cancha" })).toBeVisible();
+  await sheet.getByRole("button", { name: "Cancha 2", exact: true }).click();
+  const loaded = page.waitForResponse(
+    (r) => r.url().includes("/availability") && r.url().includes(date),
+  );
+  await sheet.locator('input[type="date"]').fill(date);
+  await loaded;
+  const time = (await slotButtons(page).first().textContent())!.trim();
+  await slotButtons(page).first().click();
+  await sheet.getByLabel("Nombre").fill(customer);
+  await sheet.getByRole("button", { name: "Guardar" }).click();
+
+  await expect(sheet).toBeHidden();
+  await expect(page.getByRole("status")).toContainText(
+    `Arriendo anotado: ${new Date(`${date}T12:00:00`).toLocaleDateString(
+      "es-CL",
+      { weekday: "long", day: "numeric", month: "long" },
+    )} a las ${time}, en Cancha 2.`,
+  );
+  await expect(
+    page.getByRole("listitem").filter({ hasText: customer }),
+  ).toContainText("Con Cancha 2");
 });
 
 test("una cancha nueva trae los arriendos y no se invita; una persona sí", async ({

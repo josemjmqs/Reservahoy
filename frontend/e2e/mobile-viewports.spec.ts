@@ -16,6 +16,7 @@ import {
   loginAsStaff,
   openSlots,
   workdayFrom,
+  slotButtons,
 } from "./helpers";
 import { fakeBooking, PAY_TOKEN, PAYMENT_STATES, savePaymentReturn } from "./payment-states";
 
@@ -248,6 +249,26 @@ async function agendaDialogs(page: Page) {
   await checkDialog(page, card.getByRole("button", { name: "Cancelar" }), "Cancelar reserva");
 }
 
+// "Nueva reserva" (NewBookingSheet) con todo a la vista: un servicio, a quién
+// (si hay que elegirlo), las horas y los datos del cliente. Esc la cierra sin
+// anotar nada
+async function newBookingSheet(page: Page, member?: string) {
+  await page.goto(`/dashboard/agenda?date=${booking.date}`);
+  await expect(page.getByText(/^Actualizada a las/)).toBeVisible();
+  await checkDialog(
+    page,
+    async () => {
+      await page.getByRole("button", { name: "Nueva reserva" }).click();
+      const sheet = page.getByRole("dialog", { name: "Nueva reserva" });
+      await sheet.getByRole("button", { name: /^Perfilado de barba/ }).click();
+      if (member) await sheet.getByRole("button", { name: member, exact: true }).click();
+      await expect(slotButtons(page).first().or(sheet.getByText("No hay horas disponibles"))).toBeVisible();
+      if (await slotButtons(page).count()) await slotButtons(page).first().click();
+    },
+    `Nueva reserva${member ? ` (con ${member})` : ""}`,
+  );
+}
+
 async function hoursDialog(page: Page) {
   await page.goto("/dashboard/hours");
   await checkDialog(page, page.getByLabel("Lunes: apertura"), "Elegir hora");
@@ -322,6 +343,7 @@ for (const width of WIDTHS) {
       await expect(page.getByRole("combobox", { name: /^Subcategoría/ })).toBeVisible();
       await check(page, "Nuevo producto");
       await agendaDialogs(page);
+      await newBookingSheet(page, "Diego");
       await hoursDialog(page);
       await page.goto("/dashboard/settings");
       await checkDialog(page, page.getByRole("button", { name: "Otro color" }), "Otro color");
@@ -373,6 +395,8 @@ for (const width of WIDTHS) {
         await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
         await check(page, `${path} (profesional)`);
       }
+      // Para sí: sin elegir a quién
+      await newBookingSheet(page);
     });
 
     // La franja del panel demo, con el rubro para elegir y "Ver como
@@ -396,6 +420,7 @@ for (const width of WIDTHS) {
         await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
         await check(page, `${path} (recepción)`);
       }
+      await newBookingSheet(page, "Camila");
     });
   });
 }
@@ -412,6 +437,7 @@ test.describe("celular de lado", () => {
     await loginAsDemo(page);
     await agendaGrid(page);
     await agendaDialogs(page);
+    await newBookingSheet(page, "Diego");
     await hoursDialog(page);
     await page.goto("/dashboard/settings");
     await checkDialog(page, () => pickLogo(page), "Ajustar logo");

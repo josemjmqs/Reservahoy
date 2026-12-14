@@ -12,6 +12,7 @@ import {
 } from "@/components/ServicePicker";
 import { ServiceThumb } from "@/components/ServiceThumb";
 import { DayStrip, todayISO } from "@/components/DayStrip";
+import { MAX_SERVICES_PER_BOOKING as MAX_SERVICES } from "@/lib/booking-limits";
 import { SlotGrid, useSlots } from "@/components/SlotPicker";
 import { InstagramIcon, MapPinIcon } from "@/components/icons";
 import { BookingReceipt } from "@/components/BookingReceipt";
@@ -35,7 +36,6 @@ import {
 import { savePaymentReturn } from "@/lib/payment-return";
 import { vocabularyFor, type Vocabulary } from "@/lib/vocabulary";
 
-const MAX_SERVICES = 5; // igual que MAX_SERVICES_PER_BOOKING en el backend
 
 const longDate = (iso: string, timeZone: string) =>
   new Date(iso).toLocaleDateString("es-CL", {
