@@ -125,6 +125,61 @@ describe('NotificationsService: cliente borrado', () => {
   });
 });
 
+// Una reserva anotada desde el panel puede no tener el correo del cliente
+// (docs/plan-reservas-panel.md): no se le escribe nada
+describe('NotificationsService: cliente sin correo', () => {
+  it('no le escribe la confirmación, la cancelación ni el servicio listo', async () => {
+    const { service, calls } = setup([]);
+    const common = {
+      to: null,
+      customerName: 'Ana',
+      businessName: 'Taller',
+      serviceName: 'Corte',
+      startsAt: new Date('2026-12-01T15:00:00Z'),
+      timezone: 'America/Santiago',
+    };
+    await service.bookingConfirmed({
+      ...common,
+      manageToken: 'tok',
+      businessAddress: null,
+    });
+    await service.bookingCancelledByBusiness({
+      ...common,
+      businessSlug: 'taller',
+      businessPhone: null,
+      reason: null,
+    });
+    await service.bookingCompleted({
+      ...common,
+      businessPhone: null,
+      businessAddress: null,
+    });
+    expect(calls).toEqual([]);
+  });
+
+  it('al negocio le llega la reserva con solo el teléfono, o solo el nombre', async () => {
+    const { service, calls } = setup([]);
+    const data = {
+      to: 'duena@test.local',
+      recipientName: 'Carla',
+      businessName: 'Canchas',
+      customerName: 'Ana',
+      customerEmail: null,
+      customerPhone: '+56 9 1111 2222',
+      serviceName: 'Arriendo',
+      memberName: 'Cancha 1',
+      notes: null,
+      startsAt: new Date('2026-12-01T23:00:00Z'),
+      timezone: 'America/Santiago',
+      agendaDate: '2026-12-01',
+    };
+    await service.newBookingForStaff(data);
+    await service.newBookingForStaff({ ...data, customerPhone: null });
+    expect(calls[0].html).toContain('<li>Ana · +56 9 1111 2222</li>');
+    expect(calls[1].html).toContain('<li>Ana</li>');
+  });
+});
+
 describe('NotificationsService: confirmación de reserva', () => {
   const booking = {
     to: 'cliente@test.local',

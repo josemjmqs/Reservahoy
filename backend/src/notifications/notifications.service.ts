@@ -31,7 +31,8 @@ export const isTransient = (e: SendError) =>
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 export interface BookingEmailData {
-  to: string;
+  // Sin correo (una reserva anotada desde el panel), no se le escribe
+  to: string | null;
   customerName: string;
   businessName: string;
   serviceName: string;
@@ -95,7 +96,7 @@ function unpaidAtDisconnection(unpaid: UnpaidAtDisconnection[]) {
       .map((c) => escapeHtml(c!))
       .join(' · ');
     return `<li><strong>${escapeHtml(u.serviceName)}</strong>, ${when}, con
-      ${escapeHtml(u.memberName)}: ${escapeHtml(u.customerName)} · ${contact} ·
+      ${escapeHtml(u.memberName)}: ${escapeHtml(u.customerName)}${contact && ` · ${contact}`} ·
       ${clp(u.amount)}</li>`;
   });
   return `<p>Cuando se cortó, ${unpaid.length === 1 ? 'una reserva se estaba pagando' : `${unpaid.length} reservas se estaban pagando`}.
@@ -108,7 +109,8 @@ function unpaidAtDisconnection(unpaid: UnpaidAtDisconnection[]) {
 }
 
 export interface CancelledByBusinessEmailData {
-  to: string;
+  // Sin correo (una reserva anotada desde el panel), no se le escribe
+  to: string | null;
   customerName: string;
   businessName: string;
   businessSlug: string;
@@ -130,7 +132,7 @@ export interface PaidCancelledOwnerEmailData {
   recipientName: string;
   businessName: string;
   customerName: string;
-  customerEmail: string;
+  customerEmail: string | null;
   customerPhone: string | null;
   serviceName: string;
   memberName: string;
@@ -150,7 +152,8 @@ export interface EmailPhoto {
 }
 
 export interface CompletedEmailData {
-  to: string;
+  // Sin correo (una reserva anotada desde el panel), no se le escribe
+  to: string | null;
   customerName: string;
   businessName: string;
   // Rubro: elige los textos del correo (notifications/vocabulary.ts)
@@ -178,7 +181,7 @@ export interface NewBookingEmailData {
   recipientName: string;
   businessName: string;
   customerName: string;
-  customerEmail: string;
+  customerEmail: string | null;
   customerPhone: string | null;
   serviceName: string;
   memberName: string;
@@ -203,7 +206,7 @@ export interface UnpaidAtDisconnection {
   serviceName: string;
   memberName: string;
   customerName: string;
-  customerEmail: string;
+  customerEmail: string | null;
   customerPhone: string | null;
 }
 
@@ -211,7 +214,8 @@ export interface UnpaidAtDisconnection {
 // canceló antes de recibirlo, o venció el tiempo para pagar y la hora la tomó
 // otra reserva
 interface UnmatchedPaymentEmailData {
-  to: string;
+  // Sin correo (una reserva anotada desde el panel), no se le escribe
+  to: string | null;
   businessName: string;
   customerName: string;
   serviceName: string;
@@ -230,7 +234,7 @@ export interface UnmatchedPaymentOwnerEmailData extends UnmatchedPaymentEmailDat
   agendaDate: string;
   recipientName: string;
   memberName: string;
-  customerEmail: string;
+  customerEmail: string | null;
   customerPhone: string | null;
 }
 
@@ -307,7 +311,14 @@ export class NotificationsService {
 
   // Envía con reintentos ante fallas pasajeras. Nunca lanza: un correo que no
   // sale queda en el log, pero no rompe la reserva ni el registro
-  private async send(label: string, email: EmailOptions): Promise<void> {
+  private async send(
+    label: string,
+    options: Omit<EmailOptions, 'to'> & { to: EmailOptions['to'] | null },
+  ): Promise<void> {
+    // Un cliente sin correo (una reserva anotada desde el panel) no recibe
+    // nada
+    if (options.to === null) return;
+    let email = options as EmailOptions;
     // Un cliente borrado (customers/erased.ts) no recibe nada: completar o
     // cancelar una reserva pasada suya no le escribe ni rebota en Resend
     if (Array.isArray(email.to)) {
@@ -488,7 +499,7 @@ export class NotificationsService {
           <ul>
             <li><strong>${escapeHtml(data.serviceName)}</strong></li>
             <li>${when}, con ${escapeHtml(data.memberName)}</li>
-            <li>${escapeHtml(data.customerName)} · ${contact}</li>
+            <li>${escapeHtml(data.customerName)}${contact && ` · ${contact}`}</li>
             ${data.notes ? `<li>Nota: ${escapeHtml(data.notes)}</li>` : ''}
           </ul>
           <p><a href="${agenda}">Ver en la agenda</a></p>
@@ -609,7 +620,7 @@ export class NotificationsService {
           <ul>
             <li><strong>${escapeHtml(data.serviceName)}</strong></li>
             <li>${when}, con ${escapeHtml(data.memberName)}</li>
-            <li>${escapeHtml(data.customerName)} · ${contact}</li>
+            <li>${escapeHtml(data.customerName)}${contact && ` · ${contact}`}</li>
           </ul>
           <p>El dinero llegó a tu cuenta de Mercado Pago. Escríbele para ofrecerle
           otra hora o devuélvele el pago desde Mercado Pago. A ${escapeHtml(data.customerName)}
@@ -648,7 +659,7 @@ export class NotificationsService {
           <ul>
             <li><strong>${escapeHtml(data.serviceName)}</strong></li>
             <li>${when}, con ${escapeHtml(data.memberName)}</li>
-            <li>${escapeHtml(data.customerName)} · ${contact}</li>
+            <li>${escapeHtml(data.customerName)}${contact && ` · ${contact}`}</li>
             <li>Pagó <strong>${clp(data.amount)}</strong></li>
           </ul>
           <p>Reservahoy no devuelve pagos: el dinero llegó a tu cuenta de Mercado Pago.

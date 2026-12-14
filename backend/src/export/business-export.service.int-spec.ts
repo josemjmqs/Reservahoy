@@ -149,6 +149,16 @@ beforeAll(async () => {
     },
   });
 
+  // Pedro se anotó desde el panel sin correo (docs/plan-reservas-panel.md)
+  await prisma.customer.create({
+    data: {
+      name: 'Pedro',
+      phone: '912345678',
+      businessId,
+      createdAt: new Date('2026-06-01T15:00:00Z'),
+    },
+  });
+
   // Una pagada con abono, con dos servicios y un producto, a las 10:00 de
   // Santiago (13:00 UTC en invierno)
   const paid = await prisma.booking.create({
@@ -226,7 +236,7 @@ afterAll(async () => {
 });
 
 describe('BusinessExportService.customers', () => {
-  it('trae los clientes del negocio, sin el correo de uno borrado', async () => {
+  it('trae los clientes del negocio, sin el correo de uno borrado ni de uno que no lo dejó', async () => {
     const { filename, csv } = await exports.customers(users.owner);
     expect(filename).toBe(`clientes-${slug}-${today}.csv`);
     const { header, rows } = table(csv);
@@ -259,6 +269,13 @@ describe('BusinessExportService.customers', () => {
         Correo: mail('eva'),
         Teléfono: '',
         'Cliente desde': '2026-05-01',
+        Reservas: '0',
+      },
+      {
+        Nombre: 'Pedro',
+        Correo: '',
+        Teléfono: '912345678',
+        'Cliente desde': '2026-06-01',
         Reservas: '0',
       },
     ]);

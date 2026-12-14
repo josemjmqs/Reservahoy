@@ -394,6 +394,41 @@ describe('AgendaService.updateStatus', () => {
     },
   );
 
+  // Anotado desde el panel sin correo (docs/plan-reservas-panel.md): la
+  // Agenda lo trae sin él y cancelar funciona igual; NotificationsService no
+  // le escribe (notifications.service.spec.ts)
+  it('una reserva de un cliente sin correo se lista y se cancela', async () => {
+    const noEmail = await prisma.customer.create({
+      data: { name: 'Sin correo', phone: '912345678', businessId },
+    });
+    const id = (
+      await prisma.booking.create({
+        data: {
+          startsAt: local('2032-02-17', '09:00'),
+          endsAt: local('2032-02-17', '10:00'),
+          businessId,
+          memberId,
+          customerId: noEmail.id,
+          items: { create: { serviceId, position: 0 } },
+        },
+      })
+    ).id;
+    const list = await service.list(ownerUserId, '2032-02-17', '2032-02-17');
+    expect(list.find((b) => b.id === id)?.customer).toEqual({
+      name: 'Sin correo',
+      email: null,
+      phone: '912345678',
+    });
+    await settle();
+    cancelled.length = 0;
+    expect(await service.updateStatus(ownerUserId, id, 'CANCELLED')).toEqual({
+      id,
+      status: 'CANCELLED',
+    });
+    await settle();
+    expect(cancelled.map((c) => c.to)).toEqual([null]);
+  });
+
   describe('correo al cliente cuando el negocio cancela', () => {
     beforeEach(async () => {
       await settle(); // correos que aún iban en camino de pruebas anteriores

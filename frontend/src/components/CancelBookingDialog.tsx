@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { isErasedEmail } from "@/lib/customers";
+import { canEmail, isErasedEmail } from "@/lib/customers";
 import { isOwner, useMe } from "@/lib/me";
 import { formatPrice } from "@/lib/payments";
 import type { AgendaBooking } from "@/lib/types";
@@ -28,7 +28,11 @@ export function CancelBookingDialog({
   // Pagada con Mercado Pago: cancelar no la devuelve (docs/plan-pagos.md)
   const paid =
     booking?.payment?.status === "APPROVED" ? booking.payment.amount : null;
-  const erased = booking !== null && isErasedEmail(booking.customer.email);
+  // Sin correo (borró sus datos, o se anotó sin él): no hay a quién escribirle
+  // ni motivo que pedir
+  const email = booking?.customer.email ?? null;
+  const erased = booking !== null && isErasedEmail(email);
+  const mute = booking !== null && !canEmail(email);
 
   useEffect(() => {
     const dialog = ref.current;
@@ -75,17 +79,17 @@ export function CancelBookingDialog({
           <p className="text-sm text-gray-600">
             {when.charAt(0).toUpperCase() + when.slice(1)}
           </p>
-          {erased ? (
-            // Borró sus datos: no hay a quién escribirle
+          {mute ? (
             <p className="mt-3 text-sm text-gray-600">
-              El cliente borró sus datos, así que no le escribiremos. La hora
-              quedará libre para otros clientes. No se puede deshacer.
+              {erased
+                ? "El cliente borró sus datos, así que no le escribiremos."
+                : "No tiene correo, así que no le escribiremos."}{" "}
+              La hora quedará libre para otros clientes. No se puede deshacer.
             </p>
           ) : (
             <p className="mt-3 text-sm text-gray-600">
-              Le enviaremos un correo a{" "}
-              <strong>{booking.customer.email}</strong> avisándole que la
-              cancelaste, y la hora quedará libre para otros clientes. No se
+              Le enviaremos un correo a <strong>{email}</strong> avisándole que
+              la cancelaste, y la hora quedará libre para otros clientes. No se
               puede deshacer.
             </p>
           )}
@@ -100,7 +104,7 @@ export function CancelBookingDialog({
             </p>
           )}
           {/* El motivo va en el correo: sin correo no se pide */}
-          {!erased && (
+          {!mute && (
             <label className="mt-4 block text-sm font-medium text-gray-700">
               Motivo (opcional)
               <Textarea

@@ -121,6 +121,16 @@ export async function markPaymentUnmatched(bookingId: string) {
   }
 }
 
+// Deja al cliente de una reserva sin correo, como uno anotado desde el panel
+// (docs/plan-reservas-panel.md) mientras el panel todavía no los crea
+export async function removeCustomerEmail(bookingId: string) {
+  await db().query(
+    `UPDATE "Customer" SET email = NULL
+     WHERE id = (SELECT "customerId" FROM "Booking" WHERE id = $1)`,
+    [bookingId],
+  );
+}
+
 // Lleva una reserva al pasado (104 semanas atrás, el mismo día de la semana y
 // a la misma hora), como una que quedó sin marcar: la página pública solo
 // reserva hacia adelante. Devuelve su nuevo día (YYYY-MM-DD, hora de Chile)

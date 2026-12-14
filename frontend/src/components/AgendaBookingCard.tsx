@@ -68,15 +68,14 @@ export function AgendaBookingCard({
           </p>
           {/* wrap-anywhere: un correo largo no tiene espacios donde cortarse */}
           <p className="mt-0.5 text-sm text-gray-600 wrap-anywhere">
-            {/* Un cliente que borró sus datos: solo "Cliente borrado" */}
-            {isErasedEmail(b.customer.email) ? (
-              b.customer.name
-            ) : (
-              <>
-                {b.customer.name} · {b.customer.email}
-                {b.customer.phone && ` · ${b.customer.phone}`}
-              </>
-            )}
+            {/* Un cliente que borró sus datos: solo "Cliente borrado"; uno
+              anotado desde el panel puede no tener correo */}
+            {(isErasedEmail(b.customer.email)
+              ? [b.customer.name]
+              : [b.customer.name, b.customer.email, b.customer.phone]
+            )
+              .filter(Boolean)
+              .join(" · ")}
           </p>
           {payment && (
             <p className={`mt-0.5 text-sm font-medium ${payment.tone}`}>

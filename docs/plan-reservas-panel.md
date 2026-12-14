@@ -1,0 +1,36 @@
+# Crear reservas desde el panel
+
+Hoy una reserva solo se crea desde la página pública (`POST /public/:slug/bookings`). Un negocio que recibe reservas por WhatsApp, por teléfono o en el mostrador tiene que llevarlas aparte, o reservar él mismo en su página con los datos del cliente (y un correo que muchas veces no tiene), y arriesga dobles reservas: la página pública no sabe de las que tomó por fuera. Es lo primero que necesita un negocio de canchas para dejar su cuaderno o su planilla ("Fuera del rubro" en `docs/tipos-de-negocio.md`), y es la base de las reservas fijas semanales.
+
+## Qué se hace
+
+- En la Agenda, "Nueva reserva": en la lista, un botón; en la grilla, tocar un espacio libre de una cancha o profesional la abre con esa agenda y esa hora.
+- El formulario: los servicios (uno o más, como en la página pública), a quién (solo quien ve la agenda de todos; el profesional reserva para sí), el día, la hora (las horas libres, las mismas que ve el cliente en la página pública), el cliente (nombre; teléfono y correo opcionales) y las notas.
+- La reserva queda confirmada. Con correo, el cliente recibe la confirmación con su enlace para cancelar, como si hubiera reservado él; sin correo, no se le escribe.
+
+## Decisiones
+
+- **El correo del cliente pasa a ser opcional** (`Customer.email` puede ser `null`). Quien reserva por teléfono muchas veces no lo da, y pedírselo o inventar uno no sirve. El índice `@@unique([businessId, email])` se mantiene (PostgreSQL acepta varios `null`). Un cliente con correo se busca por él, como hoy (y se actualizan su nombre y teléfono, como en la página pública); uno sin correo es un cliente nuevo cada vez. Todo lo que le escribe al cliente se salta si no hay correo, como con un cliente borrado (`@invalid`).
+- **Las mismas horas que la página pública**: la hora debe ser una de las libres de esa agenda (horario, almuerzo, madrugada, bloqueos y reservas, con el mismo paso: `blockFor`). Nada de reservar fuera del horario o encima de un bloqueo por ahora: si hace falta, se cambia el horario o se quita el bloqueo. `booking_no_overlap` sigue siendo la garantía final (409).
+- **Quién**: el dueño y recepción (`wholeAgenda`) para cualquiera que atiende; el profesional solo para sí (`scopeMemberId`; otra agenda, 404). La demo la bloquea el guard como todo lo que no es GET.
+- **Sin cobro**: aunque el negocio cobre al reservar, una reserva del panel queda confirmada y sin pago: el negocio cobra como acordó con el cliente. Los precios se guardan igual (`BookingItem.price`).
+- **Sin los límites de la página pública**: ni el máximo de 3 por hora por correo ni el límite por IP de reservar; tampoco pide que el negocio reciba reservas online (`acceptsBookings`), que es para su página.
+- **Avisos al equipo**: los de siempre (`notifyStaff`, correo y push según `newBookingsScope`), menos a quien la creó, que ya lo sabe.
+
+## PR
+
+Cada uno se despliega solo y deja todo funcionando.
+
+1. **Cliente sin correo** (hecho; backend y panel, sin cambio visible): `Customer.email` opcional (migración). Los correos al cliente se saltan sin correo (`NotificationsService.send`); el aviso de reserva nueva al equipo, el de pago sin reserva y la planilla de clientes y reservas lo muestran sin correo; la Agenda muestra la tarjeta solo con el teléfono y, como con un cliente borrado, cancelar no pide motivo y "Completada" la marca directo (no hay a quién escribirle). Nadie crea todavía clientes así: es para que el PR 3 no tenga que tocar todo esto. Pruebas: `notifications.service.spec.ts`, `shared-rules.spec.ts` (`isErasedEmail` con `null`), `agenda.service.int-spec.ts`, `customers.service.int-spec.ts` (se borra igual), `business-export.service.int-spec.ts` y la e2e `customer-without-email.spec.ts` (la tarjeta con el teléfono, cancelar sin motivo y "Completada" directo; quita el correo en la base con `removeCustomerEmail`).
+2. **Backend de la reserva**: `POST /agenda/bookings` (`AgendaService.create`, con la misma búsqueda de la hora que `BookingsService.create`, que se comparte), con las decisiones de arriba. Pruebas de integración (también en `staff-permissions.int-spec.ts` y `reception-permissions.int-spec.ts`) y la ruta en `api-isolation.spec.ts`.
+3. **Panel**: "Nueva reserva" en la lista y en la grilla, el formulario en una hoja (`BookingSheet`) con las horas libres, y los textos del rubro en el vocabulario ("Nuevo arriendo" en canchas). e2e nueva (`panel-booking.spec.ts`: crear con y sin correo, el profesional para sí, la grilla en un negocio de canchas propio) y el formulario en `mobile-viewports.spec.ts`. En "Datos de un cliente" de Ajustes se busca también por teléfono, para borrar a un cliente que no dejó correo (lo prometen `/privacidad` y `/terminos`).
+
+## Para después
+
+- Sugerir un cliente que ya existe al escribir su nombre o teléfono (los grupos de las canchas reservan siempre igual).
+- Reservas fijas semanales, sobre esta misma ruta.
+- Reservar fuera del horario o encima de un bloqueo, con un aviso.
+
+## Por decidir
+
+- Si `/privacidad` y `/terminos` deben decir que el negocio puede anotar reservas a nombre de sus clientes (hoy hablan de los datos que el cliente deja al reservar). El negocio ya es el responsable de esos datos.

@@ -205,7 +205,9 @@ enum BookingStatus {
 model Customer {
   id         String    @id @default(cuid())
   name       String
-  email      String
+  // Opcional: una reserva anotada desde el panel (docs/plan-reservas-panel.md)
+  // puede no tenerlo. Varios null no chocan con el índice único
+  email      String?
   phone      String?
   createdAt  DateTime  @default(now())
   businessId String
