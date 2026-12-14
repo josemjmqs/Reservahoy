@@ -137,3 +137,52 @@ test("una reserva sin productos no muestra la sección ni el total", async ({
   await expect(page.getByText("Sumaste a tu reserva")).toHaveCount(0);
   await expect(page.getByText(/^Total$/)).toHaveCount(0);
 });
+
+test("con un servicio sin precio no muestra el total, sino que se paga en el local", async ({
+  page,
+}) => {
+  const business = await (
+    await page.request.get(`/api/public/${DEMO.slug}`)
+  ).json();
+  const service = business.services[0];
+  const cera = business.products.find(
+    (p: { name: string }) => p.name === "Cera mate",
+  );
+  let token = "";
+  for (let days = 60 + Math.floor(Math.random() * 120); !token; days++) {
+    const date = workdayFrom(days);
+    const { slots } = await (
+      await page.request.get(
+        `/api/public/${DEMO.slug}/availability?serviceId=${service.id}&date=${date}`,
+      )
+    ).json();
+    if (!slots.length) continue;
+    const res = await page.request.post(`/api/public/${DEMO.slug}/bookings`, {
+      data: {
+        serviceId: service.id,
+        startsAt: slots[0],
+        name: `Sin precio E2E ${run}`,
+        email: `e2e-sin-precio-${run}@ejemplo.cl`,
+        phone: "+56933337777",
+        products: [{ productId: cera.id, quantity: 1 }],
+      },
+    });
+    expect(res.status()).toBe(201);
+    token = (await res.json()).manageToken;
+  }
+  // La demo no tiene servicios sin precio: el backend responde total null en
+  // ese caso (manage.service.int-spec.ts), aquí se simula su respuesta
+  await page.route(`**/api/public/bookings/${token}`, async (route) => {
+    const response = await route.fetch();
+    await route.fulfill({
+      response,
+      json: { ...(await response.json()), total: null },
+    });
+  });
+  await page.goto(`/reserva/${token}`);
+  await expect(page.getByText("Cera mate × 1")).toBeVisible();
+  await expect(
+    page.getByText("Los servicios sin precio se pagan en el local."),
+  ).toBeVisible();
+  await expect(page.getByText(/^Total$/)).toHaveCount(0);
+});
