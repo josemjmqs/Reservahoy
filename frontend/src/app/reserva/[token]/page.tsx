@@ -6,6 +6,7 @@ import { PhoneLink } from '@/components/PhoneLink';
 import { Button, buttonClass, Card } from '@/components/ui';
 import { capitalize, formatTime, formatTotal } from '@/lib/format';
 import { mapsUrl } from '@/lib/maps';
+import { productLine } from '@/lib/booking-products';
 import { formatPrice, payBy } from '@/lib/payments';
 import type { BookingStatus, ManagedBooking } from '@/lib/types';
 import { vocabularyFor } from '@/lib/vocabulary';
@@ -162,6 +163,10 @@ export default function ManageBookingPage({
           <p className="text-3xl time">{time}</p>
         </div>
 
+        {Boolean(booking.products?.length) && (
+          <ProductsSection booking={booking} />
+        )}
+
         {booking.payment && (
           <PaymentSection
             booking={booking}
@@ -217,6 +222,36 @@ export default function ManageBookingPage({
 // El cobro de la reserva, bajo el día y la hora: cuánto se pagó (o falta
 // pagar) y cuánto queda para el local, con la política que aceptó el cliente;
 // o en qué quedó un pago que no llegó a confirmarla
+// Lo que el cliente sumó a la reserva, con los precios de cuando reservó, y
+// lo que suma todo (servicios con precio y productos)
+function ProductsSection({ booking }: { booking: ManagedBooking }) {
+  return (
+    <div className="mt-4 border-t border-gray-100 pt-4 text-sm">
+      <p className="text-gray-700">Sumaste a tu reserva</p>
+      <dl className="mt-1 flex flex-col gap-1">
+        {booking.products!.map((p, i) => (
+          <div key={i} className="flex items-baseline justify-between gap-3">
+            <dt className="min-w-0 wrap-anywhere text-gray-900">
+              {productLine(p)}
+            </dt>
+            <dd className="shrink-0 tabular-nums text-gray-700">
+              {formatPrice(p.unitPrice * p.quantity)}
+            </dd>
+          </div>
+        ))}
+        {booking.total !== undefined && (
+          <div className="mt-1 flex items-baseline justify-between gap-3 border-t border-gray-100 pt-2">
+            <dt className="font-medium text-gray-900">Total</dt>
+            <dd className="shrink-0 font-semibold tabular-nums text-gray-900">
+              {formatPrice(booking.total)}
+            </dd>
+          </div>
+        )}
+      </dl>
+    </div>
+  );
+}
+
 function PaymentSection({
   booking,
   now,

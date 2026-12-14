@@ -1,3 +1,4 @@
+import type { BookingProductLine } from "./booking-products";
 import type { BusinessKind } from "./business-kind";
 
 export interface Service {
@@ -110,6 +111,9 @@ export interface AgendaBooking {
   status: BookingStatus;
   notes: string | null;
   services: { name: string; durationMin: number }[];
+  // Productos sumados a la reserva. Opcional mientras responda un backend
+  // anterior (docs/plan-productos.md, PR 2c)
+  products?: BookingProductLine[];
   member: { id: string; displayName: string };
   customer: { name: string; email: string | null; phone: string | null };
   // Si se cobró al reservar; null si no. Opcional mientras responda un
@@ -161,6 +165,11 @@ export interface ManagedBooking {
   endsAt: string;
   status: BookingStatus;
   services: { name: string; durationMin: number }[];
+  // Productos sumados y lo que suma todo (servicios con precio y productos),
+  // con los precios de cuando se reservó. Opcionales mientras responda un
+  // backend anterior (docs/plan-productos.md, PR 2c)
+  products?: BookingProductLine[];
+  total?: number;
   business: {
     name: string;
     timezone: string;
