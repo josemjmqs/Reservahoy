@@ -13,7 +13,7 @@ export const metadata = { title: 'Términos de uso' };
 
 export default function TermsPage() {
   return (
-    <LegalPage title="Términos de uso" updated="13 de diciembre de 2026">
+    <LegalPage title="Términos de uso" updated="14 de diciembre de 2026">
       <p>
         Reservahoy es operado por {OPERATOR_NAME}, persona natural (en estos
         términos, &quot;Reservahoy&quot;). Al usar Reservahoy aceptas estos
@@ -163,7 +163,8 @@ export default function TermsPage() {
           Para cobrar, Reservahoy guarda cifrado el acceso que Mercado Pago
           entrega al conectar la cuenta y lo usa solo para crear el cobro de
           cada reserva, revisar si se pagó o se devolvió y cancelar los que no
-          se pagaron. El negocio puede desconectar su cuenta cuando quiera,
+          se pagaron, aunque ese acceso incluya otros permisos. El negocio ve
+          esos permisos en Ajustes y puede desconectar su cuenta cuando quiera,
           desde Ajustes o desde Mercado Pago.
         </li>
         <li>

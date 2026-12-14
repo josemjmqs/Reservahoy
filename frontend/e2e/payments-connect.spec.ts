@@ -56,6 +56,14 @@ test("el dueño conecta, elige cómo se cobra y desconecta", async ({ page }) =>
   await page.getByRole("link", { name: "Ir a Ajustes" }).click();
   await expect(page.getByText(/Cuenta 3895, conectada el/)).toBeVisible();
   await expect(page.getByText(COSTS)).toHaveCount(0);
+
+  // Los permisos que entregó, cerrados hasta que los abre
+  await expect(page.getByText(/^Lectura: /)).toBeHidden();
+  await page.getByText("Permisos de la conexión").click();
+  for (const text of [/^Lectura: /, /^Escritura: /, /^Acceso sin conexión: /]) {
+    await expect(page.getByText(text)).toBeVisible();
+  }
+  await expect(page.getByText(/No consulta tu saldo/)).toBeVisible();
   await expect(
     page.getByRole("radio", { name: /Pago en el local/ }),
   ).toBeChecked();
@@ -94,6 +102,33 @@ test("el dueño conecta, elige cómo se cobra y desconecta", async ({ page }) =>
   ).toBeVisible();
 });
 
+test("un permiso que no conocemos se muestra con su nombre, y sin permisos lo dice", async ({
+  page,
+}) => {
+  await fakePayments(page, {
+    connected: true,
+    scopes: ["read", "urn:global:admin:oauth"],
+  });
+  await loginAsDemo(page);
+  await page.goto("/dashboard/settings");
+  await page.getByText("Permisos de la conexión").click();
+  await expect(page.getByText(/^Lectura: /)).toBeVisible();
+  await expect(page.getByText("urn:global:admin:oauth")).toBeVisible();
+  await expect(page.getByText(/^Escritura: /)).toHaveCount(0);
+
+  const cases: [string[] | null, string | RegExp][] = [
+    [[], "Mercado Pago no informó los permisos de esta conexión."],
+    [null, /no nos respondió al consultarlos/],
+  ];
+  for (const [scopes, text] of cases) {
+    // La última simulación registrada es la que responde
+    await fakePayments(page, { connected: true, scopes });
+    await page.reload();
+    await page.getByText("Permisos de la conexión").click();
+    await expect(page.getByText(text)).toBeVisible();
+  }
+});
+
 test("si Mercado Pago rechazó la conexión, pide hacerla de nuevo", async ({
   page,
 }) => {
@@ -101,6 +136,7 @@ test("si Mercado Pago rechazó la conexión, pide hacerla de nuevo", async ({
   await loginAsDemo(page);
   await page.goto("/dashboard/settings");
   await expect(page.getByText(/ya no acepta la conexión/)).toBeVisible();
+  await expect(page.getByText("Permisos de la conexión")).toHaveCount(0);
   // Ya conectó una vez: los costos no tapan el aviso
   await expect(page.getByText(COSTS)).toHaveCount(0);
   await expect(

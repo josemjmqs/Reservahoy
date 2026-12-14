@@ -295,5 +295,9 @@ export interface PaymentStatus {
     mpUserId: string;
     connectedAt: string;
     needsReconnect: boolean; // Mercado Pago ya no acepta la conexión
+    // Los permisos que Mercado Pago dijo haber entregado ([] si no los
+    // informó; null si todavía no se saben). Opcional mientras responda un
+    // backend anterior
+    scopes?: string[] | null;
   } | null;
 }

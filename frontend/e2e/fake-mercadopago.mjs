@@ -159,6 +159,7 @@ const server = createServer(async (req, res) => {
         token_type: "Bearer",
         expires_in: 15552000, // 180 días
         user_id: Number(userId),
+        scope: "offline_access read write",
         live_mode: false,
       });
     }

@@ -41,6 +41,16 @@ const MP_RATES_URL =
 const MP_PROTECTION_URL =
   "https://www.mercadopago.cl/ayuda/requisitos-programa-proteccion-vendedor_1845";
 
+// Lo que significa cada permiso que entrega Mercado Pago (los tres que ofrece
+// su panel para la aplicación de Reservahoy). Uno que no esté aquí se muestra
+// con su nombre tal cual
+const SCOPE_LABELS: Record<string, string> = {
+  read: "Lectura: consultar la información de tu cuenta, como tus cobros.",
+  write: "Escritura: hacer cambios en tu cuenta, como crear o anular cobros.",
+  offline_access:
+    "Acceso sin conexión: seguir conectada sin que vuelvas a autorizarla. Dura 180 días y Reservahoy la renueva.",
+};
+
 const modeOf = (percent: number | null): Mode =>
   percent === null ? "LOCAL" : percent === 100 ? "FULL" : "DEPOSIT";
 
@@ -177,6 +187,9 @@ export function PaymentSettings() {
                 {longDate(account.connectedAt)}.
               </p>
             )}
+            {account && !account.needsReconnect && (
+              <PaymentScopes scopes={account.scopes} />
+            )}
             {account?.needsReconnect && (
               <p className="mt-0.5 text-sm text-amber-800">
                 Mercado Pago ya no acepta la conexión con la cuenta{" "}
@@ -305,6 +318,58 @@ export function PaymentSettings() {
 }
 
 const linkClass = "font-medium text-accent underline hover:no-underline";
+
+// Qué permisos entregó la cuenta conectada y para qué los usa Reservahoy
+function PaymentScopes({ scopes }: { scopes?: string[] | null }) {
+  // Un backend anterior no los manda
+  if (scopes === undefined) return null;
+  return (
+    <details className="group mt-1 text-sm text-gray-600">
+      <summary className="flex min-h-10 w-fit cursor-pointer list-none items-center gap-1 font-medium text-gray-900 [&::-webkit-details-marker]:hidden">
+        <span
+          aria-hidden
+          className="inline-block transition group-open:rotate-90"
+        >
+          ›
+        </span>
+        Permisos de la conexión
+      </summary>
+      <div className="space-y-2 pb-1">
+        {scopes === null && (
+          <p>
+            Mercado Pago no nos respondió al consultarlos. Vuelve a mirar en
+            unos minutos.
+          </p>
+        )}
+        {scopes?.length === 0 && (
+          <p>Mercado Pago no informó los permisos de esta conexión.</p>
+        )}
+        {scopes && scopes.length > 0 && (
+          <>
+            <p>Mercado Pago le entregó a Reservahoy estos permisos:</p>
+            <ul className="list-disc space-y-1 pl-5">
+              {scopes.map((s) => (
+                <li key={s} className="break-words">
+                  {SCOPE_LABELS[s] ?? <span className="font-mono">{s}</span>}
+                </li>
+              ))}
+            </ul>
+          </>
+        )}
+        <p>
+          Reservahoy los usa solo para crear el cobro de cada reserva, revisar
+          si se pagó o se devolvió y anular los que no se pagaron. No consulta
+          tu saldo ni tus otros movimientos, y no hace devoluciones: esas las
+          haces tú desde Mercado Pago.
+        </p>
+        <p>
+          Puedes quitar el acceso cuando quieras con &quot;Desconectar&quot; o
+          en Mercado Pago, en tu perfil, Seguridad, Aplicaciones conectadas.
+        </p>
+      </div>
+    </details>
+  );
+}
 
 // Lo que cuesta cobrar con Mercado Pago, antes de conectar la cuenta
 function PaymentCosts() {

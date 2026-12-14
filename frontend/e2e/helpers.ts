@@ -232,7 +232,11 @@ export async function pickTime(
 // /business es el real
 export async function fakePayments(
   page: Page,
-  start: { connected?: boolean; needsReconnect?: boolean } = {},
+  start: {
+    connected?: boolean;
+    needsReconnect?: boolean;
+    scopes?: string[] | null;
+  } = {},
 ) {
   let connected = start.connected ?? false;
   const money: Record<string, unknown> = {
@@ -251,6 +255,10 @@ export async function fakePayments(
       mpUserId: "3895",
       connectedAt: "2026-12-02T15:00:00.000Z",
       needsReconnect: start.needsReconnect ?? false,
+      scopes:
+        start.scopes === undefined
+          ? ["offline_access", "read", "write"]
+          : start.scopes,
     };
     return r.fulfill({
       json: { available: true, account: connected ? account : null },
