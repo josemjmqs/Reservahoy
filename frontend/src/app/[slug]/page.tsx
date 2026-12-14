@@ -1,6 +1,6 @@
 "use client";
 
-import { Fragment, use, useCallback, useEffect, useRef, useState } from "react";
+import { use, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { api } from "@/lib/api";
 import { Button, Field, Input } from "@/components/ui";
@@ -12,6 +12,7 @@ import {
 } from "@/components/ServicePicker";
 import { ServiceThumb } from "@/components/ServiceThumb";
 import { DayStrip, todayISO } from "@/components/DayStrip";
+import { SlotGrid, useSlots } from "@/components/SlotPicker";
 import { InstagramIcon, MapPinIcon } from "@/components/icons";
 import { BookingReceipt } from "@/components/BookingReceipt";
 import { PhoneLink } from "@/components/PhoneLink";
@@ -45,11 +46,14 @@ const longDate = (iso: string, timeZone: string) =>
   });
 
 // La franja de arriba sobre el color del negocio: es su letrero, lo que hace
-// que la página se vea suya y no de Reservahoy. En el celular llega de borde a
-// borde y hasta arriba (anula el relleno del <main>); desde `sm`, una tarjeta.
-// El texto encima usa `--brand-fg` (blanco u oscuro según el color, brandStyle)
+// que la página se vea suya y no de Reservahoy. Pegada arriba (anula el
+// relleno del <main>) y con el color de borde a borde de la pantalla (`bleed`,
+// también en el computador: una tarjeta suelta ahí se veía como un bloque
+// pesado); el texto queda en la columna de la página, alineado con lo de
+// abajo. El texto encima usa `--brand-fg` (blanco u oscuro según el color,
+// brandStyle). El color de los lados va en --bleed
 const headerBand =
-  "-mx-6 -mt-10 px-6 pb-7 pt-[max(2.5rem,env(safe-area-inset-top))] sm:mx-0 sm:mt-0 sm:rounded-card sm:p-6";
+  "bleed -mx-6 -mt-10 px-6 pb-7 pt-[max(2.5rem,env(safe-area-inset-top))] sm:pb-8";
 
 const isShowcase = (b: PublicBusiness) => b.publicStyle === "SHOWCASE";
 
@@ -209,9 +213,9 @@ function BusinessHeader({
   logoUrl?: string | null;
   // Sin pasarlo no se muestra la línea del horario (negocio que no recibe reservas)
   todayHours?: PublicBusiness["todayHours"];
-  // Desde lg va del ancho de la grilla de servicios (la pone WIDE_SECTION):
-  // el nombre a la izquierda y el contacto a la derecha, para no dejar la
-  // franja con un hueco a la derecha
+  // Desde lg el texto va del ancho de la grilla de servicios (la pone
+  // WIDE_SECTION): el nombre a la izquierda y el contacto a la derecha, en
+  // una fila, para no dejar la franja con un hueco a la derecha
   wide?: boolean;
 }) {
   // Contacto: enlaces de texto sobre la franja, no botones, para no competir
@@ -220,11 +224,18 @@ function BusinessHeader({
     "inline-flex min-h-10 max-w-full items-center gap-2 text-sm font-medium underline decoration-current/30 underline-offset-4 transition hover:decoration-current";
   return (
     <header
-      className={`${headerBand} bg-brand text-brand-fg ${
-        wide ? "lg:flex lg:items-end lg:justify-between lg:gap-8 lg:px-8 lg:py-7" : ""
+      className={`${headerBand} bg-brand text-brand-fg [--bleed:var(--brand,#4f39f6)] ${
+        // el texto de borde a borde de la grilla (sin el relleno de la columna)
+        wide ? "lg:mx-0 lg:flex lg:items-center lg:justify-between lg:gap-8 lg:px-0" : ""
       }`}
     >
-      <div className="flex min-w-0 items-center gap-4">
+      <div
+        className={`flex min-w-0 items-center gap-4 ${
+          // el nombre en una línea mientras quepa; el contacto se acomoda en
+          // lo que queda (si no cabe en una fila, sigue debajo)
+          wide ? "lg:max-w-[60%] lg:shrink-0" : ""
+        }`}
+      >
         {/* Circular, como la foto de perfil de Instagram, para que el negocio
             use la misma imagen: recortada al círculo (object-cover). Sin logo
             no hay nada en su lugar: el nombre queda solo */}
@@ -265,8 +276,9 @@ function BusinessHeader({
       {(phone || instagram || address) && (
         <div
           className={`mt-4 flex flex-wrap gap-x-5 ${
-            // a la derecha, uno bajo el otro y alineados al borde
-            wide ? "lg:mt-0 lg:max-w-[50%] lg:shrink-0 lg:flex-col lg:items-end" : ""
+            // a la derecha, en una fila (si no cabe, sigue debajo) alineada
+            // al borde
+            wide ? "lg:mt-0 lg:justify-end" : ""
           }`}
         >
           {phone && <PhoneLink phone={phone} className={contact} />}
@@ -326,10 +338,6 @@ export default function PublicPage({
   // servicios elegidos, en el orden en que se marcaron (es el orden en que se hacen)
   const [serviceIds, setServiceIds] = useState<string[]>([]);
   const [date, setDate] = useState(todayISO());
-  const [slots, setSlots] = useState<string[]>([]);
-  // Para qué búsqueda son las horas de `slots`: si no es la actual, se están
-  // cargando (así no se muestra "No hay horas" mientras llega la respuesta)
-  const [slotsFor, setSlotsFor] = useState("");
   const [startsAt, setStartsAt] = useState("");
   const [form, setForm] = useState({ name: "", email: "", phone: "" });
   const [error, setError] = useState("");
@@ -385,48 +393,32 @@ export default function PublicPage({
       .catch(() => setNotFound(true));
   }, [slug]);
 
-  const serviceKey = serviceIds.join(",");
-  const slotsKey = `${serviceKey}|${date}|${memberId}`;
-
-  const fetchSlots = useCallback(
-    (signal?: AbortSignal) =>
-      api<{ slots: string[] }>(
-        `/public/${slug}/availability?serviceIds=${serviceKey}&date=${date}${
-          memberId ? `&memberId=${memberId}` : ""
-        }`,
-        { signal },
-      ),
-    [slug, serviceKey, date, memberId],
-  );
+  const {
+    slots,
+    loading: slotsLoading,
+    reload,
+  } = useSlots({
+    slug,
+    serviceIds,
+    date,
+    memberId,
+    // Horas nuevas: se olvida la hora elegida; si fallaron, se muestra por qué
+    onResult: (err) => {
+      if (err) return setError(err);
+      setStartsAt("");
+      setError("");
+    },
+  });
 
   // Recarga las horas tras un error al reservar (ej. alguien tomó la hora)
   async function reloadSlots() {
     try {
-      setSlots((await fetchSlots()).slots);
+      await reload();
       setStartsAt("");
     } catch {
       // el error de la reserva es el que importa mostrar
     }
   }
-
-  useEffect(() => {
-    if (!serviceKey || !date) return;
-    const controller = new AbortController();
-    fetchSlots(controller.signal)
-      .then((r) => {
-        setSlots(r.slots);
-        setSlotsFor(slotsKey);
-        setStartsAt("");
-        setError("");
-      })
-      .catch((err) => {
-        if (controller.signal.aborted) return;
-        setSlots([]);
-        setSlotsFor(slotsKey);
-        setError(err instanceof Error ? err.message : "Error inesperado");
-      });
-    return () => controller.abort();
-  }, [fetchSlots, serviceKey, date, slotsKey]);
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
@@ -488,7 +480,9 @@ export default function PublicPage({
         aria-label="Cargando"
       >
         {/* La misma franja del encabezado, en gris mientras carga */}
-        <div className={`${headerBand} animate-pulse bg-gray-200`}>
+        <div
+          className={`${headerBand} animate-pulse bg-gray-200 [--bleed:var(--color-gray-200)]`}
+        >
           <div className="flex items-center gap-4">
             <div className="h-16 w-16 rounded-card bg-gray-300/70" />
             <div className="flex flex-col gap-2">
@@ -529,17 +523,6 @@ export default function PublicPage({
 
   const tz = business.timezone;
   const fmt = (iso: string) => formatTime(iso, tz);
-  // Fecha real ("YYYY-MM-DD") y nombre del día de una hora, en la zona del
-  // negocio
-  const dayOf = (iso: string) =>
-    new Date(iso).toLocaleDateString("en-CA", { timeZone: tz });
-  const weekdayOf = (iso: string) =>
-    new Date(iso).toLocaleDateString("es-CL", {
-      weekday: "long",
-      timeZone: tz,
-    });
-  const slotsLoading = slotsFor !== slotsKey;
-
   const selected = serviceIds
     .map((id) => business.services.find((s) => s.id === id))
     .filter((s) => s !== undefined);
@@ -931,57 +914,18 @@ export default function PublicPage({
               {capitalize(longDate(`${date}T12:00:00`, tz))}
             </p>
 
-            {slotsLoading ? (
-              // mismo tamaño que los botones: la página no salta al llegar las horas
-              <div
-                className="grid grid-cols-4 gap-2 sm:grid-cols-5"
-                aria-busy="true"
-                aria-label="Buscando horas"
-              >
-                {Array.from({ length: 8 }, (_, i) => (
-                  <div
-                    key={i}
-                    className="h-10 animate-pulse rounded-control bg-gray-200/70"
-                  />
-                ))}
-              </div>
-            ) : slots.length > 0 ? (
-              <div className="grid grid-cols-4 gap-2 sm:grid-cols-5">
-                {slots.map((s, i) => (
-                  <Fragment key={s}>
-                    {/* Las horas después de la medianoche son de este día (la
-                      jornada), pero su fecha real es la del día siguiente */}
-                    {dayOf(s) !== date &&
-                      (i === 0 || dayOf(slots[i - 1]) === date) && (
-                        <p className="col-span-full mt-2 text-sm font-medium text-gray-700 first:mt-0">
-                          Madrugada del {weekdayOf(s)}
-                        </p>
-                      )}
-                    <button
-                      type="button"
-                      aria-pressed={startsAt === s}
-                      onClick={() => {
-                        scrollToDetails.current = true;
-                        setStartsAt(s);
-                      }}
-                      className={`h-10 rounded-control border text-[15px] time transition ${
-                        startsAt === s
-                          ? "border-brand bg-brand text-brand-fg"
-                          : "border-gray-200 bg-white hover:border-brand/40"
-                      }`}
-                    >
-                      {fmt(s)}
-                    </button>
-                  </Fragment>
-                ))}
-              </div>
-            ) : (
-              !error && (
-                <p className="rounded-card border border-dashed border-gray-300 p-4 text-center text-sm text-gray-600">
-                  No hay horas disponibles ese día. Prueba con otro.
-                </p>
-              )
-            )}
+            <SlotGrid
+              slots={slots}
+              loading={slotsLoading}
+              date={date}
+              timeZone={tz}
+              value={startsAt}
+              onChange={(s) => {
+                scrollToDetails.current = true;
+                setStartsAt(s);
+              }}
+              hideEmpty={!!error}
+            />
           </>
         )}
 

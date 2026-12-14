@@ -87,6 +87,18 @@
   letter-spacing: -0.005em;
 }
 
+/* Fondo de borde a borde de la pantalla para un elemento que vive dentro de
+   una columna angosta (la franja del negocio en la página pública): una imagen
+   de borde de un solo color que sobresale hacia los lados (outset). Lo que
+   sobresale no ensancha la página (no hay desplazamiento lateral, ni con la
+   barra de desplazamiento de Windows, que 100vw sí contaría) y se pinta de una
+   vez con el centro, sin una línea entre los dos en el borde de abajo. El
+   color va en --bleed (por defecto el del texto) */
+@utility bleed {
+  border-image: conic-gradient(var(--bleed, currentColor) 0 0) fill 0 / 0 /
+    0 100vmax;
+}
+
 /* Estilo "Vitrina" de la página pública (Business.publicStyle SHOWCASE, lo
    elige el dueño en Ajustes; el clásico no lleva atributo). Mismas pantallas y
    clases: solo cambia los nombres del sistema dentro del contenedor, que
