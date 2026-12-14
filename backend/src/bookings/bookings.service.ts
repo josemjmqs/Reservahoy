@@ -19,6 +19,7 @@ import {
 } from '../availability/availability.service';
 import { getMembership, rolesWith, scopeMemberId } from '../auth/membership';
 import { PrismaService } from '../prisma/prisma.service';
+import { BOOKING_PRODUCTS, productLines } from './booking-products';
 import { BookingProductDto, CreateBookingDto } from './dto/create-booking.dto';
 import { CreatePanelBookingDto } from './dto/create-panel-booking.dto';
 import { NotificationsService } from '../notifications/notifications.service';
@@ -212,12 +213,19 @@ export class BookingsService {
       throw e;
     }
 
+    const productsBooked = products.map((p) => ({
+      name: p.name,
+      quantity: p.quantity,
+      unitPrice: p.price,
+    }));
     const result = {
       id: created.id,
       startsAt: created.startsAt,
       endsAt: created.endsAt,
       status: created.status,
       manageToken: created.manageToken,
+      // Para el comprobante de la página pública (PR 2e)
+      products: productsBooked,
     };
     if (quote && created.paymentId) {
       // Los correos salen al pagar (announce). Si Mercado Pago falla, la
@@ -234,6 +242,7 @@ export class BookingsService {
       customerName: dto.name,
       businessName: business.name,
       serviceName: services.map((s) => s.name).join(' + '),
+      products: productsBooked,
       startsAt: created.startsAt,
       timezone: business.timezone,
       manageToken: created.manageToken,
@@ -434,6 +443,7 @@ export class BookingsService {
             orderBy: { position: 'asc' },
             select: { service: { select: { name: true } } },
           },
+          products: BOOKING_PRODUCTS,
           payment: { select: { amount: true, total: true } },
         },
       });
@@ -442,6 +452,7 @@ export class BookingsService {
         customerName: booking.customer.name,
         businessName: booking.business.name,
         serviceName: booking.items.map((i) => i.service.name).join(' + '),
+        products: productLines(booking.products),
         startsAt: booking.startsAt,
         timezone: booking.business.timezone,
         manageToken: booking.manageToken,
@@ -479,6 +490,7 @@ export class BookingsService {
             orderBy: { position: 'asc' },
             select: { service: { select: { name: true } } },
           },
+          products: BOOKING_PRODUCTS,
         },
       });
       const recipients = await this.prisma.member.findMany({
@@ -516,6 +528,7 @@ export class BookingsService {
             customerEmail: booking.customer.email,
             customerPhone: booking.customer.phone,
             serviceName,
+            products: productLines(booking.products),
             memberName: booking.member.displayName,
             notes: booking.notes,
             startsAt: booking.startsAt,
