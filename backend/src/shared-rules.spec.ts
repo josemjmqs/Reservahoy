@@ -6,6 +6,7 @@ import {
 import { kindFeatures } from './business/kind-features';
 import {
   DEFAULT_DEMO_KIND as PANEL_DEFAULT_DEMO_KIND,
+  DEMO_CHOICES,
   demoKindOf,
   DEMOS as PANEL_DEMOS,
 } from '../../frontend/src/lib/demos';
@@ -121,6 +122,11 @@ describe('reglas repetidas en el frontend', () => {
     for (const kind of Object.keys(DEMO_SLUGS)) {
       expect(demoKindOf(kind as BusinessKind)).toBe(kind);
     }
+    // Para elegir en /login y en la franja: cada demo una vez, en el orden de
+    // los rubros
+    expect(DEMO_CHOICES.map((d) => d.kind)).toEqual(
+      Object.values(BusinessKind).filter((k) => k in DEMO_SLUGS),
+    );
   });
 
   it('depositFor calcula el mismo abono que se cobra', () => {

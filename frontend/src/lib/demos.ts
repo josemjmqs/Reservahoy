@@ -1,4 +1,4 @@
-import type { BusinessKind } from "./business-kind";
+import { BUSINESS_KINDS, type BusinessKind } from "./business-kind";
 
 // Las demos de solo lectura, una por rubro: la misma lista que DEMO_SLUGS del
 // backend (business/demos.ts; iguales: shared-rules.spec.ts). Se entra a su
@@ -43,3 +43,9 @@ export const DEFAULT_DEMO_KIND: DemoKind = "HAIR";
 export function demoKindOf(kind: BusinessKind | undefined): DemoKind {
   return kind && kind in DEMOS ? (kind as DemoKind) : DEFAULT_DEMO_KIND;
 }
+
+// Para elegir la demo (/login y la franja del panel): los rubros con demo, en
+// el orden y con el nombre del registro
+export const DEMO_CHOICES = BUSINESS_KINDS.filter((k) => k.value in DEMOS).map(
+  (k) => ({ kind: k.value as DemoKind, label: k.label }),
+);
