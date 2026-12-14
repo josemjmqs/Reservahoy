@@ -10,6 +10,7 @@ import {
   serviceColumns,
   WIDE_SECTION,
 } from "@/components/ServicePicker";
+import { DemoProducts } from "@/components/DemoProducts";
 import { ServiceThumb } from "@/components/ServiceThumb";
 import { DayStrip, todayISO } from "@/components/DayStrip";
 import { MAX_SERVICES_PER_BOOKING as MAX_SERVICES } from "@/lib/booking-limits";
@@ -827,6 +828,15 @@ export default function PublicPage({
             </div>
           }
         />
+
+        {/* Los productos todavía no se suman a una reserva: solo la demo los
+          muestra, para enseñar cómo se verán (DemoProducts) */}
+        {business.demo && business.products && (
+          <DemoProducts
+            products={business.products}
+            title={v.publicProducts}
+          />
+        )}
 
         {showBar && detailsOpen && (
           // desplegado, tocar fuera del detalle lo cierra

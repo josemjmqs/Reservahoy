@@ -66,6 +66,8 @@ export interface Vocabulary {
   productNamePlaceholder: string;
   productCategoryPlaceholder: string;
   productSubcategoryPlaceholder: string;
+  // Título de los productos en la página pública (DemoProducts)
+  publicProducts: string;
   // Estado COMPLETED de una reserva y su botón
   completed: string;
   // Aviso de servicio listo (CompleteBookingDialog y la Agenda). Plantillas:
@@ -149,6 +151,7 @@ export const DEFAULT_VOCABULARY: Vocabulary = {
   productNamePlaceholder: "Ej. Filtro de aceite",
   productCategoryPlaceholder: "Ej. Repuestos",
   productSubcategoryPlaceholder: "Ej. Filtros",
+  publicProducts: "Productos",
   completed: "Completada",
   completeDialogTitle: "Avisar que está listo",
   completeDialogBody:
@@ -229,6 +232,7 @@ const COURTS: Partial<Vocabulary> = {
   productNamePlaceholder: "Ej. Arriendo de pelota",
   productCategoryPlaceholder: "Ej. Implementos",
   productSubcategoryPlaceholder: "Ej. Pelotas",
+  publicProducts: "Para llevar con tu arriendo",
   completed: "Jugada",
   newBooking: "Nuevo arriendo",
   newBookingHint: "Elige el arriendo, el día y la hora.",

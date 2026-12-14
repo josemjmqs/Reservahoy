@@ -75,6 +75,11 @@ export interface PublicBusiness {
   // backend anterior (docs/plan-pagos.md, 2b)
   deposit?: { percent: number; policy: string } | null;
   services: Omit<Service, "active">[];
+  // Los productos activos, en su orden (docs/plan-productos.md, PR 2).
+  // Todavía no se pueden sumar a una reserva (PR 2e): por ahora la página solo
+  // los muestra en un negocio de demostración (DemoProducts). Opcional
+  // mientras responda un backend anterior
+  products?: Omit<Product, "active">[];
   members: {
     id: string;
     displayName: string;

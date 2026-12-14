@@ -233,3 +233,29 @@ test("la página pública de la demo deja probar la reserva sin guardarla", asyn
   ).toBeVisible();
   await expect(page.getByText("¡Reserva confirmada!")).toHaveCount(0);
 });
+
+test("la página pública de la demo de canchas muestra la pelota; un negocio de verdad, todavía no", async ({
+  page,
+}) => {
+  // Un solo arriendo y, debajo, el producto para llevar con la cancha, solo
+  // para mirar: todavía no se suma a la reserva (DemoProducts)
+  await page.goto("/demo-canchas");
+  await expect(
+    page.getByRole("button", {
+      name: "Seleccionar Arriendo de cancha de futbolito",
+    }),
+  ).toHaveCount(1);
+  const products = page.getByRole("region", {
+    name: "Para llevar con tu arriendo",
+  });
+  await expect(products.getByRole("listitem")).toHaveCount(1);
+  await expect(products).toContainText("Arriendo de pelota");
+  await expect(products).toContainText("$2.000");
+  await expect(products).toContainText("Pronto podrás sumarlos a tu reserva.");
+
+  // ejemplo-canchas (el seed) tiene la misma pelota, pero no es una demo: su
+  // cliente vería algo que no puede pedir
+  await page.goto("/ejemplo-canchas");
+  await expect(page.getByText("Arriendo de cancha de futbolito")).toBeVisible();
+  await expect(page.getByText("Arriendo de pelota")).toHaveCount(0);
+});
