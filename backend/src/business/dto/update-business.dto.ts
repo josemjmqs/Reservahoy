@@ -94,7 +94,8 @@ export class UpdateBusinessDto {
   })
   instagram?: string | null;
 
-  // Estilo de la página pública: CLASSIC o SHOWCASE ("Vitrina"). Se puede
+  // Estilo de la página pública: CLASSIC, SHOWCASE ("Vitrina") o COVER
+  // ("Portada"). Se puede
   // omitir, pero no mandar null (IsOptional lo dejaría pasar y no se puede borrar)
   @ValidateIf((_, v) => v !== undefined)
   @IsEnum(PublicStyle, { message: 'Estilo de página desconocido' })
