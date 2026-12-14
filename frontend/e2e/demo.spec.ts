@@ -150,6 +150,45 @@ test("la franja pasa a la demo de otro rubro con la misma cuenta", async ({
   });
 });
 
+test("la portada lleva a la página de ejemplo de cada rubro", async ({
+  page,
+}) => {
+  await page.goto("/");
+  const button = page.getByRole("button", { name: "Ver una página de ejemplo" });
+  await expect(button).toHaveAttribute("aria-expanded", "false");
+  await button.click();
+  await expect(button).toHaveAttribute("aria-expanded", "true");
+
+  // Un enlace por demo, a su página pública (/demo sigue siendo la peluquería)
+  for (const [name, href] of [
+    ["Barbería y peluquería", "/demo"],
+    ["Estética", "/demo-estetica"],
+    ["Dentista", "/demo-dentista"],
+    ["Mecánico", "/demo-mecanico"],
+    ["Canchas", "/demo-canchas"],
+  ]) {
+    await expect(page.getByRole("link", { name, exact: true })).toHaveAttribute(
+      "href",
+      href,
+    );
+  }
+
+  // Se cierra con Esc y tocando fuera
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("link", { name: "Canchas", exact: true })).toHaveCount(0);
+  await button.click();
+  await page.getByRole("heading", { level: 1 }).click();
+  await expect(page.getByRole("link", { name: "Canchas", exact: true })).toHaveCount(0);
+
+  await button.click();
+  await page.getByRole("link", { name: "Canchas", exact: true }).click();
+  await page.waitForURL("**/demo-canchas");
+  await expect(
+    page.getByRole("heading", { name: "Complejo Deportivo Demo" }),
+  ).toBeVisible();
+  await expect(page.getByText("Negocio de demostración.")).toBeVisible();
+});
+
 test("la página pública de la demo deja probar la reserva sin guardarla", async ({
   page,
 }) => {

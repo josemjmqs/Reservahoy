@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { DemoPagesMenu } from "@/components/DemoPagesMenu";
 import { Logo, LogoMark } from "@/components/Logo";
 import { WhatsAppLink, WhatsAppNumber } from "@/components/WhatsAppLink";
 import { CONTACT_EMAIL } from "@/lib/contact";
@@ -256,16 +257,14 @@ export default function Home() {
               <Link href="/register" className={`${primaryLink} min-h-12 px-6 text-[17px]`}>
                 Crear mi negocio gratis
               </Link>
-              <Link href="/demo" className={`${secondaryLink} min-h-12 px-6 text-[17px]`}>
-                Ver una página de ejemplo
-              </Link>
+              <DemoPagesMenu className={`${secondaryLink} min-h-12 px-6 text-[17px]`} />
             </div>
             <p className="mt-3 text-sm text-gray-600">
               Sin tarjeta de crédito · Sin permanencia
             </p>
           </div>
           {/* En el celular se salta: ocupaba más de una pantalla, y "Ver una
-              página de ejemplo" muestra la real */}
+              página de ejemplo" lleva a las reales */}
           <div className="hidden shrink-0 md:block">
             <PhoneMockup />
           </div>
