@@ -4,7 +4,6 @@ import { CONTACT_EMAIL, OPERATOR_NAME } from '@/lib/contact';
 import { formatPrice } from '@/lib/payments';
 import {
   EXTRA_AGENDA_PRICE,
-  FOUNDERS_UNTIL,
   FUTURE_MONTHLY_PRICE,
   INCLUDED_AGENDAS,
 } from '@/lib/pricing';
@@ -27,7 +26,7 @@ export default function TermsPage() {
         &quot;tal cual&quot;, sin garantía de disponibilidad continua.
       </p>
 
-      <h2 id="precio">Precio y negocios fundadores</h2>
+      <h2 id="precio">Precio</h2>
       <p>
         El precio de Reservahoy es de{' '}
         {formatPrice(FUTURE_MONTHLY_PRICE)} al mes por negocio, con IVA
@@ -38,13 +37,6 @@ export default function TermsPage() {
         administran el negocio o atienden la recepción no cuentan. Antes de
         empezar a cobrar lo anunciaremos por correo a todos los negocios con al
         menos 30 días de anticipación, y antes de esa fecha no se cobrará nada.
-      </p>
-      <p>
-        Los negocios que crearon su cuenta hasta el {FOUNDERS_UNTIL}, inclusive,
-        son negocios fundadores: nunca pagarán por las funciones que Reservahoy
-        tenga el día en que empecemos a cobrar, tengan las agendas que tengan,
-        mientras su cuenta siga abierta. Si más adelante sumamos funciones de
-        pago, cada negocio fundador decide si las contrata.
       </p>
 
       <h2>Cuentas de negocio</h2>

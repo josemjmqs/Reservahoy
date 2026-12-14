@@ -6,7 +6,6 @@ import { CONTACT_EMAIL } from "@/lib/contact";
 import { formatPrice } from "@/lib/payments";
 import {
   EXTRA_AGENDA_PRICE,
-  FOUNDERS_UNTIL,
   FUTURE_MONTHLY_PRICE,
   INCLUDED_AGENDAS,
 } from "@/lib/pricing";
@@ -401,9 +400,7 @@ export default function Home() {
               </ul>
               <p className="mt-4 border-t border-gray-200 pt-3 text-sm leading-normal text-gray-600">
                 Antes de empezar a cobrar te avisaremos por correo con 30 días
-                de anticipación. Los negocios creados hasta el {FOUNDERS_UNTIL}{" "}
-                nunca pagarán por lo que Reservahoy tenga cuando empecemos a
-                cobrar.{" "}
+                de anticipación.{" "}
                 <Link href="/terminos#precio" className="underline hover:text-gray-900">
                   Ver los términos
                 </Link>
