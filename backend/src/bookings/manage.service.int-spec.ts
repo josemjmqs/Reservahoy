@@ -136,9 +136,45 @@ describe('ManageBookingService', () => {
       { name: 'Filtro de aceite', quantity: 1, unitPrice: 8990 },
     ]);
     expect(view.total).toBe(15000 + 2 * 12990 + 8990);
-    // Sin productos ni precio, la lista vacía y el total en 0
+    // Sin productos, la lista vacía
     const plain = await manage.get(await booking('CONFIRMED'));
-    expect([plain.products, plain.total]).toEqual([[], 0]);
+    expect(plain.products).toEqual([]);
+  });
+
+  it('con un servicio sin precio no hay total, aunque lleve productos', async () => {
+    const cera = await prisma.product.create({
+      data: { name: 'Cera', price: 8990, businessId },
+    });
+    const start = DateTime.now()
+      .setZone('America/Santiago')
+      .startOf('day')
+      .plus({ days: 30 })
+      .set({ hour: hour++ });
+    const { manageToken } = await prisma.booking.create({
+      data: {
+        startsAt: start.toJSDate(),
+        endsAt: start.plus({ minutes: 30 }).toJSDate(),
+        status: 'CONFIRMED',
+        businessId,
+        memberId,
+        customerId,
+        // El servicio se paga en el local: el total no se sabe
+        items: { create: { serviceId, position: 0, price: null } },
+        products: {
+          create: {
+            productId: cera.id,
+            position: 0,
+            quantity: 1,
+            unitPrice: 8990,
+          },
+        },
+      },
+    });
+    const view = await manage.get(manageToken);
+    expect(view.products).toEqual([
+      { name: 'Cera', quantity: 1, unitPrice: 8990 },
+    ]);
+    expect(view.total).toBeNull();
   });
 
   it('un enlace inventado responde 404', async () => {
