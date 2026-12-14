@@ -4,7 +4,8 @@ import { useState, Suspense } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import Link from "next/link";
 import { api } from "@/lib/api";
-import { Button, Card, Input } from "@/components/ui";
+import { Button, Card, Input, Select } from "@/components/ui";
+import { DEFAULT_DEMO_KIND, DEMO_CHOICES, type DemoKind } from "@/lib/demos";
 
 // ?reset=1 viene de restablecer la contraseña; ?expired=1, de una petición
 // del panel que respondió 401 (lib/api.ts); ?revoked=1, del panel cuando
@@ -50,15 +51,17 @@ export default function LoginPage() {
   const [loading, setLoading] = useState(false);
   const [demoError, setDemoError] = useState("");
   const [demoLoading, setDemoLoading] = useState(false);
+  const [demoKind, setDemoKind] = useState<DemoKind>(DEFAULT_DEMO_KIND);
 
-  // Panel de demostración sin contraseña (solo lectura: POST /auth/demo)
+  // Panel de demostración sin contraseña (solo lectura: POST /auth/demo), del
+  // rubro elegido
   async function enterDemo() {
     setDemoError("");
     setDemoLoading(true);
     try {
       await api("/auth/demo", {
         method: "POST",
-        body: JSON.stringify({ role: "owner" }),
+        body: JSON.stringify({ role: "owner", kind: demoKind }),
       });
       router.push("/dashboard/agenda");
     } catch (err) {
@@ -129,15 +132,27 @@ export default function LoginPage() {
       <section className="mt-4 rounded-card border border-line p-5 text-sm">
         <h2 className="font-semibold text-ink">¿Solo quieres ver cómo funciona?</h2>
         <p className="mt-1 text-muted">
-          Entra al panel de una peluquería de ejemplo, sin cuenta. Puedes
-          recorrer todo; los cambios no se guardan.
+          Entra al panel de un negocio de ejemplo, sin cuenta. Puedes recorrer
+          todo; los cambios no se guardan.
         </p>
+        <Select
+          aria-label="Rubro del negocio de ejemplo"
+          value={demoKind}
+          onChange={(e) => setDemoKind(e.target.value as DemoKind)}
+          className="mt-3"
+        >
+          {DEMO_CHOICES.map((d) => (
+            <option key={d.kind} value={d.kind}>
+              {d.label}
+            </option>
+          ))}
+        </Select>
         <Button
           type="button"
           variant="secondary"
           onClick={enterDemo}
           disabled={demoLoading}
-          className="mt-3 h-10 w-full sm:h-auto"
+          className="mt-2 min-h-10 w-full sm:min-h-0"
         >
           {demoLoading ? "Entrando..." : "Ver el panel de demostración"}
         </Button>
