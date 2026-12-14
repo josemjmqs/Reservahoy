@@ -195,6 +195,23 @@ const PANEL_ROUTES: Record<
     staff: 404,
     reception: 200,
   },
+  "POST /agenda/bookings": {
+    // Una reserva anotada en la agenda de la dueña, ayer: la hora ya pasó
+    call: (c, a) =>
+      c.post("/agenda/bookings", {
+        data: {
+          serviceIds: [a.service],
+          memberId: a.member,
+          startsAt: `${dateIn(-1)}T14:00:00.000Z`,
+          name: "Cliente por teléfono",
+        },
+      }),
+    other: 404,
+    staff: 404, // la agenda de otro profesional
+    // Puede anotar en la agenda de cualquiera: llega hasta la hora, que no
+    // está libre (así no se suma una reserva a la demo)
+    reception: 409,
+  },
   "PATCH /agenda/:id/status": {
     call: (c, a) =>
       c.patch(`/agenda/${a.booking}/status`, { data: { status: "CANCELLED" } }),

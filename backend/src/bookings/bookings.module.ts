@@ -8,6 +8,7 @@ import { NotificationsModule } from '../notifications/notifications.module';
 import { PushModule } from '../push/push.module';
 import { PaymentsModule } from '../payments/payments.module';
 import { ChargesService } from './charges.service';
+import { PanelBookingsController } from './panel-bookings.controller';
 import { PaymentWebhookController } from './payment-webhook.controller';
 
 @Module({
@@ -22,6 +23,7 @@ import { PaymentWebhookController } from './payment-webhook.controller';
   controllers: [
     BookingsController,
     ManageBookingController,
+    PanelBookingsController,
     PaymentWebhookController,
   ],
   providers: [BookingsService, ManageBookingService, ChargesService],

@@ -1,12 +1,15 @@
 import { ForbiddenException, NotFoundException } from '@nestjs/common';
 import { PrismaClient } from '@prisma/client';
 import { AgendaService } from '../agenda/agenda.service';
+import { AvailabilityService } from '../availability/availability.service';
+import { BookingsService } from '../bookings/bookings.service';
 import { MembersService } from '../members/members.service';
 import type {
   CancelledByBusinessEmailData,
   NotificationsService,
 } from '../notifications/notifications.service';
 import type { PrismaService } from '../prisma/prisma.service';
+import { noPush } from '../push/testing';
 import { ProductsService } from '../products/products.service';
 import { ServicesService } from '../services/services.service';
 import { SettingsService } from '../settings/settings.service';
@@ -25,6 +28,8 @@ const notifications = {
     cancelledEmails.push(data);
     return Promise.resolve();
   },
+  bookingConfirmed: () => Promise.resolve(),
+  newBookingForStaff: () => Promise.resolve(),
 } as unknown as NotificationsService;
 // El correo sale en segundo plano: espera a que llegue
 const settle = () => new Promise((r) => setTimeout(r, 300));
@@ -41,6 +46,12 @@ const services = new ServicesService(db, storage);
 const products = new ProductsService(db, storage);
 const members = new MembersService(db);
 const settings = new SettingsService(db);
+const bookings = new BookingsService(
+  db,
+  new AvailabilityService(db, storage),
+  notifications,
+  noPush,
+);
 const run = Date.now().toString(36);
 
 let businessId: string;
@@ -417,5 +428,37 @@ describe('productos para un profesional', () => {
       price: 15000,
     });
     expect(created.businessId).toBe(businessId);
+  });
+});
+
+// Reservas anotadas desde la Agenda (docs/plan-reservas-panel.md): un lunes a
+// las 10:00 de Santiago, dentro del horario de los dos
+describe('anotar una reserva, un profesional', () => {
+  const panelBooking = (memberId?: string) =>
+    bookings.createFromPanel(anaUserId, {
+      serviceIds: [serviceId],
+      memberId,
+      startsAt: '2033-03-07T13:00:00Z',
+      name: 'Cliente por teléfono',
+    });
+
+  beforeAll(() =>
+    prisma.memberService.createMany({
+      data: [anaId, betoId].map((memberId) => ({ memberId, serviceId })),
+    }),
+  );
+
+  it('la anota en su agenda, aunque no diga en cuál', async () => {
+    const r = await panelBooking();
+    expect(r.memberId).toBe(anaId);
+  });
+
+  it('en la agenda de otro profesional responde 404, sin guardar nada', async () => {
+    await notFound(panelBooking(betoId));
+    expect(
+      await prisma.booking.count({
+        where: { memberId: betoId, customer: { name: 'Cliente por teléfono' } },
+      }),
+    ).toBe(0);
   });
 });
