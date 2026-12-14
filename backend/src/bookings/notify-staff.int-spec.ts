@@ -176,6 +176,41 @@ describe('BookingsService.notifyStaff', () => {
     });
   });
 
+  it('nombra los productos sumados a la reserva, en orden', async () => {
+    const [cera, balsamo] = await Promise.all(
+      ['Cera mate', 'Bálsamo'].map((name) =>
+        prisma.product.create({ data: { name, price: 1, businessId } }),
+      ),
+    );
+    await prisma.bookingProduct.createMany({
+      data: [
+        {
+          bookingId,
+          productId: balsamo.id,
+          position: 1,
+          quantity: 1,
+          unitPrice: 9990,
+        },
+        {
+          bookingId,
+          productId: cera.id,
+          position: 0,
+          quantity: 2,
+          unitPrice: 8990,
+        },
+      ],
+    });
+    try {
+      await bookings.notifyStaff(bookingId);
+      expect(sent[0].products).toEqual([
+        { name: 'Cera mate', quantity: 2, unitPrice: 8990 },
+        { name: 'Bálsamo', quantity: 1, unitPrice: 9990 },
+      ]);
+    } finally {
+      await prisma.bookingProduct.deleteMany({ where: { bookingId } });
+    }
+  });
+
   it('no escribe a nadie si todos desactivaron los avisos', async () => {
     await prisma.member.updateMany({
       where: { businessId },

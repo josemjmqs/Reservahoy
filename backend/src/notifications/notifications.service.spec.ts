@@ -851,3 +851,92 @@ describe('isTransient', () => {
     expect(isTransient({ name, message: '', statusCode })).toBe(expected);
   });
 });
+
+// Productos sumados a la reserva (docs/plan-productos.md, PR 2c): cada correo
+// los nombra con su cantidad, escapados; sin productos no hay línea
+describe('NotificationsService: productos de la reserva', () => {
+  const products = [
+    { name: 'Cera <mate>', quantity: 2 },
+    { name: 'Bálsamo & aceite', quantity: 1 },
+  ];
+  const listed = 'Cera &lt;mate&gt; × 2, Bálsamo &amp; aceite × 1';
+  const when = {
+    startsAt: new Date('2026-12-01T15:00:00Z'),
+    timezone: 'America/Santiago',
+  };
+  const customer = {
+    to: 'cliente@test.local',
+    customerName: 'Ana',
+    businessName: 'Taller',
+    serviceName: 'Corte',
+  };
+
+  it('la confirmación, la cancelación y el servicio listo los nombran', async () => {
+    const { service, calls } = setup([]);
+    await service.bookingConfirmed({
+      ...customer,
+      ...when,
+      manageToken: 'tok',
+      businessAddress: null,
+      products,
+    });
+    await service.bookingCancelledByBusiness({
+      ...customer,
+      ...when,
+      businessSlug: 'taller',
+      businessPhone: null,
+      reason: null,
+      products,
+    });
+    await service.bookingCompleted({
+      ...customer,
+      businessPhone: null,
+      businessAddress: null,
+      products,
+    });
+    expect(calls.map((c) => c.html)).toEqual([
+      expect.stringContaining(`<p>Sumaste a tu reserva: ${listed}.</p>`),
+      expect.stringContaining(`<p>La reserva incluía: ${listed}.</p>`),
+      expect.stringContaining(`<p>Incluye: ${listed}.</p>`),
+    ]);
+  });
+
+  it('al negocio, cada uno en su línea bajo el servicio', async () => {
+    const { service, calls } = setup([]);
+    await service.newBookingForStaff({
+      ...when,
+      to: 'duena@test.local',
+      recipientName: 'Carla',
+      businessName: 'Taller',
+      customerName: 'Ana',
+      customerEmail: null,
+      customerPhone: '+56 9 1111 2222',
+      serviceName: 'Corte',
+      memberName: 'Diego',
+      notes: null,
+      agendaDate: '2026-12-01',
+      products,
+    });
+    expect(calls[0].html).toMatch(
+      /<li><strong>Corte<\/strong><\/li>\s*<li>\+ Cera &lt;mate&gt; × 2<\/li><li>\+ Bálsamo &amp; aceite × 1<\/li>/,
+    );
+  });
+
+  it('sin productos no hay línea', async () => {
+    const { service, calls } = setup([]);
+    await service.bookingConfirmed({
+      ...customer,
+      ...when,
+      manageToken: 'tok',
+      businessAddress: null,
+      products: [],
+    });
+    await service.bookingCompleted({
+      ...customer,
+      businessPhone: null,
+      businessAddress: null,
+    });
+    expect(calls[0].html).not.toContain('Sumaste');
+    expect(calls[1].html).not.toContain('Incluye');
+  });
+});

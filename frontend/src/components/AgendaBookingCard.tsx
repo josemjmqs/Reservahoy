@@ -7,6 +7,7 @@ import { formatTime } from "@/lib/format";
 import { useVocabulary } from "@/lib/me";
 import { AGENDA_TZ, isUnpaid, paymentLine } from "@/lib/agenda";
 import { isErasedEmail } from "@/lib/customers";
+import { productLine } from "@/lib/booking-products";
 import { canComplete } from "@/lib/types";
 import type { AgendaBooking, BookingStatus } from "@/lib/types";
 import type { BookingActions } from "./useBookingActions";
@@ -66,6 +67,12 @@ export function AgendaBookingCard({
           <p className="mt-1 font-medium">
             {b.services.map((s) => s.name).join(" + ")}
           </p>
+          {/* Lo que el cliente sumó a la reserva: se le entrega al llegar */}
+          {b.products?.map((p, i) => (
+            <p key={i} className="text-sm text-gray-700 wrap-anywhere">
+              + {productLine(p)}
+            </p>
+          ))}
           {/* wrap-anywhere: un correo largo no tiene espacios donde cortarse */}
           <p className="mt-0.5 text-sm text-gray-600 wrap-anywhere">
             {/* Un cliente que borró sus datos: solo "Cliente borrado"; uno

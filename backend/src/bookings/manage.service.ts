@@ -5,7 +5,8 @@ import {
   Optional,
 } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
-import { ChargesService } from './charges.service';
+import { BOOKING_PRODUCTS, productLines } from './booking-products';
+import { bookingAmounts, ChargesService } from './charges.service';
 
 @Injectable()
 export class ManageBookingService {
@@ -25,8 +26,12 @@ export class ManageBookingService {
         status: true,
         items: {
           orderBy: { position: 'asc' },
-          select: { service: { select: { name: true, durationMin: true } } },
+          select: {
+            price: true,
+            service: { select: { name: true, durationMin: true } },
+          },
         },
+        products: BOOKING_PRODUCTS,
         business: {
           // kind: los textos de la página según el rubro
           select: {
@@ -55,10 +60,18 @@ export class ManageBookingService {
       },
     });
     if (!booking) throw new NotFoundException('Reserva no encontrada');
-    const { items, payment, ...rest } = booking;
+    const { items, products: rows, payment, ...rest } = booking;
+    const products = productLines(rows);
     return {
       ...rest,
       services: items.map((i) => i.service),
+      products,
+      // Lo que suman los servicios con precio (el de cuando se reservó) y los
+      // productos: el total que muestra /reserva/[token] si lleva productos
+      total: bookingAmounts(
+        items.map((i) => i.price),
+        products.map((p) => ({ price: p.unitPrice, quantity: p.quantity })),
+      ).reduce<number>((sum, a) => sum + (a ?? 0), 0),
       payment: payment && {
         status: payment.status,
         amount: payment.amount,

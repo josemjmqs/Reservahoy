@@ -8,6 +8,7 @@ import { scrubText } from '../monitoring/scrub';
 import type { BusinessKind } from '@prisma/client';
 import { emailVocabularyFor, fill } from './vocabulary';
 import { isErasedEmail } from '../customers/erased';
+import { productLine } from '../bookings/booking-products';
 
 type EmailOptions = Parameters<Resend['emails']['send']>[0];
 interface SendError {
@@ -36,6 +37,8 @@ export interface BookingEmailData {
   customerName: string;
   businessName: string;
   serviceName: string;
+  // Productos sumados a la reserva (docs/plan-productos.md, PR 2c)
+  products?: EmailProductLine[];
   startsAt: Date;
   timezone: string;
   manageToken: string;
@@ -45,6 +48,22 @@ export interface BookingEmailData {
 }
 
 const clp = (n: number) => `$${n.toLocaleString('es-CL')}`;
+
+export interface EmailProductLine {
+  name: string;
+  quantity: number;
+}
+
+// "Filtro de aceite × 1": cada producto de la reserva con su cantidad, como en
+// la Agenda
+const productItems = (products: EmailProductLine[] = []) =>
+  products.map((p) => escapeHtml(productLine(p)));
+
+// Párrafo con los productos de la reserva, o nada si no lleva
+function productsParagraph(label: string, products?: EmailProductLine[]) {
+  const items = productItems(products);
+  return items.length ? `<p>${label}: ${items.join(', ')}.</p>` : '';
+}
 
 // Enlace de búsqueda de Google Maps: no necesita clave y en el celular abre la
 // app de Maps. Igual que mapsUrl en el frontend (lib/maps.ts), lo revisa
@@ -116,6 +135,8 @@ export interface CancelledByBusinessEmailData {
   businessSlug: string;
   businessPhone: string | null;
   serviceName: string;
+  // Productos sumados a la reserva (docs/plan-productos.md, PR 2c)
+  products?: EmailProductLine[];
   startsAt: Date;
   timezone: string;
   reason: string | null;
@@ -161,6 +182,8 @@ export interface CompletedEmailData {
   businessPhone: string | null;
   businessAddress: string | null;
   serviceName: string;
+  // Productos sumados a la reserva (docs/plan-productos.md, PR 2c)
+  products?: EmailProductLine[];
   photos?: EmailPhoto[];
 }
 
@@ -184,6 +207,8 @@ export interface NewBookingEmailData {
   customerEmail: string | null;
   customerPhone: string | null;
   serviceName: string;
+  // Productos sumados a la reserva (docs/plan-productos.md, PR 2c)
+  products?: EmailProductLine[];
   memberName: string;
   notes: string | null;
   startsAt: Date;
@@ -402,6 +427,7 @@ export class NotificationsService {
           <p>Tu reserva de <strong>${escapeHtml(data.serviceName)}</strong> en
           <strong>${escapeHtml(data.businessName)}</strong> quedó confirmada para
           el <strong>${when}</strong>.</p>
+          ${productsParagraph('Sumaste a tu reserva', data.products)}
           ${paid}
           ${address}
           <p>Si necesitas verla o cancelarla: <a href="${link}">administrar mi reserva</a>.</p>
@@ -427,6 +453,7 @@ export class NotificationsService {
           <p>Hola ${escapeHtml(data.customerName)},</p>
           <p><strong>${escapeHtml(data.businessName)}</strong> canceló tu reserva de
           <strong>${escapeHtml(data.serviceName)}</strong> del <strong>${when}</strong>.</p>
+          ${productsParagraph('La reserva incluía', data.products)}
           ${data.reason ? `<p>Motivo: ${escapeHtml(data.reason)}</p>` : ''}
           ${data.paid ? paidRefundLines(data.businessName, data.paid) : ''}
           <p><a href="${rebook}">Reservar otra hora</a></p>
@@ -469,6 +496,7 @@ export class NotificationsService {
             business: `<strong>${escapeHtml(data.businessName)}</strong>`,
             service: `<strong>${escapeHtml(data.serviceName)}</strong>`,
           })}</p>
+          ${productsParagraph('Incluye', data.products)}
           ${gallery}
           ${address}
           ${questionsLine(data.businessPhone)}
@@ -498,6 +526,9 @@ export class NotificationsService {
           <p>Tienes una reserva nueva en <strong>${escapeHtml(data.businessName)}</strong>:</p>
           <ul>
             <li><strong>${escapeHtml(data.serviceName)}</strong></li>
+            ${productItems(data.products)
+              .map((p) => `<li>+ ${p}</li>`)
+              .join('')}
             <li>${when}, con ${escapeHtml(data.memberName)}</li>
             <li>${escapeHtml(data.customerName)}${contact && ` · ${contact}`}</li>
             ${data.notes ? `<li>Nota: ${escapeHtml(data.notes)}</li>` : ''}
