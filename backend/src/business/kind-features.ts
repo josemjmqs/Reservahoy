@@ -17,10 +17,6 @@ export interface KindFeatures {
   // cliente deja algo y vuelve). En canchas no: el arriendo dura lo que se
   // juega, así que tiene una sola duración, la que ocupa la cancha
   totalDuration: boolean;
-  // Productos (lo que se vende y el cliente retira, docs/plan-productos.md).
-  // En canchas no: el panel no tiene la pestaña Productos, la página pública
-  // no los muestra y una reserva no los suma
-  products: boolean;
   // Si quien atiende y se agrega parte con el horario de los que ya atienden
   // (el del primero activo que tenga horario; después se cambia en Horario).
   // En canchas sí: suelen abrir todas a la misma hora, y una cancha sin
@@ -32,7 +28,6 @@ const DEFAULTS: KindFeatures = {
   completedEmail: true,
   inviteBookable: true,
   totalDuration: true,
-  products: true,
   copyHoursToNew: false,
 };
 
@@ -41,7 +36,6 @@ const BY_KIND: Partial<Record<BusinessKind, Partial<KindFeatures>>> = {
     completedEmail: false,
     inviteBookable: false,
     totalDuration: false,
-    products: false,
     copyHoursToNew: true,
   },
 };

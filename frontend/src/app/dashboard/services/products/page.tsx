@@ -1,7 +1,6 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import { useRouter } from "next/navigation";
 import { api } from "@/lib/api";
 import { Button, Card, Field, Textarea } from "@/components/ui";
 import { removeCatalogImage, uploadCatalogImage } from "@/lib/image";
@@ -15,8 +14,7 @@ import { PriceInput } from "@/components/PriceInput";
 import { ServiceThumb } from "@/components/ServiceThumb";
 import { categoryPath } from "@/lib/services";
 import { scrollFieldUp } from "@/lib/scroll-field";
-import { kindFeatures } from "@/lib/business-kind";
-import { useMe } from "@/lib/me";
+import { useVocabulary } from "@/lib/me";
 import type { Product } from "@/lib/types";
 
 // Catálogo de productos del negocio (docs/plan-productos.md, PR 1b): lo que
@@ -60,6 +58,7 @@ function ProductFields({
   paths: string[][];
   editing?: boolean;
 }) {
+  const v = useVocabulary();
   const set = (patch: Partial<ProductForm>) => onChange({ ...value, ...patch });
   return (
     // en el celular, el campo que se toca sube para no quedar bajo el teclado
@@ -71,7 +70,7 @@ function ProductFields({
         <NameInput
           value={value.name}
           onChange={(name) => set({ name })}
-          placeholder="Ej. Filtro de aceite"
+          placeholder={v.productNamePlaceholder}
         />
       </Field>
       <Field label="Precio (CLP)">
@@ -87,8 +86,8 @@ function ProductFields({
         onChange={set}
         paths={paths}
         hint={`Utilízalo para agrupar productos${editing ? ". Vacío = sin categoría" : ""}`}
-        placeholder="Ej. Repuestos"
-        subPlaceholder="Ej. Filtros"
+        placeholder={v.productCategoryPlaceholder}
+        subPlaceholder={v.productSubcategoryPlaceholder}
       />
       <Field
         label="Información adicional"
@@ -127,10 +126,7 @@ function changes(current: Product, edit: ProductForm) {
 }
 
 export default function ProductsPage() {
-  const router = useRouter();
-  // Un rubro sin productos (canchas) no tiene esta pantalla: quien abre la
-  // dirección a mano vuelve a la lista (en canchas, Arriendos)
-  const withProducts = kindFeatures(useMe().membership.business.kind).products;
+  const v = useVocabulary();
   const [products, setProducts] = useState<Product[]>([]);
   const [loaded, setLoaded] = useState(false);
   const [form, setForm] = useState(empty);
@@ -148,17 +144,13 @@ export default function ProductsPage() {
   const [photoBusyId, setPhotoBusyId] = useState<string | null>(null);
 
   useEffect(() => {
-    if (!withProducts) {
-      router.replace("/dashboard/services");
-      return;
-    }
     fetchProducts()
       .then((list) => {
         setProducts(list);
         setLoaded(true);
       })
       .catch((e) => setError(e.message));
-  }, [withProducts, router]);
+  }, []);
 
   const load = async () => setProducts(await fetchProducts());
   const paths = useMemo(() => products.map(categoryPath), [products]);
@@ -349,8 +341,6 @@ export default function ProductsPage() {
       </li>
     );
 
-  if (!withProducts) return null;
-
   return (
     <div>
       {!ordering && <CatalogSwitch current="products" />}
@@ -380,8 +370,7 @@ export default function ProductsPage() {
           nadie los cargue esperando venderlos ya */}
       {!ordering && (
         <p className="mb-4 rounded-card border border-accent/20 bg-accent-soft p-3 text-sm text-ink">
-          Los productos son lo que vendes y tus clientes retiran, como un
-          repuesto o un shampoo: no tienen duración ni ocupan tu agenda.{" "}
+          {v.productsIntro}{" "}
           <strong className="font-semibold">
             Por ahora no aparecen en tu página:
           </strong>{" "}

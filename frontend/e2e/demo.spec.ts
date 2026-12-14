@@ -115,6 +115,17 @@ test("cambiar de cuenta en la demo de canchas se queda en canchas, con recepció
     business: { slug: "demo-canchas", kind: "COURTS" },
   });
   await expect(page.getByRole("link", { name: "Arriendos" })).toBeVisible();
+
+  // Se arrienda la pelota: es un producto (no ocupa una cancha), con los
+  // textos de canchas (lib/vocabulary.ts)
+  await page.getByRole("link", { name: "Arriendos" }).click();
+  await page.getByRole("link", { name: "Productos" }).click();
+  await page.waitForURL("**/dashboard/services/products");
+  await expect(page.getByText("Arriendo de pelota")).toBeVisible();
+  await expect(page.getByText("Arriendo de petos")).toBeVisible();
+  await expect(
+    page.getByText(/lo que arriendas o vendes junto con la cancha/),
+  ).toBeVisible();
 });
 
 test("la franja pasa a la demo de otro rubro con la misma cuenta", async ({

@@ -18,7 +18,6 @@ import {
   blockFor,
 } from '../availability/availability.service';
 import { getMembership, rolesWith, scopeMemberId } from '../auth/membership';
-import { kindFeatures } from '../business/kind-features';
 import { PrismaService } from '../prisma/prisma.service';
 import { BookingProductDto, CreateBookingDto } from './dto/create-booking.dto';
 import { CreatePanelBookingDto } from './dto/create-panel-booking.dto';
@@ -94,11 +93,6 @@ export class BookingsService {
       business.id,
       serviceIds,
     );
-    // En un rubro sin productos (canchas) la página pública no los ofrece:
-    // uno que llegue igual es como uno que no existe
-    if (dto.products?.length && !kindFeatures(business.kind).products) {
-      throw new NotFoundException('Producto no encontrado');
-    }
     const products = await this.resolveProducts(
       business.id,
       dto.products ?? [],

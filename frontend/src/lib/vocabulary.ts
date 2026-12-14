@@ -60,6 +60,12 @@ export interface Vocabulary {
   serviceDescriptionHint: string;
   servicePhotoAlt: string;
   servicePhotoFailed: string;
+  // Productos: qué son (el aviso de arriba de la lista) y los ejemplos del
+  // formulario. En canchas no se venden: se arriendan con la cancha
+  productsIntro: string;
+  productNamePlaceholder: string;
+  productCategoryPlaceholder: string;
+  productSubcategoryPlaceholder: string;
   // Estado COMPLETED de una reserva y su botón
   completed: string;
   // Aviso de servicio listo (CompleteBookingDialog y la Agenda). Plantillas:
@@ -138,6 +144,11 @@ export const DEFAULT_VOCABULARY: Vocabulary = {
   serviceDescriptionHint: "Opcional. Indica en qué consiste el servicio",
   servicePhotoAlt: "Foto del servicio",
   servicePhotoFailed: "El servicio se creó, pero la foto no se pudo subir",
+  productsIntro:
+    "Los productos son lo que vendes y tus clientes retiran, como un repuesto o un shampoo: no tienen duración ni ocupan tu agenda.",
+  productNamePlaceholder: "Ej. Filtro de aceite",
+  productCategoryPlaceholder: "Ej. Repuestos",
+  productSubcategoryPlaceholder: "Ej. Filtros",
   completed: "Completada",
   completeDialogTitle: "Avisar que está listo",
   completeDialogBody:
@@ -213,6 +224,11 @@ const COURTS: Partial<Vocabulary> = {
   serviceDescriptionHint: "Opcional. Indica qué incluye el arriendo",
   servicePhotoAlt: "Foto del arriendo",
   servicePhotoFailed: "El arriendo se creó, pero la foto no se pudo subir",
+  productsIntro:
+    "Los productos son lo que arriendas o vendes junto con la cancha, como una pelota, petos o bebidas: no tienen duración ni ocupan una cancha.",
+  productNamePlaceholder: "Ej. Arriendo de pelota",
+  productCategoryPlaceholder: "Ej. Implementos",
+  productSubcategoryPlaceholder: "Ej. Pelotas",
   completed: "Jugada",
   newBooking: "Nuevo arriendo",
   newBookingHint: "Elige el arriendo, el día y la hora.",
