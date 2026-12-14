@@ -260,6 +260,122 @@ test("el dueño elige la Vitrina en Ajustes y la página pública la usa; el cl�
   }
 });
 
+test("el dueño elige la Portada: el logo cubre la pantalla del computador con los datos del negocio centrados encima", async ({
+  page,
+}) => {
+  await loginAsDemo(page);
+  await page.goto("/dashboard/settings");
+  const cover = page.getByRole("radio", { name: /Portada/ });
+  const frame = page.locator("[data-public-style]");
+
+  try {
+    await page.locator("label").filter({ has: cover }).click();
+    await expect(cover).toBeChecked();
+    await page.getByRole("button", { name: "Guardar", exact: true }).click();
+    await expect(
+      page.getByRole("status").filter({ hasText: "Guardado." }),
+    ).toBeVisible();
+
+    // Sin logo: el encabezado de la Vitrina, con el mismo tono
+    await page.goto(`/${DEMO.slug}`);
+    const heading = page.getByRole("heading", { name: "Peluquería Demo" });
+    await expect(heading).toBeVisible();
+    await expect(frame).toHaveAttribute("data-public-style", "showcase");
+    await expect(page.locator("section img")).toHaveCount(0);
+
+    // Con logo (simulado: en CI no hay R2) apaisado
+    const logoFullUrl = await page.evaluate(() => {
+      const canvas = document.createElement("canvas");
+      canvas.width = 800;
+      canvas.height = 400;
+      canvas.getContext("2d")!.fillRect(0, 0, 800, 400);
+      return canvas.toDataURL("image/png");
+    });
+    await page.route(`**/api/public/${DEMO.slug}`, async (route) => {
+      const res = await route.fetch();
+      await route.fulfill({
+        response: res,
+        json: {
+          ...(await res.json()),
+          logoUrl: `data:image/png;base64,${PNG.toString("base64")}`,
+          logoFullUrl,
+        },
+      });
+    });
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await page.reload();
+    const hero = page.locator("section").filter({ has: heading });
+    const image = hero.locator("img");
+    await expect(image).toHaveAttribute("src", logoFullUrl);
+    // El original (no el recorte), sin el logo del clásico ni el de la Vitrina
+    await expect(page.getByAltText("Logo de Peluquería Demo")).toHaveCount(0);
+
+    const box = (l: Locator) =>
+      l.evaluate((n) => {
+        const r = n.getBoundingClientRect();
+        return { x: r.x, y: r.y, w: r.width, h: r.height };
+      });
+    // Cubre toda la pantalla, de borde a borde, recortando la imagen
+    const section = await box(hero);
+    const body = await page.evaluate(
+      () => document.body.getBoundingClientRect().width,
+    );
+    expect(section).toMatchObject({ x: 0, y: 0, h: 800 });
+    expect(Math.round(section.w)).toBe(Math.round(body));
+    expect(await box(image)).toEqual(section);
+    expect(await image.evaluate((n) => getComputedStyle(n).objectFit)).toBe(
+      "cover",
+    );
+    // El nombre, el horario y el contacto, centrados en la imagen y en blanco
+    const center = (b: { x: number; y: number; w: number; h: number }) => ({
+      x: b.x + b.w / 2,
+      y: b.y + b.h / 2,
+    });
+    const header = hero.locator("header");
+    const headerCenter = center(await box(header));
+    expect(Math.abs(headerCenter.x - center(section).x)).toBeLessThanOrEqual(2);
+    expect(Math.abs(headerCenter.y - center(section).y)).toBeLessThanOrEqual(
+      40,
+    );
+    expect(await heading.evaluate((n) => getComputedStyle(n).color)).toBe(
+      WHITE,
+    );
+    await expect(header.getByText(/^Hoy/)).toBeVisible();
+    for (const link of [
+      header.getByRole("link", { name: /\+56/ }),
+      header.getByRole("link", { name: /Google Maps|,/ }).last(),
+    ]) {
+      await expect(link).toBeVisible();
+      const c = center(await box(link));
+      expect(Math.abs(c.x - center(section).x)).toBeLessThanOrEqual(
+        section.w / 2,
+      );
+    }
+
+    // "Reservar" baja a los servicios
+    await hero.getByRole("link", { name: "Reservar" }).click();
+    await expect(page.locator("#reservar")).toBeInViewport();
+
+    // En el teléfono deja ver que la página sigue y cabe sin desplazamiento
+    // lateral en la pantalla más angosta
+    await page.setViewportSize({ width: 280, height: 640 });
+    await page.evaluate(() => window.scrollTo(0, 0));
+    const phone = await box(hero);
+    expect(phone.h).toBeGreaterThanOrEqual(640 * 0.7 - 1);
+    expect(
+      await page.evaluate(
+        () => document.documentElement.scrollWidth - window.innerWidth,
+      ),
+    ).toBeLessThanOrEqual(0);
+    await page.unroute(`**/api/public/${DEMO.slug}`);
+  } finally {
+    // Deja el negocio demo como estaba
+    await page.request.patch("/api/business", {
+      data: { publicStyle: "CLASSIC" },
+    });
+  }
+});
+
 test("un estilo desconocido se rechaza", async ({ page }) => {
   await loginAsDemo(page);
   const res = await page.request.patch("/api/business", {
