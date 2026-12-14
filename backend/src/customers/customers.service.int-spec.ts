@@ -1,4 +1,5 @@
 import {
+  BadRequestException,
   ConflictException,
   ForbiddenException,
   NotFoundException,
@@ -6,7 +7,7 @@ import {
 import { PrismaClient } from '@prisma/client';
 import { deleteBusiness } from '../business/business-deletion';
 import type { PrismaService } from '../prisma/prisma.service';
-import { CustomersService } from './customers.service';
+import { CustomersService, PHONE_LOOKUP_LIMIT } from './customers.service';
 import { ERASED_NAME, erasedEmail } from './erased';
 
 // Buscar y borrar los datos de un cliente contra PostgreSQL
@@ -145,6 +146,104 @@ describe('CustomersService.lookup', () => {
     const c = await customer('lookup-roles');
     for (const user of [users.staff, users.reception]) {
       await expect(customers.lookup(user, c.email!)).rejects.toThrow(
+        ForbiddenException,
+      );
+    }
+  });
+});
+
+describe('CustomersService.lookupByPhone', () => {
+  // Un celular chileno distinto en cada prueba: los clientes de las otras
+  // llevan todos el mismo
+  const cell = () =>
+    `9${String(Math.floor(Math.random() * 1e8)).padStart(8, '0')}`;
+  // Cada uno un minuto después del anterior, para el orden
+  let minute = 0;
+  const withPhone = (
+    phone: string,
+    email: string | null,
+    business = businessId,
+  ) =>
+    prisma.customer.create({
+      data: {
+        name: `Tel ${phone}`,
+        email,
+        phone,
+        businessId: business,
+        createdAt: new Date(Date.now() + minute++ * 60_000),
+      },
+    });
+
+  it('encuentra a todos los clientes con ese teléfono, escrito de cualquier forma, los más nuevos primero', async () => {
+    const number = cell();
+    const spaced = `+56 ${number[0]} ${number.slice(1, 5)} ${number.slice(5)}`;
+    const a = await withPhone(spaced, mail(`phone-a-${number}`));
+    const b = await withPhone(number, null);
+    const c = await withPhone(`0056${number}`, null);
+    await booking(b.id, -24 * hour, 'COMPLETED');
+    await booking(b.id, 24 * hour, 'CONFIRMED');
+    // Otro número que solo comparte los últimos dígitos no aparece
+    await withPhone(`8${number.slice(1)}`, null);
+
+    for (const search of [number, spaced, `+56${number}`, ` 56-${number} `]) {
+      const found = await customers.lookupByPhone(users.owner, search);
+      expect(found.map((x) => x.id)).toEqual([c.id, b.id, a.id]);
+    }
+    const [, second] = await customers.lookupByPhone(users.owner, number);
+    expect(second).toEqual({
+      id: b.id,
+      name: b.name,
+      email: null,
+      phone: number,
+      createdAt: b.createdAt,
+      bookings: 2,
+      upcoming: 1,
+    });
+  });
+
+  it('un número de otro país se compara por sus dígitos', async () => {
+    const foreign = `+54 9 11 ${cell().slice(1)}`;
+    const c = await withPhone(foreign, null);
+    const found = await customers.lookupByPhone(
+      users.owner,
+      foreign.replace(/ /g, ''),
+    );
+    expect(found.map((x) => x.id)).toEqual([c.id]);
+  });
+
+  it('sin coincidencias, de otro negocio o ya borrado: una lista vacía', async () => {
+    const number = cell();
+    await withPhone(number, null, otherBusinessId);
+    expect(await customers.lookupByPhone(users.owner, number)).toEqual([]);
+
+    const erased = await withPhone(number, mail(`phone-erased-${number}`));
+    await customers.erase(users.owner, erased.id);
+    expect(await customers.lookupByPhone(users.owner, number)).toEqual([]);
+  });
+
+  it(`muestra a lo más ${PHONE_LOOKUP_LIMIT}`, async () => {
+    const number = cell();
+    for (let i = 0; i <= PHONE_LOOKUP_LIMIT; i++) {
+      await withPhone(number, null);
+    }
+    expect(await customers.lookupByPhone(users.owner, number)).toHaveLength(
+      PHONE_LOOKUP_LIMIT,
+    );
+  });
+
+  it('con menos de 8 dígitos responde 400', async () => {
+    for (const phone of ['', '+56', '1234567', '0001234567']) {
+      await expect(customers.lookupByPhone(users.owner, phone)).rejects.toThrow(
+        BadRequestException,
+      );
+    }
+  });
+
+  it('solo un dueño: profesional y recepción reciben 403', async () => {
+    const number = cell();
+    await withPhone(number, null);
+    for (const user of [users.staff, users.reception]) {
+      await expect(customers.lookupByPhone(user, number)).rejects.toThrow(
         ForbiddenException,
       );
     }

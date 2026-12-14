@@ -27,6 +27,8 @@ import {
 
 const API = process.env.E2E_API_URL ?? "http://localhost:3000";
 const run = Date.now().toString(36);
+// El teléfono del cliente de la reserva de recepción, otro en cada corrida
+const customerPhone = `+569${String(Date.now()).slice(-8)}`;
 
 // Cada contexto usa su propia IP (X-Forwarded-For; el backend confía en un proxy)
 // para no chocar con el límite de 60 peticiones por minuto por IP
@@ -58,6 +60,7 @@ interface Ids {
   ownerBlock: string; // bloqueo solo de la dueña
   customer: string; // un cliente del negocio A (el de la reserva de recepción)
   customerEmail: string;
+  customerPhone: string;
 }
 type Call = (ctx: APIRequestContext, a: Ids) => Promise<APIResponse>;
 // Estado esperado (o varios aceptables) o una revisión propia de la respuesta
@@ -523,6 +526,19 @@ const PANEL_ROUTES: Record<
     staff: 403, // los datos de un cliente son solo de los dueños
     reception: 403,
   },
+  "GET /customers/lookup-by-phone": {
+    call: (c, a) =>
+      c.get("/customers/lookup-by-phone", {
+        params: { phone: a.customerPhone },
+      }),
+    // Busca solo en su negocio: ninguno con ese teléfono
+    other: async (res) => {
+      expect(res.status()).toBe(200);
+      expect(await res.json()).toEqual([]);
+    },
+    staff: 403,
+    reception: 403,
+  },
   "POST /customers/:id/erase": {
     call: (c, a) => c.post(`/customers/${a.customer}/erase`),
     other: 404,
@@ -785,6 +801,7 @@ test.beforeAll(async () => {
         startsAt: slots[0],
         name: "Cliente e2e recepción",
         email: `e2e-recepcion-${run}@test.local`,
+        phone: customerPhone,
       },
     });
     expect(booked.status()).toBe(201);
@@ -798,6 +815,7 @@ test.beforeAll(async () => {
   a.customer = forReception.customer = (await found.json()).id;
   a.customerEmail =
     forReception.customerEmail = `e2e-recepcion-${run}@test.local`;
+  a.customerPhone = forReception.customerPhone = customerPhone;
   forReception.block = (
     await (
       await ownerA.post("/time-blocks", {
@@ -877,6 +895,7 @@ for (const [route, { call }] of Object.entries(PANEL_ROUTES)) {
       ownerBlock: "x",
       customer: "x",
       customerEmail: "x@test.local",
+      customerPhone: "+56912345678",
     };
     expect((await call(anon, fake)).status()).toBe(401);
   });
@@ -955,6 +974,13 @@ test("los datos del negocio A siguen intactos", async () => {
     id: a.customer,
     name: "Cliente e2e recepción",
   });
+  // Y por su teléfono, escrito de otra forma
+  const byPhone = await ownerA.get("/customers/lookup-by-phone", {
+    params: { phone: a.customerPhone.replace("+56", "") },
+  });
+  expect((await byPhone.json()).map((c: { id: string }) => c.id)).toEqual([
+    a.customer,
+  ]);
   // La dueña sí lo ve en la planilla que descarga
   const exported = await ownerA.get("/business/export/customers.csv");
   expect(exported.headers()["content-type"]).toContain("text/csv");
