@@ -54,6 +54,15 @@ const RENTALS: [string, string, number, number][] = [
   ['Fútbol 7 1 hora', 'Fútbol 7', 60, 45000],
 ];
 
+// Lo que se lleva con la cancha (docs/plan-productos.md): se arrienda, pero es
+// un producto y no un arriendo, porque no ocupa una cancha. nombre, precio y
+// descripción. El panel los muestra; los clientes los sumarán a su reserva
+// cuando la página pública los ofrezca (PR 2e del plan)
+const EXTRAS: [string, number, string][] = [
+  ['Arriendo de pelota', 2000, 'Se entrega al llegar y se devuelve al terminar'],
+  ['Arriendo de petos', 3000, 'Juego de 7 petos'],
+];
+
 export async function createCourtsBusiness(
   prisma: PrismaClient,
   spec: BusinessSpec,
@@ -119,6 +128,17 @@ export async function createCourtsBusiness(
     });
     serviceIds.set(name, id);
   }
+
+  await prisma.product.createMany({
+    data: EXTRAS.map(([name, price, description], position) => ({
+      name,
+      price,
+      description,
+      category: 'Implementos',
+      position,
+      businessId,
+    })),
+  });
 
   // Todos los días de 09:00 a 23:00 (todavía no se puede cerrar pasada la
   // medianoche: docs/tipos-de-negocio.md, "Fuera del rubro")

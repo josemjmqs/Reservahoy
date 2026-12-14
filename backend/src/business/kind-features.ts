@@ -13,12 +13,31 @@ export interface KindFeatures {
   // Si se puede invitar al panel a quien atiende. En canchas quien atiende es
   // una cancha, que no entra al panel (sí las personas con acceso)
   inviteBookable: boolean;
+  // Duración total del servicio (totalMin/totalMaxMin, informativa: cuando el
+  // cliente deja algo y vuelve). En canchas no: el arriendo dura lo que se
+  // juega, así que tiene una sola duración, la que ocupa la cancha
+  totalDuration: boolean;
+  // Si quien atiende y se agrega parte con el horario de los que ya atienden
+  // (el del primero activo que tenga horario; después se cambia en Horario).
+  // En canchas sí: suelen abrir todas a la misma hora, y una cancha sin
+  // horario no se puede arrendar
+  copyHoursToNew: boolean;
 }
 
-const DEFAULTS: KindFeatures = { completedEmail: true, inviteBookable: true };
+const DEFAULTS: KindFeatures = {
+  completedEmail: true,
+  inviteBookable: true,
+  totalDuration: true,
+  copyHoursToNew: false,
+};
 
 const BY_KIND: Partial<Record<BusinessKind, Partial<KindFeatures>>> = {
-  COURTS: { completedEmail: false, inviteBookable: false },
+  COURTS: {
+    completedEmail: false,
+    inviteBookable: false,
+    totalDuration: false,
+    copyHoursToNew: true,
+  },
 };
 
 export function kindFeatures(

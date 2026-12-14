@@ -107,6 +107,12 @@ test("el panel de un negocio de canchas habla de canchas y arriendos", async ({
     page.getByRole("button", { name: "Nuevo arriendo" }),
   ).toBeVisible();
   await expect(page.getByText("60 min · $30.000")).toBeVisible();
+  // El arriendo tiene una sola duración, sin la duración total
+  // (kindFeatures.totalDuration)
+  await page.getByRole("button", { name: "Nuevo arriendo" }).click();
+  await expect(page.getByLabel("Duración (min)")).toHaveValue("30");
+  await expect(page.getByText(/Duración total/)).toHaveCount(0);
+  await expect(page.getByText(/Tiempo de atención/)).toHaveCount(0);
 });
 
 test("la página pública usa los textos de canchas y Jugada no avisa al cliente", async ({
@@ -199,6 +205,18 @@ test("una cancha nueva trae los arriendos y no se invita; una persona sí", asyn
   expect(
     members.find((m: { id: string }) => m.id === court.id).services,
   ).toEqual([{ serviceId: service.id }]);
+  // y el horario de la primera cancha (kindFeatures.copyHoursToNew): queda
+  // lista para arrendarse, sin pasar por Horario
+  const hours = await (
+    await owner.get(`/working-hours?memberId=${court.id}`)
+  ).json();
+  expect(
+    hours.map((h: { weekday: number; opensAt: string; closesAt: string }) => [
+      h.weekday,
+      h.opensAt,
+      h.closesAt,
+    ]),
+  ).toEqual([0, 1, 2, 3, 4, 5, 6].map((d) => [d, "09:00", "23:00"]));
   // Una cancha no entra al panel: invitarla responde 400
   const invite = await owner.post(`/members/${court.id}/invitation`, {
     data: { email: `cancha3-${run}@test.local` },

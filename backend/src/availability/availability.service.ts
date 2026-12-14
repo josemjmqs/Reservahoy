@@ -6,6 +6,7 @@ import {
 } from '@nestjs/common';
 import { DateTime } from 'luxon';
 import { agendaDate } from '../agenda/agenda-day';
+import { kindFeatures } from '../business/kind-features';
 import { PaymentsService } from '../payments/payments.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { PRODUCT_ORDER } from '../products/product-order';
@@ -198,8 +199,12 @@ export class AvailabilityService {
       ),
       this.payments?.charges(business) ?? false,
     ]);
+    // Sin duración total en su rubro (canchas), el cliente ve solo la
+    // duración, aunque haya quedado una de antes de cambiar de rubro
+    const { totalDuration } = kindFeatures(business.kind);
     const services = business.services.map(({ imageKey, ...s }) => ({
       ...s,
+      ...(!totalDuration && { totalMin: null, totalMaxMin: null }),
       imageUrl: this.storage.urlFor(imageKey),
     }));
     const products = business.products.map(({ imageKey, ...p }) => ({

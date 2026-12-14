@@ -389,8 +389,13 @@ test.describe("en un teléfono", () => {
 
 test("un día sin horario ni reservas lo dice", async ({ page }) => {
   // Sin horario en ninguna cancha (corre después de la anterior: es serial)
-  // y un día sin reservas
-  for (const id of Object.values(courts)) {
+  // y un día sin reservas. Todas las del negocio, no solo las de `courts`:
+  // las que agregó la prueba anterior copiaron el horario de la Cancha 1
+  // (kindFeatures.copyHoursToNew)
+  const members: { id: string; bookable: boolean }[] = await (
+    await owner.get("/members")
+  ).json();
+  for (const { id } of members.filter((m) => m.bookable)) {
     expect(
       (
         await owner.put("/working-hours", { data: { memberId: id, days: [] } })
