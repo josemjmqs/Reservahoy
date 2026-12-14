@@ -10,6 +10,7 @@ export function erasedEmail(customerId: string): string {
   return `borrado-${customerId}@invalid`;
 }
 
-export function isErasedEmail(email: string): boolean {
-  return email.toLowerCase().endsWith('@invalid');
+// Sin correo (una reserva anotada desde el panel) no es un cliente borrado
+export function isErasedEmail(email: string | null): boolean {
+  return !!email && email.toLowerCase().endsWith('@invalid');
 }

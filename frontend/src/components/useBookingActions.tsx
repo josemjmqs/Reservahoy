@@ -11,7 +11,7 @@ import { useMe, useVocabulary } from "@/lib/me";
 import { completeBooking } from "@/lib/image";
 import { AGENDA_TZ, agendaDay } from "@/lib/agenda";
 import { kindFeatures } from "@/lib/business-kind";
-import { isErasedEmail } from "@/lib/customers";
+import { canEmail } from "@/lib/customers";
 import { fill } from "@/lib/vocabulary";
 import type { AgendaBooking, SettableStatus } from "@/lib/types";
 import { CancelBookingDialog } from "./CancelBookingDialog";
@@ -95,9 +95,9 @@ export function useBookingActions({
     // Se confirma en un diálogo que dice que se le escribirá al cliente que
     // su servicio está listo (y deja sumar fotos). Un rubro sin ese correo
     // (canchas) la marca directo, y también a un cliente que borró sus
-    // datos: no hay a quién escribirle
+    // datos o no tiene correo: no hay a quién escribirle
     complete: (b) => {
-      if (features.completedEmail && !isErasedEmail(b.customer.email))
+      if (features.completedEmail && canEmail(b.customer.email))
         setToComplete(b);
       else void setStatus(b.id, "COMPLETED");
     },

@@ -70,6 +70,8 @@ describe('reglas repetidas en el frontend', () => {
       'ana@test.local',
       'ana@invalid.cl',
       'invalid@test.local',
+      // Sin correo (una reserva anotada desde el panel): no está borrado
+      null,
     ]) {
       expect([email, panelIsErasedEmail(email)]).toEqual([
         email,

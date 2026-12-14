@@ -120,7 +120,7 @@ describe('CustomersService.lookup', () => {
     await booking(c.id, -48 * hour, 'COMPLETED');
     await booking(c.id, 48 * hour, 'CONFIRMED');
     await booking(c.id, 72 * hour, 'CANCELLED');
-    expect(await customers.lookup(users.owner, c.email)).toEqual({
+    expect(await customers.lookup(users.owner, c.email!)).toEqual({
       id: c.id,
       name: c.name,
       email: c.email,
@@ -133,7 +133,7 @@ describe('CustomersService.lookup', () => {
 
   it('no encuentra a un cliente de otro negocio ni un correo desconocido', async () => {
     const c = await customer('other-lookup', otherBusinessId);
-    await expect(customers.lookup(users.owner, c.email)).rejects.toThrow(
+    await expect(customers.lookup(users.owner, c.email!)).rejects.toThrow(
       NotFoundException,
     );
     await expect(customers.lookup(users.owner, mail('nadie'))).rejects.toThrow(
@@ -144,7 +144,7 @@ describe('CustomersService.lookup', () => {
   it('solo un dueño: profesional y recepción reciben 403', async () => {
     const c = await customer('lookup-roles');
     for (const user of [users.staff, users.reception]) {
-      await expect(customers.lookup(user, c.email)).rejects.toThrow(
+      await expect(customers.lookup(user, c.email!)).rejects.toThrow(
         ForbiddenException,
       );
     }
@@ -201,9 +201,27 @@ describe('CustomersService.erase', () => {
       }),
     ).toEqual({ notes: 'Alergia al tinte' });
     // Ya no se encuentra por su correo
-    await expect(customers.lookup(users.owner, c.email)).rejects.toThrow(
+    await expect(customers.lookup(users.owner, c.email!)).rejects.toThrow(
       NotFoundException,
     );
+  });
+
+  it('borra también a un cliente sin correo (anotado desde el panel)', async () => {
+    const c = await prisma.customer.create({
+      data: { name: 'Sin correo', phone: '912345678', businessId },
+    });
+    await booking(c.id, -24 * hour, 'COMPLETED');
+    expect(await customers.erase(users.owner, c.id)).toEqual({
+      id: c.id,
+      name: ERASED_NAME,
+      bookings: 1,
+    });
+    expect(
+      await prisma.customer.findUnique({
+        where: { id: c.id },
+        select: { name: true, email: true, phone: true },
+      }),
+    ).toEqual({ name: ERASED_NAME, email: erasedEmail(c.id), phone: null });
   });
 
   it('repetirlo responde lo mismo sin cambiar nada', async () => {
@@ -265,7 +283,7 @@ describe('CustomersService.erase', () => {
     await customers.erase(users.owner, c.id);
     // Lo mismo que hace BookingsService.create al reservar
     const again = await prisma.customer.upsert({
-      where: { businessId_email: { businessId, email: c.email } },
+      where: { businessId_email: { businessId, email: c.email! } },
       update: { name: 'Vuelve' },
       create: { businessId, name: 'Vuelve', email: c.email },
     });

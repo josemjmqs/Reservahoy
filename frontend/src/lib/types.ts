@@ -111,7 +111,7 @@ export interface AgendaBooking {
   notes: string | null;
   services: { name: string; durationMin: number }[];
   member: { id: string; displayName: string };
-  customer: { name: string; email: string; phone: string | null };
+  customer: { name: string; email: string | null; phone: string | null };
   // Si se cobró al reservar; null si no. Opcional mientras responda un
   // backend anterior (docs/plan-pagos.md, PR 3)
   payment?: BookingPayment | null;
@@ -151,7 +151,7 @@ export interface UnmatchedPayment {
   paidAt: string | null;
   startsAt: string;
   member: { displayName: string };
-  customer: { name: string; email: string; phone: string | null };
+  customer: { name: string; email: string | null; phone: string | null };
   services: string[];
 }
 

@@ -4,15 +4,22 @@
 // (shared-rules.spec.ts)
 export const ERASED_NAME = "Cliente borrado";
 
-export function isErasedEmail(email: string): boolean {
-  return email.toLowerCase().endsWith("@invalid");
+// Sin correo (una reserva anotada desde el panel) no es un cliente borrado
+export function isErasedEmail(email: string | null): boolean {
+  return !!email && email.toLowerCase().endsWith("@invalid");
+}
+
+// Si se le puede escribir: tiene correo (una reserva anotada desde el panel
+// puede no tenerlo, docs/plan-reservas-panel.md) y no borró sus datos
+export function canEmail(email: string | null): email is string {
+  return !!email && !isErasedEmail(email);
 }
 
 // GET /customers/lookup
 export type CustomerLookup = {
   id: string;
   name: string;
-  email: string;
+  email: string | null;
   phone: string | null;
   createdAt: string;
   bookings: number;

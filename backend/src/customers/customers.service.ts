@@ -61,7 +61,9 @@ export class CustomersService {
     return this.prisma.$transaction(async (tx) => {
       // La fila tomada: una reserva nueva con su correo (upsert del cliente)
       // espera a que termine y, como el correo ya cambió, crea otro cliente
-      const [customer] = await tx.$queryRaw<{ id: string; email: string }[]>`
+      const [customer] = await tx.$queryRaw<
+        { id: string; email: string | null }[]
+      >`
         SELECT id, email FROM "Customer"
         WHERE id = ${customerId} AND "businessId" = ${membership.businessId}
         FOR UPDATE`;
