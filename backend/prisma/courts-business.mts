@@ -79,6 +79,17 @@ export async function createCourtsBusiness(
       demo: spec.demo,
       phone: '+56 9 7654 3210',
       address: 'Av. Departamental 1200, La Florida',
+      // Estilo Vitrina con una foto de una cancha de logo, de borde a borde
+      // arriba. Las dos versiones (el recorte cuadrado del estilo clásico y el
+      // original) están en frontend/public/seed/canchas y se ven como las
+      // fotos de los cortes (prisma/demo-business.mts): en local con
+      // R2_PUBLIC_URL=http://localhost:3001 y en producción las sube el
+      // workflow de la demo. La clave seed/ no es del negocio: borrarlo no
+      // la saca del bucket (storage/business-images.ts)
+      // Foto de Unsplash (licencia de Unsplash, uso libre): PENDIENTE_AUTOR
+      publicStyle: 'SHOWCASE',
+      logoKey: 'seed/canchas/logo.webp',
+      logoFullKey: 'seed/canchas/logo-full.webp',
     },
   });
 
