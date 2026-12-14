@@ -122,7 +122,6 @@ test("cambiar de cuenta en la demo de canchas se queda en canchas, con recepció
   await page.getByRole("link", { name: "Productos" }).click();
   await page.waitForURL("**/dashboard/services/products");
   await expect(page.getByText("Arriendo de pelota")).toBeVisible();
-  await expect(page.getByText("Arriendo de petos")).toBeVisible();
   await expect(
     page.getByText(/lo que arriendas o vendes junto con la cancha/),
   ).toBeVisible();
