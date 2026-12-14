@@ -28,11 +28,10 @@ Hoy hay una sola demo en producción, la peluquería de `reservahoy.cl/demo`. Qu
 - El negocio de canchas local pasa de `/demo-canchas` a `/ejemplo-canchas` (el seed lo mueve).
 - Tras mergear: correr el workflow "Demo" a mano y revisar que se crearon las cinco.
 
-### PR 2: elegir el rubro (frontend)
+### PR 2: elegir el rubro (frontend), en tres partes
 
-- `frontend/src/lib/demos.ts`: la misma lista que `DEMO_SLUGS`, con el nombre de cada rubro (`shared-rules.spec.ts`).
-- Portada: "Ver una página de ejemplo" despliega la lista de rubros y cada uno lleva a su demo.
-- `/login`: "Ver el panel de demostración" deja elegir el rubro.
-- Franja del panel demo: cambiar de cuenta se queda en el mismo rubro ("Ver como profesional", o "como recepción" en canchas), y deja pasar a otro rubro.
-- E2e en `demo.spec.ts`: entrar al panel de cada rubro, la portada y cambiar de cuenta.
-- Se mergea después de confirmar que el workflow creó las cinco demos: si no, la portada llevaría a la página de un negocio real.
+El workflow "Demo" ya crea las cinco (desde el 13 de diciembre de 2026 su registro dice `Demo lista en /…` para cada una), así que cada parte se puede mergear apenas esté lista. Cada una se despliega sola y deja todo funcionando.
+
+- **2a. La franja respeta el rubro** (va primero; sin cambio visible en la peluquería): hoy "Ver como profesional" manda `POST /auth/demo` sin `kind`, así que desde otra demo llevaría a la peluquería, y la franja dice "la dueña" y "un profesional" aunque en canchas la otra cuenta sea recepción. Antes de que exista una entrada a las otras demos, la franja manda el rubro del negocio en que está (`me.membership.business.kind`) y nombra las cuentas según la demo ("Ver como recepción" en canchas, el dueño o la dueña según quién sea). Suma `frontend/src/lib/demos.ts`: la misma lista que `DEMO_SLUGS`, con el rubro, el slug y quién es cada cuenta (en `shared-rules.spec.ts`, que revisa que sean iguales). Pruebas: `demo.spec.ts` entra a la demo de canchas con `POST /auth/demo` y `kind` (el seed crea las cinco), cambia de cuenta y sigue en canchas, como recepción.
+- **2b. Elegir el rubro en el panel demo**: en `/login`, "Ver el panel de demostración" deja elegir el rubro (el texto ya no dice "una peluquería") y entra a su panel; la franja deja pasar a otro rubro con la misma lista, sin desbordarse desde 280 px. Pruebas: `demo.spec.ts` entra a cada rubro desde `/login` y pasa de uno a otro en la franja; `/login` ya está en `mobile-viewports.spec.ts`, que suma el panel demo con la franja.
+- **2c. Portada**: "Ver una página de ejemplo" despliega la lista de rubros y cada uno lleva a la página pública de su demo (`/demo` sigue siendo la peluquería). Es lo que ve cualquiera que llega a Reservahoy, por eso va aparte. Pruebas: `demo.spec.ts` abre la lista en la portada y llega a la página de canchas; `/` ya está en `mobile-viewports.spec.ts`.
