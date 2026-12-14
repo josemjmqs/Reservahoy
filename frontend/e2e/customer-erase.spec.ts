@@ -4,11 +4,12 @@ import {
   type APIRequestContext,
   type Page,
 } from "@playwright/test";
-import { closeDb, moveBookingToPast } from "./db";
+import { closeDb, moveBookingToPast, removeCustomerEmail } from "./db";
 import { AUTH_FILE, DEMO, loginAsDemo, workdayFrom } from "./helpers";
 
 // "Datos de un cliente" en Ajustes (docs/plan-borrado.md, PR 2b): el dueño
-// busca a un cliente por su correo y borra sus datos. Con una reserva por venir
+// busca a un cliente por su correo (o su teléfono, docs/plan-reservas-panel.md
+// PR 3a) y borra sus datos. Con una reserva por venir
 // no se puede (primero se cancela, así se le avisa); después sus reservas
 // quedan en la Agenda como "Cliente borrado", sin correo ni teléfono, y no se
 // le escribe. La regla completa la prueba customers.service.int-spec.ts
@@ -22,8 +23,12 @@ test.afterAll(async () => {
   await owner?.dispose();
 });
 
-// Dos reservas del mismo cliente en un día con dos horas libres
-async function bookTwice(): Promise<{ date: string; ids: string[] }> {
+type Person = { name: string; email: string; phone: string };
+
+// Una reserva de cada uno en un mismo día con horas libres para todas
+async function book(
+  people: Person[],
+): Promise<{ date: string; ids: string[] }> {
   const business = await (await owner.get(`/api/public/${DEMO.slug}`)).json();
   const service = business.services.find(
     (s: { name: string }) => s.name === "Perfilado de barba",
@@ -38,16 +43,15 @@ async function bookTwice(): Promise<{ date: string; ids: string[] }> {
         `/api/public/${DEMO.slug}/availability?serviceId=${service.id}&date=${date}`,
       )
     ).json();
-    if (slots.length < 2) continue;
+    if (slots.length < people.length) continue;
     const ids: string[] = [];
-    for (const startsAt of [slots[0], slots[slots.length - 1]]) {
+    for (const [i, person] of people.entries()) {
       const res = await owner.post(`/api/public/${DEMO.slug}/bookings`, {
         data: {
           serviceId: service.id,
-          startsAt,
-          name: customer,
-          email,
-          phone: "+56911112222",
+          // La primera y la última, y las del medio entre ellas
+          startsAt: i === 0 ? slots[0] : slots[slots.length - i],
+          ...person,
         },
       });
       expect(res.status()).toBe(201);
@@ -57,6 +61,10 @@ async function bookTwice(): Promise<{ date: string; ids: string[] }> {
   }
   throw new Error("debería haber horas libres");
 }
+
+// Dos reservas del mismo cliente
+const bookTwice = () =>
+  book([1, 2].map(() => ({ name: customer, email, phone: "+56911112222" })));
 
 // La tarjeta de una reserva en la Agenda (abierta en su día) por su hora y su
 // profesional
@@ -93,7 +101,7 @@ test("buscar a un cliente, borrar sus datos y verlo como Cliente borrado", async
   await page.goto("/dashboard/settings");
   const section = page.getByRole("region", { name: "Datos de un cliente" });
   const search = async (value: string) => {
-    await section.getByLabel("Correo del cliente").fill(value);
+    await section.getByLabel("Correo o teléfono del cliente").fill(value);
     await section.getByRole("button", { name: "Buscar" }).click();
   };
 
@@ -142,7 +150,9 @@ test("buscar a un cliente, borrar sus datos y verlo como Cliente borrado", async
   await dialog.getByRole("button", { name: "Sí, borrar sus datos" }).click();
   await expect(dialog).toBeHidden();
   await expect(section).toContainText(`Se borraron los datos de ${customer}`);
-  await expect(section.getByLabel("Correo del cliente")).toHaveValue("");
+  await expect(section.getByLabel("Correo o teléfono del cliente")).toHaveValue(
+    "",
+  );
 
   // Ya no aparece al buscarlo
   await search(email);
@@ -178,6 +188,85 @@ test("buscar a un cliente, borrar sus datos y verlo como Cliente borrado", async
   await expect(
     pastCard.getByRole("button", { name: "Completada" }),
   ).toHaveCount(0);
+});
+
+test("buscar por teléfono: todos los clientes con ese número, también sin correo", async ({
+  page,
+  playwright,
+}, testInfo) => {
+  owner = await playwright.request.newContext({
+    baseURL: testInfo.project.use.baseURL,
+    storageState: AUTH_FILE,
+  });
+  // Un celular distinto en cada corrida, escrito de dos formas
+  const number = `9${String(Date.now()).slice(-8)}`;
+  const spaced = `+56 ${number[0]} ${number.slice(1, 5)} ${number.slice(5)}`;
+  const withEmail = `Tel con correo ${run}`;
+  const withoutEmail = `Tel sin correo ${run}`;
+  const { ids } = await book([
+    { name: withEmail, email: `e2e-tel-a-${run}@ejemplo.cl`, phone: spaced },
+    { name: withoutEmail, email: `e2e-tel-b-${run}@ejemplo.cl`, phone: number },
+  ]);
+  // La segunda queda como una anotada desde el panel, sin correo; ninguna
+  // por venir, así se pueden borrar
+  await removeCustomerEmail(ids[1]);
+  for (const id of ids) await moveBookingToPast(id);
+
+  await loginAsDemo(page);
+  await page.goto("/dashboard/settings");
+  const section = page.getByRole("region", { name: "Datos de un cliente" });
+  const field = section.getByLabel("Correo o teléfono del cliente");
+  const search = async (value: string) => {
+    await field.fill(value);
+    await section.getByRole("button", { name: "Buscar" }).click();
+  };
+
+  // Muy pocos dígitos: lo dice sin buscar
+  await search("1234");
+  await expect(section.getByRole("alert")).toHaveText(
+    "Escribe un correo o un teléfono con al menos 8 dígitos.",
+  );
+  // Un número que no es de nadie
+  await search(`+56 8${number.slice(1)}`);
+  await expect(section.getByRole("alert")).toHaveText(
+    "No hay clientes con ese teléfono",
+  );
+
+  // Escrito de una tercera forma, encuentra a los dos (el más nuevo primero)
+  await search(`0056${number}`);
+  await expect(section).toContainText("2 clientes con ese teléfono");
+  const cards = section.getByRole("listitem");
+  await expect(cards).toHaveCount(2);
+  await expect(cards.nth(0)).toContainText(withoutEmail);
+  await expect(cards.nth(0)).toContainText(`Sin correo · ${number}`);
+  await expect(cards.nth(1)).toContainText(withEmail);
+  await expect(cards.nth(1)).toContainText(`e2e-tel-a-${run}@ejemplo.cl`);
+
+  // El de sin correo: el diálogo no habla de su correo
+  await cards
+    .filter({ hasText: withoutEmail })
+    .getByRole("button", { name: "Borrar sus datos" })
+    .click();
+  const dialog = page.getByRole("dialog", {
+    name: "¿Borrar los datos de este cliente?",
+  });
+  await expect(dialog).toContainText(`${withoutEmail} · Sin correo`);
+  await expect(dialog).toContainText("Se borran su nombre, su teléfono y");
+  await dialog.getByRole("button", { name: "Sí, borrar sus datos" }).click();
+  await expect(dialog).toBeHidden();
+  await expect(section).toContainText(
+    `Se borraron los datos de ${withoutEmail}`,
+  );
+  // El otro sigue a la vista, con lo buscado
+  await expect(cards).toHaveCount(1);
+  await expect(cards).toContainText(withEmail);
+  await expect(field).toHaveValue(`0056${number}`);
+
+  // Al buscarlo otra vez, solo queda el otro
+  await search(number);
+  await expect(cards).toHaveCount(1);
+  await expect(section).not.toContainText("clientes con ese teléfono");
+  await expect(section).not.toContainText(withoutEmail);
 });
 
 // Es un compromiso: la privacidad (a los clientes) y los términos (a los
