@@ -252,6 +252,39 @@ test("si la hora se toma mientras se anota, lo dice y la quita de las horas", as
   await expect(sheet).toBeHidden();
 });
 
+test("recepción anota desde una media hora libre de la grilla", async ({
+  page,
+}) => {
+  const date = await freeDay("Camila");
+  const [first] = await slotsOf(date, "Camila");
+  const time = new Date(first).toLocaleTimeString("es-CL", {
+    hour: "2-digit",
+    minute: "2-digit",
+    hour12: false,
+    timeZone: "America/Santiago",
+  });
+  const customer = `Panel Grilla Recepción ${run}`;
+  await loginAsReception(page);
+  await page.goto(`/dashboard/agenda?date=${date}`);
+  await page.getByRole("button", { name: "Grilla", exact: true }).click();
+  await page
+    .getByRole("button", {
+      name: `Nueva reserva, ${time}, Camila`,
+      exact: true,
+    })
+    .click();
+  const sheet = sheetOf(page);
+  await expect(sheet).toContainText("Profesional: Camila");
+  await sheet.getByRole("button", { name: new RegExp(`^${SERVICE}`) }).click();
+  await expect(
+    sheet.getByRole("button", { name: time, exact: true }),
+  ).toHaveAttribute("aria-pressed", "true");
+  await sheet.getByLabel("Nombre").fill(customer);
+  const booking = await save(page);
+  expect(booking.memberId).toBe(members.Camila);
+  expect(new Date(booking.startsAt).getTime()).toBe(new Date(first).getTime());
+});
+
 // "sábado, 9 de enero", como lo escribe la Agenda (agendaDay)
 const dayName = (page: Page, date: string) =>
   page.evaluate(
@@ -430,8 +463,10 @@ test.describe("desde la grilla", () => {
     await free(page, "19:30", "Cancha 2").click();
     const sheet = sheetOf(page, "Nuevo arriendo");
     await sheet.getByRole("button", { name: /^Pádel 1 hora/ }).click();
+    // Las horas de una hora van 09:00, 10:00…: las más cercanas libres son
+    // las 19:00 y, pasado el arriendo de las 20:00, las 21:00
     await expect(sheet).toContainText(
-      "No hay hora a las 19:30 para lo elegido. Elige otra.",
+      "No hay hora a las 19:30 para lo elegido. Las más cercanas: 19:00 y 21:00.",
     );
     await expect(sheetSlot(page, "19:30")).toHaveCount(0);
     await expect(sheet.getByRole("button", { name: "Guardar" })).toBeDisabled();
@@ -449,6 +484,48 @@ test.describe("desde la grilla", () => {
     await sheet.getByRole("button", { name: "Cancelar" }).click();
     await expect(sheet).toBeHidden();
     await expect(free(page, "19:30", "Cancha 2")).toBeVisible();
+  });
+
+  test("una media hora que no calza con el arriendo muestra las más cercanas, y cambiar de día la olvida", async ({
+    page,
+  }) => {
+    await openGrid(page);
+    // 10:30 en la Cancha 1, libre, pero las horas de una hora van 10:00, 11:00
+    await free(page, "10:30", "Cancha 1").click();
+    const sheet = sheetOf(page, "Nuevo arriendo");
+    await sheet.getByRole("button", { name: /^Pádel 1 hora/ }).click();
+    await expect(sheet).toContainText(
+      "No hay hora a las 10:30 para lo elegido. Las más cercanas: 10:00 y 11:00.",
+    );
+    await sheetSlot(page, "11:00").click();
+    await expect(sheetSlot(page, "11:00")).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+    await expect(sheet).not.toContainText("No hay hora a las");
+    await sheet.getByRole("button", { name: "Cancelar" }).click();
+
+    // En la Cancha 2 las 10:30 sí están con media hora; en otro día ya no se
+    // elige sola, aunque esté libre
+    await free(page, "10:30", "Cancha 2").click();
+    await sheet.getByRole("button", { name: /^Pádel media hora/ }).click();
+    await expect(sheetSlot(page, "10:30")).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+    const other = workdayFrom(25);
+    const loaded = page.waitForResponse(
+      (r) => r.url().includes("/availability") && r.url().includes(other),
+    );
+    await sheet.locator('input[type="date"]').fill(other);
+    await loaded;
+    await expect(sheetSlot(page, "10:30")).toHaveAttribute(
+      "aria-pressed",
+      "false",
+    );
+    await expect(sheet).not.toContainText("No hay hora a las");
+    await expect(sheet.getByRole("button", { name: "Guardar" })).toBeDisabled();
+    await sheet.getByRole("button", { name: "Cancelar" }).click();
   });
 
   test("no ofrece lo ocupado, lo cerrado ni lo que ya pasó", async ({

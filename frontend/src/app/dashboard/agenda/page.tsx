@@ -124,9 +124,9 @@ function AgendaContent() {
   // Pagos que llegaron sin reserva y nadie marcó como resueltos (solo los
   // dueños): se avisan arriba de la agenda hasta resolverlos
   const [unmatched, setUnmatched] = useState<UnmatchedPayment[]>([]);
-  // "Nueva reserva" abierta (docs/plan-reservas-panel.md, PR 3b-2)
-  // "Nueva reserva" abierta: desde el botón, vacía; desde una media hora
-  // libre de la grilla, con esa agenda y esa hora
+  // "Nueva reserva" abierta (docs/plan-reservas-panel.md, PR 3b): desde el
+  // botón, vacía; desde una media hora libre de la grilla, con esa agenda y
+  // esa hora
   const [creating, setCreating] = useState<{
     memberId?: string;
     startsAt?: string;

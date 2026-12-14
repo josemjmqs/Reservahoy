@@ -10,7 +10,7 @@
 // libre de la grilla (PR 3c) llega con esa agenda, que queda fija (solo sus
 // servicios), y esa hora, que se elige sola si está entre las libres para lo
 // elegido. Se monta solo mientras está abierto
-import { useEffect, useRef, useState, type FormEvent } from "react";
+import { Fragment, useEffect, useRef, useState, type FormEvent } from "react";
 import { api, ApiError } from "@/lib/api";
 import { agendaDay } from "@/lib/agenda";
 import { MAX_SERVICES_PER_BOOKING } from "@/lib/booking-limits";
@@ -146,6 +146,16 @@ export function NewBookingSheet({
       setError("");
     },
   });
+
+  // Si la hora tocada en la grilla no está, las libres más cercanas a ella:
+  // la anterior y la siguiente
+  const wantedMs = wantedTime ? ms(wantedTime) : 0;
+  const nearest = wantedTime
+    ? [
+        slots.filter((s) => ms(s) < wantedMs).at(-1),
+        slots.find((s) => ms(s) > wantedMs),
+      ].filter((s): s is string => !!s)
+    : [];
 
   function toggleService(id: string) {
     setServiceIds((ids) =>
@@ -394,14 +404,34 @@ export function NewBookingSheet({
                 <p className="mb-3 mt-4 text-sm font-medium text-gray-700">
                   {capitalize(agendaDay(`${date}T12:00:00`))}
                 </p>
-                {/* La hora tocada en la grilla no alcanza para lo elegido */}
+                {/* La hora tocada en la grilla no está entre las libres para
+                    lo elegido (no alcanza, o no calza: las horas van de a la
+                    duración del servicio desde la apertura) */}
                 {wantedTime && !startsAt && !slotsLoading && !error && (
                   <p className="mb-3 text-sm text-gray-600">
                     No hay hora a las{" "}
                     <span className="time">
                       {formatTime(wantedTime, business.timezone)}
                     </span>{" "}
-                    para lo elegido. Elige otra.
+                    para lo elegido.
+                    {nearest.length > 0 && (
+                      <>
+                        {" "}
+                        {nearest.length > 1
+                          ? "Las más cercanas"
+                          : "La más cercana"}
+                        :{" "}
+                        {nearest.map((s, i) => (
+                          <Fragment key={s}>
+                            {i > 0 && " y "}
+                            <span className="time">
+                              {formatTime(s, business.timezone)}
+                            </span>
+                          </Fragment>
+                        ))}
+                        .
+                      </>
+                    )}
                   </p>
                 )}
                 <SlotGrid
