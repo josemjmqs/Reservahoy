@@ -21,6 +21,11 @@ export interface KindFeatures {
   // En canchas no: el panel no tiene la pestaña Productos, la página pública
   // no los muestra y una reserva no los suma
   products: boolean;
+  // Si quien atiende y se agrega parte con el horario de los que ya atienden
+  // (el del primero activo que tenga horario; después se cambia en Horario).
+  // En canchas sí: suelen abrir todas a la misma hora, y una cancha sin
+  // horario no se puede arrendar
+  copyHoursToNew: boolean;
 }
 
 const DEFAULTS: KindFeatures = {
@@ -28,6 +33,7 @@ const DEFAULTS: KindFeatures = {
   inviteBookable: true,
   totalDuration: true,
   products: true,
+  copyHoursToNew: false,
 };
 
 const BY_KIND: Partial<Record<BusinessKind, Partial<KindFeatures>>> = {
@@ -36,6 +42,7 @@ const BY_KIND: Partial<Record<BusinessKind, Partial<KindFeatures>>> = {
     inviteBookable: false,
     totalDuration: false,
     products: false,
+    copyHoursToNew: true,
   },
 };
 

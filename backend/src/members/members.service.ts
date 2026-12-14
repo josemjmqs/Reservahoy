@@ -1,6 +1,11 @@
-import { Injectable, NotFoundException, BadRequestException } from '@nestjs/common';
+import {
+  Injectable,
+  NotFoundException,
+  BadRequestException,
+} from '@nestjs/common';
 import type { Prisma } from '@prisma/client';
 import { assertOwner, getMembership, isOwner } from '../auth/membership';
+import { kindFeatures } from '../business/kind-features';
 import { pendingInvitation } from '../invitations/invitations.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { CreateMemberDto, UpdateMemberDto } from './dto/member.dto';
@@ -15,7 +20,8 @@ export class MembersService {
     const count = await this.prisma.service.count({
       where: { id: { in: ids }, businessId },
     });
-    if (count !== ids.length) throw new BadRequestException('Servicio inválido');
+    if (count !== ids.length)
+      throw new BadRequestException('Servicio inválido');
   }
 
   // Cada miembro con su estado de cuenta: 'active' (tiene cuenta), 'invited'
@@ -60,6 +66,8 @@ export class MembersService {
     const serviceIds =
       dto.serviceIds ?? (await this.defaultServices(m.memberId, dto.bookable));
     await this.assertServices(businessId, serviceIds);
+    const hours =
+      dto.bookable === false ? [] : await this.defaultHours(businessId);
     return this.prisma.member.create({
       data: {
         role: 'STAFF',
@@ -67,6 +75,7 @@ export class MembersService {
         bookable: dto.bookable,
         businessId,
         services: { create: serviceIds.map((serviceId) => ({ serviceId })) },
+        hours: { create: hours },
       },
       select: { id: true, displayName: true, bookable: true },
     });
@@ -90,11 +99,41 @@ export class MembersService {
     return services.map((s) => s.id);
   }
 
+  // Horario de alguien nuevo que atiende: ninguno (cerrado hasta que se le
+  // ponga en Horario), salvo en un rubro que lo copia (canchas,
+  // kindFeatures.copyHoursToNew): el del primero que atiende, activo y con
+  // horario, en el orden de Equipo. Se cambia después en Horario
+  private async defaultHours(businessId: string) {
+    const { kind } = await this.prisma.business.findUniqueOrThrow({
+      where: { id: businessId },
+      select: { kind: true },
+    });
+    if (!kindFeatures(kind).copyHoursToNew) return [];
+    const source = await this.prisma.member.findFirst({
+      where: { businessId, active: true, bookable: true, hours: { some: {} } },
+      orderBy: { id: 'asc' },
+      select: {
+        hours: {
+          select: {
+            weekday: true,
+            opensAt: true,
+            closesAt: true,
+            breakStartsAt: true,
+            breakEndsAt: true,
+          },
+        },
+      },
+    });
+    return source?.hours ?? [];
+  }
+
   async update(userId: string, id: string, dto: UpdateMemberDto) {
     const m = await getMembership(this.prisma, userId);
     assertOwner(m);
     const { businessId } = m;
-    const member = await this.prisma.member.findFirst({ where: { id, businessId } });
+    const member = await this.prisma.member.findFirst({
+      where: { id, businessId },
+    });
     if (!member) throw new NotFoundException('Profesional no encontrado');
 
     if (dto.serviceIds) await this.assertServices(businessId, dto.serviceIds);
@@ -108,7 +147,10 @@ export class MembersService {
       if (dto.serviceIds) {
         await tx.memberService.deleteMany({ where: { memberId: id } });
         await tx.memberService.createMany({
-          data: dto.serviceIds.map((serviceId) => ({ memberId: id, serviceId })),
+          data: dto.serviceIds.map((serviceId) => ({
+            memberId: id,
+            serviceId,
+          })),
         });
       }
       if (dto.active === false) await this.revokeAccess(tx, id);

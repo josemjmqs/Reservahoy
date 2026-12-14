@@ -214,6 +214,18 @@ test("una cancha nueva trae los arriendos y no se invita; una persona sí", asyn
   expect(
     members.find((m: { id: string }) => m.id === court.id).services,
   ).toEqual([{ serviceId: service.id }]);
+  // y el horario de la primera cancha (kindFeatures.copyHoursToNew): queda
+  // lista para arrendarse, sin pasar por Horario
+  const hours = await (
+    await owner.get(`/working-hours?memberId=${court.id}`)
+  ).json();
+  expect(
+    hours.map((h: { weekday: number; opensAt: string; closesAt: string }) => [
+      h.weekday,
+      h.opensAt,
+      h.closesAt,
+    ]),
+  ).toEqual([0, 1, 2, 3, 4, 5, 6].map((d) => [d, "09:00", "23:00"]));
   // Una cancha no entra al panel: invitarla responde 400
   const invite = await owner.post(`/members/${court.id}/invitation`, {
     data: { email: `cancha3-${run}@test.local` },

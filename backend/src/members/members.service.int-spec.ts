@@ -54,6 +54,9 @@ beforeAll(async () => {
 
 afterAll(async () => {
   const ids = [businessId, otherBusinessId];
+  await prisma.workingHours.deleteMany({
+    where: { member: { businessId: { in: ids } } },
+  });
   await prisma.member.deleteMany({ where: { businessId: { in: ids } } });
   await prisma.service.deleteMany({ where: { businessId: { in: ids } } });
   await prisma.user.deleteMany({
@@ -143,7 +146,11 @@ describe('MembersService', () => {
 
   it('desactivar a alguien con cuenta cierra sus sesiones, una sola vez', async () => {
     const user = await prisma.user.create({
-      data: { email: `members-staff-${run}@test.local`, name: 'G', password: 'x' },
+      data: {
+        email: `members-staff-${run}@test.local`,
+        name: 'G',
+        password: 'x',
+      },
     });
     const { id } = await members.create(ownerUserId, { displayName: 'Gabi' });
     await prisma.member.update({ where: { id }, data: { userId: user.id } });
@@ -177,7 +184,9 @@ describe('MembersService', () => {
     expect(await accountOf()).toBe('invited');
 
     await members.update(ownerUserId, id, { active: false });
-    const [inv] = await prisma.memberInvitation.findMany({ where: { memberId: id } });
+    const [inv] = await prisma.memberInvitation.findMany({
+      where: { memberId: id },
+    });
     expect(inv.revokedAt).not.toBeNull();
     await members.update(ownerUserId, id, { active: true });
     expect(await accountOf()).toBe('none');
@@ -199,9 +208,9 @@ describe('MembersService', () => {
       members.update(ownerUserId, id, dto);
     expect((await update(created.id, { bookable: true })).bookable).toBe(true);
     // Sin mandarlo, queda como estaba
-    expect((await update(created.id, { displayName: 'Encargada' })).bookable).toBe(
-      true,
-    );
+    expect(
+      (await update(created.id, { displayName: 'Encargada' })).bookable,
+    ).toBe(true);
     expect((await update(ownerMemberId, { bookable: false })).bookable).toBe(
       false,
     );
@@ -286,6 +295,88 @@ describe('MembersService', () => {
         data: { bookable: true },
       });
       await prisma.service.delete({ where: { id: inactive.id } });
+    }
+  });
+
+  it('uno nuevo que atiende parte sin horario, salvo en canchas: copia el del primero que tiene', async () => {
+    const hoursOf = async (memberId: string) =>
+      (
+        await prisma.workingHours.findMany({
+          where: { memberId },
+          orderBy: { weekday: 'asc' },
+        })
+      ).map(({ weekday, opensAt, closesAt, breakStartsAt, breakEndsAt }) => ({
+        weekday,
+        opensAt,
+        closesAt,
+        breakStartsAt,
+        breakEndsAt,
+      }));
+    const week = [
+      {
+        weekday: 1,
+        opensAt: '09:00',
+        closesAt: '23:00',
+        breakStartsAt: null,
+        breakEndsAt: null,
+      },
+      {
+        weekday: 6,
+        opensAt: '10:00',
+        closesAt: '01:00',
+        breakStartsAt: '14:00',
+        breakEndsAt: '15:00',
+      },
+    ];
+    // La dueña atiende y es la primera de Equipo: su horario es el que se copia
+    await prisma.workingHours.createMany({
+      data: week.map((d) => ({ ...d, memberId: ownerMemberId })),
+    });
+    try {
+      // Fuera de canchas, cerrado hasta que se le ponga
+      const staff = await members.create(ownerUserId, { displayName: 'Nueva' });
+      expect(await hoursOf(staff.id)).toEqual([]);
+
+      await prisma.business.update({
+        where: { id: businessId },
+        data: { kind: 'COURTS' },
+      });
+      const court = await members.create(ownerUserId, {
+        displayName: 'Cancha nueva',
+      });
+      expect(await hoursOf(court.id)).toEqual(week);
+      // Quien no atiende no tiene horario
+      const person = await members.create(ownerUserId, {
+        displayName: 'Recepción',
+        bookable: false,
+      });
+      expect(await hoursOf(person.id)).toEqual([]);
+      // Una inactiva o que no atiende no se copia: sin nadie más con horario,
+      // la nueva parte cerrada
+      await prisma.member.update({
+        where: { id: ownerMemberId },
+        data: { bookable: false },
+      });
+      await prisma.member.update({
+        where: { id: court.id },
+        data: { active: false },
+      });
+      const closed = await members.create(ownerUserId, {
+        displayName: 'Cancha cerrada',
+      });
+      expect(await hoursOf(closed.id)).toEqual([]);
+    } finally {
+      await prisma.business.update({
+        where: { id: businessId },
+        data: { kind: 'OTHER' },
+      });
+      await prisma.member.update({
+        where: { id: ownerMemberId },
+        data: { bookable: true },
+      });
+      await prisma.workingHours.deleteMany({
+        where: { member: { businessId } },
+      });
     }
   });
 
