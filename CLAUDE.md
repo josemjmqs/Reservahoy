@@ -74,6 +74,7 @@ Los planes de cada función están en `docs/plan-*.md` y `docs/tipos-de-negocio.
 - NUNCA leer, mostrar ni commitear archivos `.env`, claves de Neon/R2/Resend, ni `age-key.txt`
 - Los respaldos y dumps viven fuera del repo
 - No ejecutar comandos destructivos ni contra producción sin confirmación explícita
+- `.claude/settings.json` autoriza sin preguntar los comandos habituales (build, lint, pruebas, Prisma en local, git sin forzar ni a `main`, `gh api`, `docker compose`) y niega los que tocan producción o borran (`npm run demo`/`delete-business`, lanzar workflows, `migrate deploy`, push forzado, leer `.env`). Un comando habitual nuevo se suma a `allow`; uno peligroso, a `deny` (gana sobre `allow`)
 
 ## Flujo de trabajo
 - Una rama por función (`feat/...`, `fix/...`, `docs/...`), PR, CI en verde (`backend`, `frontend`, `integration`, `e2e`) y merge
