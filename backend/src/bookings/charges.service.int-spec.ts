@@ -586,6 +586,29 @@ describe('enterarse del pago', () => {
     expect(confirmed).toHaveLength(1);
   });
 
+  it('el correo que sale al pagar nombra los productos (docs/plan-productos.md, PR 2c)', async () => {
+    const filtro = await prisma.product.create({
+      data: { name: 'Filtro', price: 8990, businessId },
+    });
+    const r = await book('15:30', {
+      products: [{ productId: filtro.id, quantity: 2 }],
+    });
+    (await orderOf(r.id)).status = 'processed';
+    const view = await manage.syncPayment(r.manageToken);
+    expect(view.status).toBe('CONFIRMED');
+    expect(view.products).toEqual([
+      { name: 'Filtro', quantity: 2, unitPrice: 8990 },
+    ]);
+    // "Lavado" no tiene precio: se paga en el local y no hay total
+    expect(view.total).toBeNull();
+    expect(confirmed).toHaveLength(1);
+    expect(confirmed[0]).toMatchObject({
+      serviceName: 'Corte + Lavado',
+      products: [{ name: 'Filtro', quantity: 2, unitPrice: 8990 }],
+      paid: { amount: 11394, total: 37980 },
+    });
+  });
+
   it('mientras no se paga, la reserva muestra dónde pagar', async () => {
     const r = await book('14:30');
     const view = await manage.syncPayment(r.manageToken);
