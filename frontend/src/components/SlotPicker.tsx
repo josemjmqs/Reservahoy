@@ -1,8 +1,8 @@
 "use client";
 
 // Las horas libres para reservar: la búsqueda (useSlots) y la grilla de botones
-// (SlotGrid). Las usa la página pública (/[slug]) y las usará "Nueva reserva"
-// en la Agenda (docs/plan-reservas-panel.md, PR 3b), con la misma ruta: las
+// (SlotGrid). Las usan la página pública (/[slug]) y "Nueva reserva" en la
+// Agenda (docs/plan-reservas-panel.md, PR 3b), con la misma ruta: las
 // horas que ve el negocio son las mismas que ve el cliente
 import { Fragment, useCallback, useEffect, useRef, useState } from "react";
 import { api } from "@/lib/api";
@@ -12,7 +12,9 @@ import { formatTime } from "@/lib/format";
 // ("YYYY-MM-DD"), con `memberId` o con cualquiera que los haga todos. Sin
 // servicios no busca. `onResult` se llama cada vez que llegan las horas de una
 // búsqueda nueva, con el mensaje si falló (para olvidar la hora elegida y
-// mostrar el error); una búsqueda que quedó vieja se cancela y no lo llama
+// mostrar el error) y las horas encontradas (para elegir una que se pidió
+// antes, como la que se tocó en la grilla de la Agenda); una búsqueda que
+// quedó vieja se cancela y no lo llama
 export function useSlots({
   slug,
   serviceIds,
@@ -24,7 +26,7 @@ export function useSlots({
   serviceIds: string[];
   date: string;
   memberId: string;
-  onResult?: (error: string | null) => void;
+  onResult?: (error: string | null, slots: string[]) => void;
 }) {
   const [slots, setSlots] = useState<string[]>([]);
   // Para qué búsqueda son las horas de `slots`: si no es la actual, se están
@@ -57,7 +59,7 @@ export function useSlots({
       .then((r) => {
         setSlots(r.slots);
         setSlotsFor(slotsKey);
-        onResultRef.current?.(null);
+        onResultRef.current?.(null, r.slots);
       })
       .catch((err) => {
         if (controller.signal.aborted) return;
@@ -65,6 +67,7 @@ export function useSlots({
         setSlotsFor(slotsKey);
         onResultRef.current?.(
           err instanceof Error ? err.message : "Error inesperado",
+          [],
         );
       });
     return () => controller.abort();

@@ -73,6 +73,8 @@ export interface Vocabulary {
   // {member} los pone la Agenda
   newBooking: string;
   newBookingHint: string;
+  // Desde un espacio libre de la grilla, que ya trae el día y la hora
+  newBookingServiceHint: string;
   bookingCreated: string;
   // Página pública y de la reserva
   todayOpenFrom: string; // "Hoy atiende de 10:00 a 19:00"
@@ -145,6 +147,7 @@ export const DEFAULT_VOCABULARY: Vocabulary = {
     "Le avisamos a {customer} por correo que su servicio está listo.",
   newBooking: "Nueva reserva",
   newBookingHint: "Elige el servicio, el día y la hora.",
+  newBookingServiceHint: "Elige el servicio.",
   bookingCreated: "Reserva anotada: {day} a las {time}, con {member}.",
   todayOpenFrom: "Hoy atiende de",
   todayClosed: "Hoy no atiende",
@@ -215,6 +218,7 @@ const COURTS: Partial<Vocabulary> = {
   completed: "Jugada",
   newBooking: "Nuevo arriendo",
   newBookingHint: "Elige el arriendo, el día y la hora.",
+  newBookingServiceHint: "Elige el arriendo.",
   bookingCreated: "Arriendo anotado: {day} a las {time}, en {member}.",
   todayOpenFrom: "Hoy abre de",
   todayClosed: "Hoy cerrado",
