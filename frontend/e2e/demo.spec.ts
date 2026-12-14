@@ -205,14 +205,13 @@ test("la portada lleva a la página de ejemplo de cada rubro", async ({
     "data-public-style",
     "showcase",
   );
-  // Tres arriendos: futbolito en pasto sintético y en pasto natural, y fútbol 9
+  // Tres arriendos sin categorías, todos a la vista sin botones de categoría:
+  // futbolito en pasto sintético y en pasto natural, y fútbol 9
   const main = page.locator("main");
-  await expect(main.getByText("Futbolito sintético", { exact: true })).toBeVisible();
-  await expect(main.getByText("Futbolito pasto", { exact: true })).toBeVisible();
-  await main.getByRole("button", { name: /^Fútbol 9/ }).click();
-  await expect(
-    main.getByRole("button", { name: "Seleccionar Fútbol 9", exact: true }),
-  ).toBeVisible();
+  for (const name of ["Futbolito sintético", "Futbolito pasto", "Fútbol 9"]) {
+    await expect(main.getByText(name, { exact: true })).toBeVisible();
+  }
+  await expect(main.getByRole("button", { name: /^Futbolito/ })).toHaveCount(0);
   await expect(main).not.toContainText("Fútbol 7");
   await expect(main).not.toContainText("1 hora y media");
 });

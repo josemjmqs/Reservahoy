@@ -51,11 +51,12 @@ const COURT_RENTALS: [string, string[]][] = [
   ['Cancha 11 (fútbol 9)', ['Fútbol 9']],
 ];
 
-// nombre, categoría, minutos y precio
-const RENTALS: [string, string, number, number][] = [
-  ['Futbolito sintético', 'Futbolito', 60, 30000],
-  ['Futbolito pasto', 'Futbolito', 60, 35000],
-  ['Fútbol 9', 'Fútbol 9', 60, 60000],
+// nombre, minutos y precio. Sin categorías: con tan pocos arriendos, la
+// página pública los muestra todos juntos, sin botones de categoría
+const RENTALS: [string, number, number][] = [
+  ['Futbolito sintético', 60, 30000],
+  ['Futbolito pasto', 60, 35000],
+  ['Fútbol 9', 60, 60000],
 ];
 
 // Lo que se lleva con la cancha (docs/plan-productos.md): se arrienda, pero es
@@ -125,9 +126,9 @@ export async function createCourtsBusiness(
   }
 
   const serviceIds = new Map<string, string>();
-  for (const [position, [name, category, durationMin, price]] of RENTALS.entries()) {
+  for (const [position, [name, durationMin, price]] of RENTALS.entries()) {
     const { id } = await prisma.service.create({
-      data: { name, category, durationMin, price, position, businessId },
+      data: { name, durationMin, price, position, businessId },
     });
     serviceIds.set(name, id);
   }
