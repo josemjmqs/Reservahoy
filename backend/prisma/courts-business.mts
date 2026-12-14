@@ -37,21 +37,23 @@ export const COURTS_DEMO: BusinessSpec = {
   bookingsToday: true,
 };
 
-// Cada cancha con los arriendos que ofrece (por nombre)
-const FUTBOLITO = ['Futbolito 1 hora', 'Futbolito 1 hora y media'];
+// Cada cancha con los arriendos que ofrece (por nombre): seis de pasto
+// sintético y cuatro de pasto natural
 const COURT_RENTALS: [string, string[]][] = [
-  ...[1, 2, 3, 4, 5, 6].map((n): [string, string[]] => [`Cancha ${n}`, FUTBOLITO]),
-  ['Cancha 7 (techada)', FUTBOLITO],
-  ['Cancha 8 (techada)', FUTBOLITO],
-  ['Cancha 9 (fútbol 7)', ['Fútbol 7 1 hora']],
-  ['Cancha 10 (fútbol 7)', ['Fútbol 7 1 hora']],
+  ...[1, 2, 3, 4, 5, 6].map((n): [string, string[]] => [
+    `Cancha ${n} (sintético)`,
+    ['Futbolito sintético'],
+  ]),
+  ...[7, 8, 9, 10].map((n): [string, string[]] => [
+    `Cancha ${n} (pasto)`,
+    ['Futbolito pasto'],
+  ]),
 ];
 
 // nombre, categoría, minutos y precio
 const RENTALS: [string, string, number, number][] = [
-  ['Futbolito 1 hora', 'Futbolito', 60, 30000],
-  ['Futbolito 1 hora y media', 'Futbolito', 90, 42000],
-  ['Fútbol 7 1 hora', 'Fútbol 7', 60, 45000],
+  ['Futbolito sintético', 'Futbolito', 60, 30000],
+  ['Futbolito pasto', 'Futbolito', 60, 35000],
 ];
 
 // Lo que se lleva con la cancha (docs/plan-productos.md): se arrienda, pero es
@@ -161,7 +163,7 @@ export async function createCourtsBusiness(
         memberId,
       })),
     });
-    // Las reservas son del arriendo de 1 hora de cada cancha
+    // Las reservas son del arriendo de cada cancha
     courts.push({ memberId, rental: rentals[0] });
   }
 
