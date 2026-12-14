@@ -6,13 +6,15 @@
 // BookingSheet. Ofrece las mismas horas que la página pública (useSlots y
 // SlotGrid, con su ruta): la del panel tiene que caer en una hora libre. Quien
 // ve la agenda de todos elige a quién; el profesional reserva para sí. El
-// cliente puede no dejar correo: sin él no se le escribe. Se monta solo
-// mientras está abierto
-import { useEffect, useRef, useState, type FormEvent } from "react";
+// cliente puede no dejar correo: sin él no se le escribe. Desde un espacio
+// libre de la grilla (PR 3c) llega con esa agenda, que queda fija (solo sus
+// servicios), y esa hora, que se elige sola si está entre las libres para lo
+// elegido. Se monta solo mientras está abierto
+import { Fragment, useEffect, useRef, useState, type FormEvent } from "react";
 import { api, ApiError } from "@/lib/api";
 import { agendaDay } from "@/lib/agenda";
 import { MAX_SERVICES_PER_BOOKING } from "@/lib/booking-limits";
-import { capitalize, publicDuration } from "@/lib/format";
+import { capitalize, formatTime, publicDuration } from "@/lib/format";
 import { can, useMe, useVocabulary } from "@/lib/me";
 import { formatPrice } from "@/lib/payments";
 import { categoryTree, flattenTree } from "@/lib/services";
@@ -33,14 +35,20 @@ export type CreatedBooking = {
 };
 
 const sectionTitle = "mb-2 text-sm font-semibold text-ink";
+const ms = (s: string) => new Date(s).getTime();
 
 export function NewBookingSheet({
   initialDate,
+  initialMemberId,
+  initialTime,
   onClose,
   onCreated,
 }: {
   // El día que se está viendo en la Agenda; si ya pasó, parte en hoy
   initialDate: string;
+  // Desde la grilla: la columna y el inicio (instante ISO) del espacio tocado
+  initialMemberId?: string;
+  initialTime?: string;
   onClose: () => void;
   onCreated: (booking: CreatedBooking) => void;
 }) {
@@ -55,9 +63,12 @@ export function NewBookingSheet({
   const [loadError, setLoadError] = useState("");
   // En el orden en que se marcaron (es el orden en que se hacen)
   const [serviceIds, setServiceIds] = useState<string[]>([]);
-  const [chosenMember, setChosenMember] = useState("");
+  const [chosenMember, setChosenMember] = useState(initialMemberId ?? "");
   const [date, setDate] = useState(initialDate);
   const [startsAt, setStartsAt] = useState("");
+  // La hora tocada en la grilla: se elige cuando llegan las horas libres y
+  // está entre ellas. Se olvida al cambiar de día o al elegir otra
+  const [wantedTime, setWantedTime] = useState(initialTime ?? "");
   const [form, setForm] = useState({
     name: "",
     phone: "",
@@ -87,10 +98,17 @@ export function NewBookingSheet({
   const members = (business?.members ?? []).filter(
     (m) => wholeAgenda || m.id === me.membership.memberId,
   );
+  // La agenda de la columna tocada en la grilla: queda fija y se ofrecen solo
+  // sus servicios, como al profesional (si ya no atiende, se elige como desde
+  // el botón)
+  const pinned = initialMemberId
+    ? members.find((m) => m.id === initialMemberId)
+    : undefined;
+  const offeredBy = pinned ? [pinned] : wholeAgenda ? null : members;
   const services = (business?.services ?? []).filter(
     (s) =>
-      wholeAgenda ||
-      members.some((m) => m.services.some((x) => x.serviceId === s.id)),
+      !offeredBy ||
+      offeredBy.some((m) => m.services.some((x) => x.serviceId === s.id)),
   );
   // Quienes hacen todos los servicios elegidos; si es uno solo, queda elegido
   const eligible = members.filter((m) =>
@@ -103,6 +121,10 @@ export function NewBookingSheet({
       : "";
   const member = eligible.find((m) => m.id === memberId);
   const searching = serviceIds.length > 0 && !!memberId;
+  // Elegir a quién: quien ve la agenda de todos, si lo elegido lo hacen
+  // varios (desde la grilla ya viene elegido)
+  const chooseMember =
+    wholeAgenda && !pinned && serviceIds.length > 0 && eligible.length > 1;
 
   const {
     slots,
@@ -114,13 +136,26 @@ export function NewBookingSheet({
     serviceIds: searching ? serviceIds : [],
     date,
     memberId,
-    // Horas nuevas: se olvida la hora elegida; si fallaron, se muestra por qué
-    onResult: (err) => {
+    // Horas nuevas: se olvida la hora elegida, salvo la tocada en la grilla
+    // si está entre ellas; si fallaron, se muestra por qué
+    onResult: (err, found) => {
       if (err) return setError(err);
-      setStartsAt("");
+      setStartsAt(
+        (wantedTime && found.find((s) => ms(s) === ms(wantedTime))) || "",
+      );
       setError("");
     },
   });
+
+  // Si la hora tocada en la grilla no está, las libres más cercanas a ella:
+  // la anterior y la siguiente
+  const wantedMs = wantedTime ? ms(wantedTime) : 0;
+  const nearest = wantedTime
+    ? [
+        slots.filter((s) => ms(s) < wantedMs).at(-1),
+        slots.find((s) => ms(s) > wantedMs),
+      ].filter((s): s is string => !!s)
+    : [];
 
   function toggleService(id: string) {
     setServiceIds((ids) =>
@@ -137,6 +172,7 @@ export function NewBookingSheet({
   // quedan debajo de la grilla de horas)
   function chooseTime(s: string) {
     setStartsAt(s);
+    setWantedTime("");
     requestAnimationFrame(() =>
       customerRef.current?.scrollIntoView({
         behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches
@@ -177,6 +213,7 @@ export function NewBookingSheet({
       // La hora se tomó mientras tanto: las horas al día, sin la elegida.
       // Otro error (un dato mal escrito) deja todo como estaba
       if (err instanceof ApiError && err.status === 409) {
+        setWantedTime("");
         try {
           await reload();
           setStartsAt("");
@@ -276,6 +313,14 @@ export function NewBookingSheet({
 
         {business && (
           <>
+            {pinned && (
+              <p className="mt-1 text-sm text-muted">
+                {v.member}:{" "}
+                <span className="font-medium text-ink">
+                  {pinned.displayName}
+                </span>
+              </p>
+            )}
             <section aria-labelledby="new-booking-services" className="mt-4">
               <h3 id="new-booking-services" className={sectionTitle}>
                 {v.services}
@@ -314,7 +359,7 @@ export function NewBookingSheet({
               </p>
             )}
 
-            {wholeAgenda && serviceIds.length > 0 && eligible.length > 1 && (
+            {chooseMember && (
               <section aria-labelledby="new-booking-member" className="mt-5">
                 <h3 id="new-booking-member" className={sectionTitle}>
                   {v.member}
@@ -349,13 +394,46 @@ export function NewBookingSheet({
                 </h3>
                 <DayStrip
                   value={date}
-                  onChange={setDate}
+                  onChange={(d) => {
+                    setWantedTime("");
+                    setDate(d);
+                  }}
                   closedDays={business.closedDays}
                   today={business.today}
                 />
                 <p className="mb-3 mt-4 text-sm font-medium text-gray-700">
                   {capitalize(agendaDay(`${date}T12:00:00`))}
                 </p>
+                {/* La hora tocada en la grilla no está entre las libres para
+                    lo elegido (no alcanza, o no calza: las horas van de a la
+                    duración del servicio desde la apertura) */}
+                {wantedTime && !startsAt && !slotsLoading && !error && (
+                  <p className="mb-3 text-sm text-gray-600">
+                    No hay hora a las{" "}
+                    <span className="time">
+                      {formatTime(wantedTime, business.timezone)}
+                    </span>{" "}
+                    para lo elegido.
+                    {nearest.length > 0 && (
+                      <>
+                        {" "}
+                        {nearest.length > 1
+                          ? "Las más cercanas"
+                          : "La más cercana"}
+                        :{" "}
+                        {nearest.map((s, i) => (
+                          <Fragment key={s}>
+                            {i > 0 && " y "}
+                            <span className="time">
+                              {formatTime(s, business.timezone)}
+                            </span>
+                          </Fragment>
+                        ))}
+                        .
+                      </>
+                    )}
+                  </p>
+                )}
                 <SlotGrid
                   slots={slots}
                   loading={slotsLoading}
@@ -426,7 +504,9 @@ export function NewBookingSheet({
             {business && !startsAt && (
               <p className="mr-auto min-w-0 text-sm text-muted">
                 {serviceIds.length === 0
-                  ? v.newBookingHint
+                  ? initialTime
+                    ? v.newBookingServiceHint
+                    : v.newBookingHint
                   : "Elige el día y la hora."}
               </p>
             )}
