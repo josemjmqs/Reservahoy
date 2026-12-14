@@ -20,7 +20,9 @@ test("el dueño edita nombre, teléfono y dirección y se ven en el panel y en s
   await page.request.patch("/api/business", { data: ORIGINAL });
   await page.goto("/dashboard/settings");
   const name = page.getByLabel("Nombre del negocio");
-  const phone = page.getByLabel("Teléfono");
+  // Desde el inicio: en Ajustes también está "Correo o teléfono del cliente"
+  // (y exact no sirve, la etiqueta incluye su ayuda)
+  const phone = page.getByLabel(/^Teléfono/);
   const address = page.getByLabel("Dirección");
   await expect(name).toHaveValue(ORIGINAL.name);
   await expect(address).toHaveValue(ORIGINAL.address);

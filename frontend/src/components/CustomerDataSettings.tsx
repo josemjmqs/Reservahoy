@@ -3,11 +3,18 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { Button, Input } from "@/components/ui";
 import { api, ApiError } from "@/lib/api";
-import type { CustomerLookup } from "@/lib/customers";
+import {
+  canEmail,
+  MIN_PHONE_DIGITS,
+  phoneKey,
+  type CustomerLookup,
+} from "@/lib/customers";
+
+const notValid = `Escribe un correo o un teléfono con al menos ${MIN_PHONE_DIGITS} dígitos.`;
 
 const messageOf = (e: unknown) =>
   e instanceof ApiError && e.status === 400
-    ? "Escribe un correo válido."
+    ? notValid
     : e instanceof Error
       ? e.message
       : "Error inesperado";
@@ -15,13 +22,21 @@ const messageOf = (e: unknown) =>
 const count = (n: number, one: string, many: string) =>
   `${n} ${n === 1 ? one : many}`;
 
+// Cómo se le puede escribir: su correo (si lo dejó y no lo borró) y su teléfono
+const contactOf = (c: CustomerLookup) =>
+  [canEmail(c.email) ? c.email : "Sin correo", c.phone]
+    .filter(Boolean)
+    .join(" · ");
+
 // "Datos de un cliente" en Ajustes (solo un dueño, docs/plan-borrado.md PR 2b):
-// cuando un cliente pide que se borren sus datos, se lo busca por su correo y
-// se borran su nombre, correo, teléfono y las notas de sus reservas. Las
-// reservas y los pagos se conservan, sin sus datos
+// cuando un cliente pide que se borren sus datos, se lo busca por su correo o
+// su teléfono y se borran su nombre, correo, teléfono y las notas de sus
+// reservas. Las reservas y los pagos se conservan, sin sus datos. Por teléfono
+// pueden salir varios (docs/plan-reservas-panel.md, PR 3a): una reserva
+// anotada desde el panel sin correo es un cliente nuevo cada vez
 export function CustomerDataSettings() {
-  const [email, setEmail] = useState("");
-  const [found, setFound] = useState<CustomerLookup | null>(null);
+  const [query, setQuery] = useState("");
+  const [found, setFound] = useState<CustomerLookup[] | null>(null);
   const [toErase, setToErase] = useState<CustomerLookup | null>(null);
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState("");
@@ -29,16 +44,30 @@ export function CustomerDataSettings() {
 
   async function search(e: FormEvent) {
     e.preventDefault();
-    setBusy(true);
     setFound(null);
     setNotice("");
     setError("");
+    const value = query.trim();
+    const byEmail = value.includes("@");
+    if (!byEmail && phoneKey(value).length < MIN_PHONE_DIGITS) {
+      setError(notValid);
+      return;
+    }
+    setBusy(true);
     try {
-      setFound(
-        await api<CustomerLookup>(
-          `/customers/lookup?email=${encodeURIComponent(email)}`,
-        ),
-      );
+      if (byEmail) {
+        setFound([
+          await api<CustomerLookup>(
+            `/customers/lookup?email=${encodeURIComponent(value)}`,
+          ),
+        ]);
+      } else {
+        const list = await api<CustomerLookup[]>(
+          `/customers/lookup-by-phone?phone=${encodeURIComponent(value)}`,
+        );
+        if (list.length) setFound(list);
+        else setError("No hay clientes con ese teléfono");
+      }
     } catch (err) {
       setError(messageOf(err));
     } finally {
@@ -49,8 +78,10 @@ export function CustomerDataSettings() {
   async function erase(customer: CustomerLookup) {
     await api(`/customers/${customer.id}/erase`, { method: "POST" });
     setToErase(null);
-    setFound(null);
-    setEmail("");
+    // Con varios del mismo teléfono, los demás siguen a la vista
+    const rest = found?.filter((c) => c.id !== customer.id) ?? [];
+    setFound(rest.length ? rest : null);
+    if (!rest.length) setQuery("");
     setNotice(
       `Se borraron los datos de ${customer.name}. Sus reservas quedan como "Cliente borrado".`,
     );
@@ -66,19 +97,22 @@ export function CustomerDataSettings() {
       </h2>
       <div className="rounded-card border border-line bg-white p-4">
         <p className="text-sm text-gray-600">
-          Si un cliente te pide borrar sus datos, búscalo por el correo con que
-          reservó.
+          Si un cliente te pide borrar sus datos, búscalo por el correo o el
+          teléfono con que reservó.
         </p>
-        <form onSubmit={search} className="mt-3 flex flex-wrap items-end gap-2">
+        <form
+          onSubmit={search}
+          noValidate
+          className="mt-3 flex flex-wrap items-end gap-2"
+        >
           <label className="min-w-0 flex-1 basis-56">
-            <span className="sr-only">Correo del cliente</span>
+            <span className="sr-only">Correo o teléfono del cliente</span>
             <Input
-              type="email"
               required
               maxLength={254}
-              value={email}
-              onChange={(e) => setEmail(e.target.value)}
-              placeholder="correo@ejemplo.cl"
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              placeholder="Correo o teléfono"
               autoComplete="off"
             />
           </label>
@@ -92,26 +126,35 @@ export function CustomerDataSettings() {
           </Button>
         </form>
 
+        {found && found.length > 1 && (
+          <p className="mt-3 text-sm text-gray-600">
+            {found.length} clientes con ese teléfono (sin correo, cada reserva
+            queda como un cliente aparte). Borra los de quien te lo pidió.
+          </p>
+        )}
         {found && (
-          <div className="mt-3 rounded-control border border-line p-3">
-            <p className="font-medium wrap-anywhere">{found.name}</p>
-            <p className="text-sm text-gray-600 wrap-anywhere">
-              {found.email}
-              {found.phone && ` · ${found.phone}`}
-            </p>
-            <p className="mt-1 text-sm text-gray-600">
-              {count(found.bookings, "reserva", "reservas")}
-              {found.upcoming > 0 &&
-                `, ${count(found.upcoming, "por venir", "por venir")}`}
-            </p>
-            <Button
-              variant="danger"
-              className="mt-3 h-10 sm:h-auto"
-              onClick={() => setToErase(found)}
-            >
-              Borrar sus datos
-            </Button>
-          </div>
+          <ul className="mt-3 space-y-2">
+            {found.map((c) => (
+              <li key={c.id} className="rounded-control border border-line p-3">
+                <p className="font-medium wrap-anywhere">{c.name}</p>
+                <p className="text-sm text-gray-600 wrap-anywhere">
+                  {contactOf(c)}
+                </p>
+                <p className="mt-1 text-sm text-gray-600">
+                  {count(c.bookings, "reserva", "reservas")}
+                  {c.upcoming > 0 &&
+                    `, ${count(c.upcoming, "por venir", "por venir")}`}
+                </p>
+                <Button
+                  variant="danger"
+                  className="mt-3 h-10 sm:h-auto"
+                  onClick={() => setToErase(c)}
+                >
+                  Borrar sus datos
+                </Button>
+              </li>
+            ))}
+          </ul>
         )}
 
         {notice && (
@@ -197,21 +240,22 @@ function EraseCustomerDialog({
               : "¿Borrar los datos de este cliente?"}
           </h2>
           <p className="mt-2 text-sm text-gray-900 wrap-anywhere">
-            <strong>{customer.name}</strong> · {customer.email}
+            <strong>{customer.name}</strong> · {contactOf(customer)}
           </p>
           {blocked ? (
             <p className="mt-3 text-sm text-gray-600">
               Tiene {count(customer.upcoming, "reserva", "reservas")} por venir.
-              Cancélalas en la Agenda (así le avisamos por correo) y vuelve a
-              buscarlo para borrar sus datos.
+              Cancélalas en la Agenda
+              {canEmail(customer.email) && " (así le avisamos por correo)"} y
+              vuelve a buscarlo para borrar sus datos.
             </p>
           ) : (
             <>
               <p className="mt-3 text-sm text-gray-600">
-                Se borran su nombre, su correo, su teléfono y las notas de sus
-                reservas. Sus reservas y pagos se conservan, sin sus datos, y en
-                la Agenda aparecen como &quot;Cliente borrado&quot;. No se puede
-                deshacer.
+                Se borran su nombre, {canEmail(customer.email) && "su correo, "}
+                su teléfono y las notas de sus reservas. Sus reservas y pagos se
+                conservan, sin sus datos, y en la Agenda aparecen como
+                &quot;Cliente borrado&quot;. No se puede deshacer.
               </p>
               <p className="mt-2 text-sm text-gray-600">
                 Si vuelve a reservar, quedará como un cliente nuevo.

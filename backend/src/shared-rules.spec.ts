@@ -32,8 +32,11 @@ import { canComplete } from '../../frontend/src/lib/types';
 import {
   ERASED_NAME as PANEL_ERASED_NAME,
   isErasedEmail as panelIsErasedEmail,
+  MIN_PHONE_DIGITS as PANEL_MIN_PHONE_DIGITS,
+  phoneKey as panelPhoneKey,
 } from '../../frontend/src/lib/customers';
 import { ERASED_NAME, erasedEmail, isErasedEmail } from './customers/erased';
+import { MIN_PHONE_DIGITS, phoneKey } from './customers/phone';
 import { whatsappUrl as frontendWhatsappUrl } from '../../frontend/src/lib/whatsapp';
 import { COMPLETABLE } from './agenda/agenda.service';
 import {
@@ -84,6 +87,25 @@ describe('reglas repetidas en el frontend', () => {
         email,
         isErasedEmail(email),
       ]);
+    }
+  });
+
+  it('el panel calcula la clave de un teléfono igual que el backend', () => {
+    expect(PANEL_MIN_PHONE_DIGITS).toBe(MIN_PHONE_DIGITS);
+    const cases: [string, string][] = [
+      ['+56 9 1234 5678', '912345678'],
+      ['912345678', '912345678'],
+      ['0056 9 1234 5678', '912345678'],
+      ['(56) 2 2123 4567', '221234567'],
+      ['+54 9 11 2345 6789', '5491123456789'],
+      // 56 adelante sin ser un número chileno completo: queda igual
+      ['56 1234 567', '561234567'],
+      ['', ''],
+      ['sin número', ''],
+    ];
+    for (const [phone, key] of cases) {
+      expect([phone, phoneKey(phone)]).toEqual([phone, key]);
+      expect([phone, panelPhoneKey(phone)]).toEqual([phone, key]);
     }
   });
 
