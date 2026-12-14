@@ -110,13 +110,13 @@ describe('UpdateBusinessDto', () => {
     expect(dto.brandColor).toBeNull();
   });
 
-  it.each(['CLASSIC', 'SHOWCASE'])('acepta el estilo %p', async (publicStyle) => {
+  it.each(['CLASSIC', 'SHOWCASE', 'COVER'])('acepta el estilo %p', async (publicStyle) => {
     const { dto, errors } = await parse({ publicStyle });
     expect(errors).toEqual([]);
     expect(dto.publicStyle).toBe(publicStyle);
   });
 
-  it.each(['showcase', 'MODERN', '', null, 1])(
+  it.each(['showcase', 'cover', 'MODERN', '', null, 1])(
     'rechaza el estilo %p',
     async (publicStyle) => {
       expect((await parse({ publicStyle })).errors).toEqual(['publicStyle']);

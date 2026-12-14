@@ -21,6 +21,7 @@ import { api } from "@/lib/api";
 import { brandStyle, DEFAULT_BRAND } from "@/lib/brand";
 import { removeBusinessLogo, uploadBusinessLogo } from "@/lib/image";
 import { can, isOwner, useMe, useVocabulary } from "@/lib/me";
+import { tintedStyle } from "@/lib/public-style";
 import type {
   BusinessInfo,
   NotifyScope,
@@ -208,10 +209,16 @@ const PUBLIC_STYLES: {
     description:
       "Tu logo de borde a borde arriba y toda la página con el tono de tu color.",
   },
+  {
+    value: "COVER",
+    name: "Portada",
+    description:
+      "Tu logo o una foto cubre la pantalla, con tu nombre al centro, y la página con el tono de tu color.",
+  },
 ];
 
 // Miniatura de cada estilo con el color del formulario (aunque no esté
-// guardado). La de la Vitrina usa sus mismas variables (globals.css)
+// guardado). La de la Vitrina y la Portada usa sus mismas variables (globals.css)
 function StylePreview({
   style,
   brandColor,
@@ -224,11 +231,26 @@ function StylePreview({
     <span
       aria-hidden
       style={brandStyle(brandColor)}
-      data-public-style={showcase ? "showcase" : undefined}
+      data-public-style={tintedStyle(style) ? "showcase" : undefined}
       // Radio fijo: rounded-control dentro de la Vitrina es una píldora
       className="flex h-24 flex-col overflow-hidden rounded-[10px] border border-line bg-gray-50"
     >
-      {showcase ? (
+      {style === "COVER" ? (
+        // La imagen (un bloque oscurecido del color del negocio, con el
+        // dibujo de una montaña) llena casi toda la miniatura, con el nombre y
+        // el contacto al centro, encima
+        <span className="relative flex h-16 shrink-0 flex-col items-center justify-center gap-1.5 bg-brand">
+          <span className="absolute inset-0 bg-black/35" />
+          <svg viewBox="0 0 64 24" fill="currentColor" className="absolute inset-x-0 bottom-0 h-8 w-full text-black/25" preserveAspectRatio="none">
+            <path d="M0 24 18 8l10 9 12-13 24 20Z" />
+          </svg>
+          <span className="relative block h-2.5 w-20 rounded-full bg-white" />
+          <span className="relative flex gap-1">
+            <span className="block h-2 w-7 rounded-full bg-white/80" />
+            <span className="block h-2 w-7 rounded-full bg-white/80" />
+          </span>
+        </span>
+      ) : showcase ? (
         // El logo de borde a borde (un bloque del color del negocio, con el
         // dibujo de una imagen) y el nombre centrado debajo
         <span className="flex flex-col items-center gap-2">
@@ -388,8 +410,9 @@ function BusinessSection() {
     }
   }
 
-  // El logo se muestra como en el estilo elegido (aunque no esté guardado)
-  const showcase = form?.publicStyle === "SHOWCASE";
+  // El logo se muestra como en el estilo elegido (aunque no esté guardado):
+  // la Vitrina y la Portada usan el original
+  const showcase = tintedStyle(form?.publicStyle);
 
   return (
     <>
@@ -478,7 +501,9 @@ function BusinessSection() {
                 round={!showcase}
                 alt="Logo del negocio"
                 hint={
-                  showcase
+                  form.publicStyle === "COVER"
+                    ? "Opcional. Con el estilo Portada cubre la pantalla de fondo, con tu nombre encima: usa una foto horizontal de tu local. JPG, PNG o WebP."
+                    : showcase
                     ? "Opcional. Con el estilo Vitrina aparece completo, con su forma, de borde a borde arriba de tu página. JPG, PNG o WebP."
                     : "Opcional. Aparece en tu página en un círculo, junto al nombre: puedes usar tu foto de perfil de Instagram. JPG, PNG o WebP."
                 }

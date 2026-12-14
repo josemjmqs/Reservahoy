@@ -90,7 +90,7 @@ test("el dueño edita nombre, teléfono y dirección y se ven en el panel y en s
 // El dueño pone el Instagram del negocio en Ajustes (pegando el enlace de su
 // perfil, como lo copia la app) y sus clientes lo ven en la página pública, en
 // los dos estilos, con un enlace a su perfil
-test("el dueño pone su Instagram y se ve en su página, en los dos estilos", async ({
+test("el dueño pone su Instagram y se ve en su página, en cada estilo", async ({
   page,
 }) => {
   await loginAsDemo(page);
@@ -119,7 +119,7 @@ test("el dueño pone su Instagram y se ve en su página, en los dos estilos", as
       page.getByText("Escribe tu usuario de Instagram"),
     ).toBeVisible();
 
-    for (const style of ["CLASSIC", "SHOWCASE"]) {
+    for (const style of ["CLASSIC", "SHOWCASE", "COVER"]) {
       await page.request.patch("/api/business", { data: { publicStyle: style } });
       await page.goto(`/${DEMO.slug}`);
       const link = page.getByRole("link", {

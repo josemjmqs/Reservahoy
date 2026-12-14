@@ -186,6 +186,8 @@ describe('BusinessService', () => {
     ).toMatchObject({ publicStyle: 'SHOWCASE', name: 'Taller Pérez' });
     expect((await service.get(userIds.staff)).publicStyle).toBe('SHOWCASE');
     expect((await service.get(userIds.other)).publicStyle).toBe('CLASSIC');
+    await service.update(userIds.owner, { publicStyle: 'COVER' });
+    expect((await service.get(userIds.owner)).publicStyle).toBe('COVER');
     await service.update(userIds.owner, { publicStyle: 'CLASSIC' });
     expect((await service.get(userIds.owner)).publicStyle).toBe('CLASSIC');
   });
