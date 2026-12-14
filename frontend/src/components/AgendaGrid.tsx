@@ -5,7 +5,9 @@
 // exacta al minuto y lo cerrado (fuera del horario, almuerzo, bloqueos) en
 // gris rayado. Solo dibuja lo que trae GET /agenda/grid: el rango y lo
 // cerrado los calcula el backend. Tocar una reserva abre su tarjeta, con sus
-// botones (onOpen: la página la muestra en BookingSheet)
+// botones (onOpen: la página la muestra en BookingSheet), y tocar una media
+// hora libre, "Nueva reserva" con esa agenda y esa hora (onCreate,
+// docs/plan-reservas-panel.md, PR 3c)
 import { useEffect, useRef, type CSSProperties } from "react";
 import { formatTime } from "@/lib/format";
 import { useVocabulary } from "@/lib/me";
@@ -72,6 +74,19 @@ function closedParts(spans: Span[], from: number, to: number) {
   return parts;
 }
 
+// Las medias horas `rows` de una agenda que se pueden reservar desde la
+// grilla: enteras dentro de su horario, sin bloqueo ni reserva y, hoy, desde
+// la hora actual (`from`). Una media hora ocupada en parte no se ofrece: esa
+// hora se elige con el botón "Nueva reserva"
+function freeCells(rows: number[], spans: Span[], busy: Span[], from: number) {
+  return rows.filter(
+    (t) =>
+      t >= from &&
+      spans.some((s) => ms(s.start) <= t && t + HALF_HOUR <= ms(s.end)) &&
+      !busy.some((b) => ms(b.start) < t + HALF_HOUR && ms(b.end) > t),
+  );
+}
+
 // Desde la media hora anterior a la primera apertura hasta la siguiente al
 // último cierre. La zona de Chile se corre en horas enteras, así que la media
 // hora en UTC es también la media hora local
@@ -84,11 +99,14 @@ export function AgendaGrid({
   data,
   now,
   onOpen,
+  onCreate,
 }: {
   data: AgendaGridData;
   // Solo si el día es hoy: la línea de la hora actual
   now?: Date;
   onOpen: (booking: AgendaBooking) => void;
+  // Sin él (un día que ya pasó) las horas libres no se tocan
+  onCreate?: (memberId: string, startsAt: string) => void;
 }) {
   const v = useVocabulary();
   const { range, members, bookings } = data;
@@ -228,6 +246,41 @@ export function AgendaGrid({
                 style={{ top: top(p.start), height: top(p.end) - top(p.start) }}
               />
             ))}
+            {/* Las medias horas libres, bajo la línea de la hora actual y las
+                reservas: tocarlas anota una ahí. Sin marca hasta pasar el
+                mouse o llegar con el teclado, para no llenar la grilla */}
+            {onCreate &&
+              freeCells(
+                rows,
+                m.spans,
+                [
+                  ...m.blocks,
+                  ...bookings
+                    .filter((b) => b.member.id === m.id)
+                    .map((b) => ({ start: b.startsAt, end: b.endsAt })),
+                ],
+                nowMs ?? -Infinity,
+              ).map((t) => {
+                const startsAt = new Date(t).toISOString();
+                return (
+                  <button
+                    key={`free-${t}`}
+                    type="button"
+                    data-free={startsAt}
+                    aria-label={`${v.newBooking}, ${time(startsAt)}, ${m.displayName}`}
+                    onClick={() => onCreate(m.id, startsAt)}
+                    className="group absolute inset-x-0 cursor-pointer px-2 py-1 text-left hover:bg-accent-soft/60 focus-visible:bg-accent-soft/60 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent"
+                    style={{ top: top(t), height: ROW_PX }}
+                  >
+                    <span
+                      aria-hidden
+                      className="time hidden text-xs text-accent group-hover:block group-focus-visible:block"
+                    >
+                      + {time(startsAt)}
+                    </span>
+                  </button>
+                );
+              })}
             {m.blocks.map((b) => (
               <div
                 key={`block-${b.start}`}

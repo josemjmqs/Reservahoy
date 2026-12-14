@@ -222,8 +222,8 @@ async function bookingForm(page: Page) {
 }
 
 // La Agenda en grilla (docs/plan-agenda-grilla.md): se desliza dentro de su
-// caja, sin ensanchar la página, y la tarjeta de una reserva (la de prueba)
-// cabe en la pantalla
+// caja, sin ensanchar la página, y la tarjeta de una reserva (la de prueba) y
+// "Nueva reserva" desde una media hora libre caben en la pantalla
 async function agendaGrid(page: Page) {
   await page.goto(`/dashboard/agenda?date=${booking.date}`);
   await page.getByRole("button", { name: "Grilla", exact: true }).click();
@@ -234,6 +234,19 @@ async function agendaGrid(page: Page) {
     page,
     grid.getByRole("button", { name: new RegExp(customer) }),
     "Reserva desde la grilla",
+  );
+  // Tocar una media hora libre abre "Nueva reserva" con esa agenda y esa hora
+  await checkDialog(
+    page,
+    async () => {
+      await grid.locator("[data-free]").first().tap();
+      const sheet = page.getByRole("dialog", { name: "Nueva reserva" });
+      await sheet.getByRole("button", { name: /^Perfilado de barba/ }).click();
+      await expect(
+        sheet.getByRole("button", { name: /^\d{1,2}:\d{2}/ }).first().or(sheet.getByText("No hay horas disponibles")),
+      ).toBeVisible();
+    },
+    "Nueva reserva desde la grilla",
   );
   // La vista elegida queda en el equipo: de vuelta a la lista
   await page.getByRole("button", { name: "Lista", exact: true }).click();

@@ -125,7 +125,12 @@ function AgendaContent() {
   // dueños): se avisan arriba de la agenda hasta resolverlos
   const [unmatched, setUnmatched] = useState<UnmatchedPayment[]>([]);
   // "Nueva reserva" abierta (docs/plan-reservas-panel.md, PR 3b-2)
-  const [creating, setCreating] = useState(false);
+  // "Nueva reserva" abierta: desde el botón, vacía; desde una media hora
+  // libre de la grilla, con esa agenda y esa hora
+  const [creating, setCreating] = useState<{
+    memberId?: string;
+    startsAt?: string;
+  } | null>(null);
 
   // El dueño y recepción (wholeAgenda) eligen profesional: el profesional ve
   // únicamente su agenda, sin el filtro ni el "Con {nombre}" (ambos aparecen
@@ -333,7 +338,7 @@ function AgendaContent() {
   // Anotada: la Agenda va a su día (y a todos, si el filtro la escondería) y
   // dice cuándo quedó
   function created(b: CreatedBooking) {
-    setCreating(false);
+    setCreating(null);
     setError("");
     setNotice(
       fill(v.bookingCreated, {
@@ -378,7 +383,7 @@ function AgendaContent() {
             className="h-10 sm:h-auto"
             onClick={() => {
               setNotice("");
-              setCreating(true);
+              setCreating({});
             }}
           >
             {v.newBooking}
@@ -558,6 +563,15 @@ function AgendaContent() {
             data={grid}
             now={isToday ? now : undefined}
             onOpen={(b) => setOpenId(b.id)}
+            // Un día que ya pasó no tiene horas libres
+            onCreate={
+              canCreate && date >= today(now)
+                ? (memberId, startsAt) => {
+                    setNotice("");
+                    setCreating({ memberId, startsAt });
+                  }
+                : undefined
+            }
           />
         )
       ) : (
@@ -614,7 +628,9 @@ function AgendaContent() {
       {creating && (
         <NewBookingSheet
           initialDate={date}
-          onClose={() => setCreating(false)}
+          initialMemberId={creating.memberId}
+          initialTime={creating.startsAt}
+          onClose={() => setCreating(null)}
           onCreated={created}
         />
       )}

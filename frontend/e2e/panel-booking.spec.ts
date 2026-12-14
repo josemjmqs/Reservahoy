@@ -1,9 +1,11 @@
 import {
   expect,
+  request,
   test,
   type APIRequestContext,
   type Page,
 } from "@playwright/test";
+import { closeDb, createAccountToken, deleteBusinessBySlug } from "./db";
 import {
   AUTH_FILE,
   DEMO,
@@ -13,6 +15,7 @@ import {
   slotButtons,
   STAFF,
   workdayFrom,
+  zonedTime,
 } from "./helpers";
 
 // "Nueva reserva" en la Agenda (docs/plan-reservas-panel.md, PR 3b-2): anotar
@@ -261,3 +264,220 @@ const dayName = (page: Page, date: string) =>
       }),
     date,
   );
+
+// Desde la grilla (PR 3c): tocar una media hora libre abre la hoja con esa
+// cancha, que queda fija, y esa hora, que se elige sola si alcanza para lo
+// elegido. Un club propio, creado por la API, para conocer exacto su horario:
+// tres canchas de 09:00 a 23:00 (la 1 cierra a almorzar de 13:00 a 14:00),
+// "Pádel 1 hora" en todas, "Pádel media hora" solo en la 2, y la 2 arrendada
+// a las 20:00
+test.describe("desde la grilla", () => {
+  test.describe.configure({ mode: "serial" });
+  const slug = `grilla-nueva-${run}`;
+  const email = `grilla-nueva-${run}@test.local`;
+  const date = workdayFrom(18);
+  let club: APIRequestContext;
+  const courts: Record<string, string> = {};
+
+  test.beforeAll(async () => {
+    // IP propia: registrarse tiene un límite de 5 por minuto
+    club = await request.newContext({
+      baseURL: process.env.E2E_API_URL ?? "http://localhost:3000",
+      extraHTTPHeaders: { "X-Forwarded-For": "203.0.113.62" },
+    });
+    const registered = await club.post("/auth/register", {
+      data: {
+        name: "Dueña Grilla Nueva",
+        email,
+        password: "password123",
+        businessName: "Club Grilla Nueva",
+        slug,
+        kind: "COURTS",
+      },
+    });
+    expect(registered.status()).toBe(201);
+    const token = await createAccountToken("verify-email", email);
+    expect(
+      (await club.post("/auth/verify-email", { data: { token } })).ok(),
+    ).toBe(true);
+
+    const service = async (name: string, durationMin: number) =>
+      (
+        await (
+          await club.post("/services", {
+            data: { name, durationMin, price: 20000 },
+          })
+        ).json()
+      ).id as string;
+    const hour = await service("Pádel 1 hora", 60);
+    const half = await service("Pádel media hora", 30);
+    for (const name of ["Cancha 1", "Cancha 2", "Cancha 3"]) {
+      const court = await (
+        await club.post("/members", {
+          data: {
+            displayName: name,
+            serviceIds: name === "Cancha 2" ? [hour, half] : [hour],
+          },
+        })
+      ).json();
+      courts[name] = court.id;
+      const lunch = name === "Cancha 1";
+      const hours = await club.put("/working-hours", {
+        data: {
+          memberId: court.id,
+          days: [0, 1, 2, 3, 4, 5, 6].map((weekday) => ({
+            weekday,
+            opensAt: "09:00",
+            closesAt: "23:00",
+            breakStartsAt: lunch ? "13:00" : null,
+            breakEndsAt: lunch ? "14:00" : null,
+          })),
+        },
+      });
+      expect(hours.ok()).toBe(true);
+    }
+    const booked = await club.post(`/public/${slug}/bookings`, {
+      data: {
+        serviceIds: [hour],
+        memberId: courts["Cancha 2"],
+        startsAt: zonedTime(date, "20:00").toISOString(),
+        name: "Ana Arriendo",
+        email: `ana-${run}@test.local`,
+      },
+    });
+    expect(booked.status()).toBe(201);
+  });
+
+  test.afterAll(async () => {
+    await club?.dispose();
+    await deleteBusinessBySlug(slug);
+    await closeDb();
+  });
+
+  const openGrid = async (page: Page, query = `?date=${date}`) => {
+    await page.context().addCookies((await club.storageState()).cookies);
+    await page.goto(`/dashboard/agenda${query}`);
+    const grid = page.getByRole("region", {
+      name: "Grilla del día por cancha",
+    });
+    await expect(grid).toBeVisible();
+    return grid;
+  };
+  const free = (page: Page, time: string, court: string) =>
+    page.getByRole("button", {
+      name: `Nuevo arriendo, ${time}, ${court}`,
+      exact: true,
+    });
+  const sheetSlot = (page: Page, time: string) =>
+    sheetOf(page, "Nuevo arriendo").getByRole("button", {
+      name: time,
+      exact: true,
+    });
+
+  test("tocar una hora libre anota ahí, en esa cancha y a esa hora", async ({
+    page,
+  }) => {
+    const grid = await openGrid(page);
+    await free(page, "19:00", "Cancha 3").click();
+    const sheet = sheetOf(page, "Nuevo arriendo");
+    await expect(sheet).toContainText("Cancha: Cancha 3");
+    await expect(sheet).toContainText("Elige el arriendo.");
+    // La cancha queda fija: solo sus arriendos y sin elegir otra
+    await expect(
+      sheet.getByRole("button", { name: /^Pádel media hora/ }),
+    ).toHaveCount(0);
+    await sheet.getByRole("button", { name: /^Pádel 1 hora/ }).click();
+    await expect(
+      sheet.getByRole("button", { name: "Cancha 1", exact: true }),
+    ).toHaveCount(0);
+    await expect(sheetSlot(page, "19:00")).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+
+    await sheet.getByLabel("Nombre").fill("Beto Grilla");
+    const response = page.waitForResponse(
+      (r) =>
+        r.url().endsWith("/api/agenda/bookings") &&
+        r.request().method() === "POST",
+    );
+    await sheet.getByRole("button", { name: "Guardar" }).click();
+    const booking = await (await response).json();
+    expect(booking.memberId).toBe(courts["Cancha 3"]);
+    expect(new Date(booking.startsAt).getTime()).toBe(
+      zonedTime(date, "19:00").getTime(),
+    );
+
+    await expect(sheet).toBeHidden();
+    await expect(page.getByRole("status")).toContainText(
+      "a las 19:00, en Cancha 3.",
+    );
+    // Queda en su columna y esa media hora ya no se ofrece
+    await expect(
+      grid
+        .locator(`[data-member="${courts["Cancha 3"]}"]`)
+        .getByRole("button", { name: /^19:00 a 20:00, Beto Grilla/ }),
+    ).toBeVisible();
+    await expect(free(page, "19:00", "Cancha 3")).toHaveCount(0);
+    await expect(free(page, "19:30", "Cancha 3")).toHaveCount(0);
+  });
+
+  test("si la hora tocada no alcanza para lo elegido, queda sin hora", async ({
+    page,
+  }) => {
+    await openGrid(page);
+    // 19:30 en la Cancha 2: una hora choca con el arriendo de las 20:00
+    await free(page, "19:30", "Cancha 2").click();
+    const sheet = sheetOf(page, "Nuevo arriendo");
+    await sheet.getByRole("button", { name: /^Pádel 1 hora/ }).click();
+    await expect(sheet).toContainText(
+      "No hay hora a las 19:30 para lo elegido. Elige otra.",
+    );
+    await expect(sheetSlot(page, "19:30")).toHaveCount(0);
+    await expect(sheet.getByRole("button", { name: "Guardar" })).toBeDisabled();
+
+    // Media hora sí alcanza: se elige sola
+    await sheet.getByRole("button", { name: /^Pádel 1 hora/ }).click();
+    await sheet.getByRole("button", { name: /^Pádel media hora/ }).click();
+    await expect(sheetSlot(page, "19:30")).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+    await expect(sheet).not.toContainText("No hay hora a las");
+
+    // Cancelar cierra sin anotar nada
+    await sheet.getByRole("button", { name: "Cancelar" }).click();
+    await expect(sheet).toBeHidden();
+    await expect(free(page, "19:30", "Cancha 2")).toBeVisible();
+  });
+
+  test("no ofrece lo ocupado, lo cerrado ni lo que ya pasó", async ({
+    page,
+  }) => {
+    const grid = await openGrid(page);
+    await expect(free(page, "12:30", "Cancha 1")).toBeVisible();
+    // El almuerzo de la Cancha 1 y el arriendo de las 20:00 de la Cancha 2
+    for (const [time, court] of [
+      ["13:00", "Cancha 1"],
+      ["13:30", "Cancha 1"],
+      ["20:00", "Cancha 2"],
+      ["20:30", "Cancha 2"],
+    ])
+      await expect(free(page, time, court)).toHaveCount(0);
+    await expect(free(page, "14:00", "Cancha 1")).toBeVisible();
+
+    // Un día que ya pasó: nada
+    await page.goto(`/dashboard/agenda?date=${workdayFrom(-7)}`);
+    await expect(grid).toBeVisible();
+    await expect(grid.locator("[data-free]")).toHaveCount(0);
+  });
+
+  test("hoy, solo desde la hora actual", async ({ page }) => {
+    // El navegador cree que es ese día a las 12:10 (la Agenda abre en hoy)
+    await page.clock.install({ time: zonedTime(date, "12:10") });
+    await openGrid(page, "");
+    await expect(free(page, "12:30", "Cancha 2")).toBeVisible();
+    await expect(free(page, "12:00", "Cancha 2")).toHaveCount(0);
+    await expect(free(page, "09:00", "Cancha 2")).toHaveCount(0);
+  });
+});
