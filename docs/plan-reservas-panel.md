@@ -33,7 +33,7 @@ Cada uno se despliega solo y deja todo funcionando.
 ## Para después
 
 - Sugerir un cliente que ya existe al escribir su nombre o teléfono (los grupos de las canchas reservan siempre igual).
-- Reservas fijas semanales, sobre esta misma ruta.
+- Reservas fijas semanales, sobre esta misma ruta: plan en `docs/plan-reservas-fijas.md`.
 - Reservar fuera del horario o encima de un bloqueo, con un aviso.
 
 ## Por decidir
