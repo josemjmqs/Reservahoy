@@ -237,8 +237,11 @@ test("hoy, una línea marca la hora y la grilla parte mostrándola", async ({
   expect(await grid.evaluate((el) => el.scrollTop)).toBeGreaterThan(0);
   await expect(lines.first()).toBeInViewport();
 
-  // Otro día no hay línea
-  await page.goto(`/dashboard/agenda?date=${workdayFrom(21)}`);
+  // Otro día no hay línea. No workdayFrom(21): salta los domingos, así que
+  // cuando el día 20 es domingo los dos caen en el mismo lunes
+  const otherDay = workdayFrom(22);
+  expect(otherDay).not.toBe(date);
+  await page.goto(`/dashboard/agenda?date=${otherDay}`);
   await expect(grid).toBeVisible();
   await expect(grid.locator("[data-now]")).toHaveCount(0);
 });
