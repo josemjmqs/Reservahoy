@@ -223,8 +223,10 @@ export default function ManageBookingPage({
 // pagar) y cuánto queda para el local, con la política que aceptó el cliente;
 // o en qué quedó un pago que no llegó a confirmarla
 // Lo que el cliente sumó a la reserva, con los precios de cuando reservó, y
-// lo que suma todo (servicios con precio y productos)
+// lo que suma todo. Si un servicio no tiene precio el total no se sabe: en su
+// lugar, que ese servicio se paga en el local (como al reservar)
 function ProductsSection({ booking }: { booking: ManagedBooking }) {
+  const v = vocabularyFor(booking.business.kind);
   return (
     <div className="mt-4 border-t border-gray-100 pt-4 text-sm">
       <p className="text-gray-700">Sumaste a tu reserva</p>
@@ -239,7 +241,7 @@ function ProductsSection({ booking }: { booking: ManagedBooking }) {
             </dd>
           </div>
         ))}
-        {booking.total !== undefined && (
+        {typeof booking.total === 'number' && (
           <div className="mt-1 flex items-baseline justify-between gap-3 border-t border-gray-100 pt-2">
             <dt className="font-medium text-gray-900">Total</dt>
             <dd className="shrink-0 font-semibold tabular-nums text-gray-900">
@@ -248,6 +250,9 @@ function ProductsSection({ booking }: { booking: ManagedBooking }) {
           </div>
         )}
       </dl>
+      {booking.total === null && (
+        <p className="mt-2 text-gray-600">{v.unpricedServicesNote}</p>
+      )}
     </div>
   );
 }

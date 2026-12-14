@@ -66,12 +66,16 @@ export class ManageBookingService {
       ...rest,
       services: items.map((i) => i.service),
       products,
-      // Lo que suman los servicios con precio (el de cuando se reservó) y los
-      // productos: el total que muestra /reserva/[token] si lleva productos
-      total: bookingAmounts(
-        items.map((i) => i.price),
-        products.map((p) => ({ price: p.unitPrice, quantity: p.quantity })),
-      ).reduce<number>((sum, a) => sum + (a ?? 0), 0),
+      // Lo que suman los servicios (el precio de cuando se reservó) y los
+      // productos: el total que muestra /reserva/[token] si lleva productos.
+      // null si un servicio no tiene precio: se paga en el local y el total no
+      // se sabe (la página pública tampoco lo muestra al reservar)
+      total: items.some((i) => i.price === null)
+        ? null
+        : bookingAmounts(
+            items.map((i) => i.price),
+            products.map((p) => ({ price: p.unitPrice, quantity: p.quantity })),
+          ).reduce<number>((sum, a) => sum + (a ?? 0), 0),
       payment: payment && {
         status: payment.status,
         amount: payment.amount,

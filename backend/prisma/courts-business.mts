@@ -37,21 +37,23 @@ export const COURTS_DEMO: BusinessSpec = {
   bookingsToday: true,
 };
 
-// Cada cancha con los arriendos que ofrece (por nombre)
-const FUTBOLITO = ['Futbolito 1 hora', 'Futbolito 1 hora y media'];
+// Cada cancha con los arriendos que ofrece (por nombre): seis de pasto
+// sintético y cuatro de pasto natural
 const COURT_RENTALS: [string, string[]][] = [
-  ...[1, 2, 3, 4, 5, 6].map((n): [string, string[]] => [`Cancha ${n}`, FUTBOLITO]),
-  ['Cancha 7 (techada)', FUTBOLITO],
-  ['Cancha 8 (techada)', FUTBOLITO],
-  ['Cancha 9 (fútbol 7)', ['Fútbol 7 1 hora']],
-  ['Cancha 10 (fútbol 7)', ['Fútbol 7 1 hora']],
+  ...[1, 2, 3, 4, 5, 6].map((n): [string, string[]] => [
+    `Cancha ${n} (sintético)`,
+    ['Futbolito sintético'],
+  ]),
+  ...[7, 8, 9, 10].map((n): [string, string[]] => [
+    `Cancha ${n} (pasto)`,
+    ['Futbolito pasto'],
+  ]),
 ];
 
 // nombre, categoría, minutos y precio
 const RENTALS: [string, string, number, number][] = [
-  ['Futbolito 1 hora', 'Futbolito', 60, 30000],
-  ['Futbolito 1 hora y media', 'Futbolito', 90, 42000],
-  ['Fútbol 7 1 hora', 'Fútbol 7', 60, 45000],
+  ['Futbolito sintético', 'Futbolito', 60, 30000],
+  ['Futbolito pasto', 'Futbolito', 60, 35000],
 ];
 
 // Lo que se lleva con la cancha (docs/plan-productos.md): se arrienda, pero es
@@ -88,8 +90,8 @@ export async function createCourtsBusiness(
       demo: spec.demo,
       phone: '+56 9 7654 3210',
       address: 'Av. Departamental 1200, La Florida',
-      // Estilo Vitrina con una foto de una cancha de logo, de borde a borde
-      // arriba. Las dos versiones (el recorte cuadrado del estilo clásico y el
+      // Estilo Portada con una foto de una cancha de logo, que cubre la
+      // pantalla con el nombre y el contacto encima. Las dos versiones (el recorte cuadrado del estilo clásico y el
       // original) están en frontend/public/seed/canchas y se ven como las
       // fotos de los cortes (prisma/demo-business.mts): en local con
       // R2_PUBLIC_URL=http://localhost:3001 y en producción las sube el
@@ -97,10 +99,9 @@ export async function createCourtsBusiness(
       // la saca del bucket (storage/business-images.ts)
       // Foto de Unsplash (licencia de Unsplash, uso libre) de Izuddin Helmi
       // Adnan: una cancha vista desde arriba de noche. El original va girado a
-      // lo ancho y en una franja de 2,8:1, para que en el computador llene el
-      // ancho de la pantalla (la Vitrina muestra el logo entero, hasta el 75%
-      // del alto); el recorte cuadrado es el círculo central
-      publicStyle: 'SHOWCASE',
+      // lo ancho y en una franja de 2,8:1 (la Portada la recorta para llenar
+      // la pantalla, centrada); el recorte cuadrado es el círculo central
+      publicStyle: 'COVER',
       logoKey: 'seed/canchas/logo.webp',
       logoFullKey: 'seed/canchas/logo-full.webp',
     },
@@ -162,7 +163,7 @@ export async function createCourtsBusiness(
         memberId,
       })),
     });
-    // Las reservas son del arriendo de 1 hora de cada cancha
+    // Las reservas son del arriendo de cada cancha
     courts.push({ memberId, rental: rentals[0] });
   }
 

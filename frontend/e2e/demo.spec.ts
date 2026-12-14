@@ -198,12 +198,19 @@ test("la portada lleva a la página de ejemplo de cada rubro", async ({
     page.getByRole("heading", { name: "Complejo Deportivo Demo" }),
   ).toBeVisible();
   await expect(page.getByText("Negocio de demostración.")).toBeVisible();
-  // La de canchas se muestra con el estilo Vitrina (su logo, una foto de una
-  // cancha, solo se ve con R2_PUBLIC_URL: en CI no)
+  // La de canchas se muestra con el estilo Portada, que usa el tema de la
+  // Vitrina (su logo, una foto de una cancha, solo se ve con R2_PUBLIC_URL:
+  // en CI no, y sin logo la Portada se ve como la Vitrina)
   await expect(page.locator("[data-public-style]")).toHaveAttribute(
     "data-public-style",
     "showcase",
   );
+  // Solo dos arriendos: futbolito en pasto sintético y en pasto natural
+  const main = page.locator("main");
+  await expect(main.getByText("Futbolito sintético", { exact: true })).toBeVisible();
+  await expect(main.getByText("Futbolito pasto", { exact: true })).toBeVisible();
+  await expect(main).not.toContainText("Fútbol 7");
+  await expect(main).not.toContainText("1 hora y media");
 });
 
 test("la página pública de la demo deja probar la reserva sin guardarla", async ({

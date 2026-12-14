@@ -13,7 +13,7 @@ export const metadata = { title: 'Términos de uso' };
 
 export default function TermsPage() {
   return (
-    <LegalPage title="Términos de uso" updated="13 de diciembre de 2026">
+    <LegalPage title="Términos de uso" updated="14 de diciembre de 2026">
       <p>
         Reservahoy es operado por {OPERATOR_NAME}, persona natural (en estos
         términos, &quot;Reservahoy&quot;). Al usar Reservahoy aceptas estos
@@ -30,15 +30,15 @@ export default function TermsPage() {
 
       <h2 id="precio">Precio y negocios fundadores</h2>
       <p>
-        Hoy Reservahoy es gratis. Cuando empecemos a cobrar, el precio será de{' '}
+        El precio de Reservahoy es de{' '}
         {formatPrice(FUTURE_MONTHLY_PRICE)} al mes por negocio, con IVA
         incluido, con hasta {INCLUDED_AGENDAS} agendas, y{' '}
         {formatPrice(EXTRA_AGENDA_PRICE)} al mes más, con IVA incluido, por cada
         agenda adicional. Una agenda es cada profesional, cancha u otro recurso
         activo que recibe reservas en tu página; las personas que solo
-        administran el negocio o atienden la recepción no cuentan. Lo
-        anunciaremos por correo a todos los negocios con al menos 30 días de
-        anticipación, y antes de esa fecha no se cobrará nada.
+        administran el negocio o atienden la recepción no cuentan. Antes de
+        empezar a cobrar lo anunciaremos por correo a todos los negocios con al
+        menos 30 días de anticipación, y antes de esa fecha no se cobrará nada.
       </p>
       <p>
         Los negocios que crearon su cuenta hasta el {FOUNDERS_UNTIL}, inclusive,

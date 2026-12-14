@@ -165,11 +165,12 @@ export interface ManagedBooking {
   endsAt: string;
   status: BookingStatus;
   services: { name: string; durationMin: number }[];
-  // Productos sumados y lo que suma todo (servicios con precio y productos),
-  // con los precios de cuando se reservó. Opcionales mientras responda un
-  // backend anterior (docs/plan-productos.md, PR 2c)
+  // Productos sumados y lo que suma todo (servicios y productos), con los
+  // precios de cuando se reservó; null si un servicio no tiene precio (se
+  // paga en el local). Opcionales mientras responda un backend anterior
+  // (docs/plan-productos.md, PR 2c)
   products?: BookingProductLine[];
-  total?: number;
+  total?: number | null;
   business: {
     name: string;
     timezone: string;
