@@ -467,9 +467,23 @@ test.describe("en un teléfono", () => {
   });
 });
 
-// En el estilo clásico, en una pantalla grande la franja del negocio va de un
-// borde de la grilla de categorías al otro, con el contacto a la derecha del
-// nombre; en el celular sigue de borde a borde de la pantalla
+// Color de un punto de la pantalla ("r,g,b"), leyendo una captura de un pixel
+async function pixelAt(page: Page, x: number, y: number) {
+  const png = await page.screenshot({ clip: { x, y, width: 1, height: 1 } });
+  return page.evaluate(async (src) => {
+    const img = new Image();
+    img.src = src;
+    await img.decode();
+    const ctx = document.createElement("canvas").getContext("2d")!;
+    ctx.drawImage(img, 0, 0);
+    return [...ctx.getImageData(0, 0, 1, 1).data.slice(0, 3)].join(",");
+  }, `data:image/png;base64,${png.toString("base64")}`);
+}
+
+// En el estilo clásico, en una pantalla grande el texto de la franja del
+// negocio va de un borde de la grilla de categorías al otro, con el contacto a
+// la derecha del nombre, y el color llega de borde a borde de la pantalla,
+// pegado arriba (no una tarjeta suelta); en el celular sigue de borde a borde
 test("en el clásico, la franja del negocio toma el ancho de la grilla", async ({
   page,
 }) => {
@@ -489,6 +503,18 @@ test("en el clásico, la franja del negocio toma el ancho de la grilla", async (
   const nameBox = (await name.boundingBox())!;
   const addressBox = (await address.boundingBox())!;
   expect(addressBox.x).toBeGreaterThan(nameBox.x + nameBox.width);
+  // pegada arriba y con el color hasta los bordes de la pantalla, sin
+  // ensanchar la página
+  expect(box.y).toBe(0);
+  const brand = await pixelAt(page, box.x + 4, 4);
+  expect(await pixelAt(page, 2, 4)).toBe(brand);
+  // el borde derecho de la página, sin el espacio de la barra de
+  // desplazamiento: la grilla va centrada en ella
+  const right = 2 * box.x + box.width;
+  expect(await pixelAt(page, right - 2, box.height - 2)).toBe(brand);
+  expect(
+    await page.evaluate(() => document.documentElement.scrollWidth - innerWidth),
+  ).toBeLessThanOrEqual(0);
 
   await page.setViewportSize({ width: 375, height: 812 });
   const mobile = (await band.boundingBox())!;
