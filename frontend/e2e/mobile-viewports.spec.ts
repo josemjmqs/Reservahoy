@@ -302,6 +302,11 @@ for (const width of WIDTHS) {
         await page.goto(path);
         await check(page, path);
       }
+      // La portada con la lista de páginas de ejemplo abierta
+      await page.goto("/");
+      await page.getByRole("button", { name: "Ver una página de ejemplo" }).click();
+      await expect(page.getByRole("link", { name: "Canchas", exact: true })).toBeVisible();
+      await check(page, "/ con las páginas de ejemplo");
       await bookingForm(page);
 
       await page.goto(`/reserva/${booking.manageToken}`);
