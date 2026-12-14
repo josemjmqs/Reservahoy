@@ -77,6 +77,12 @@ export function AgendaBookingCard({
               .filter(Boolean)
               .join(" · ")}
           </p>
+          {/* Las notas de quien la anotó desde el panel (NewBookingSheet) */}
+          {b.notes && (
+            <p className="mt-0.5 text-sm whitespace-pre-line text-gray-600 wrap-anywhere">
+              Nota: {b.notes}
+            </p>
+          )}
           {payment && (
             <p className={`mt-0.5 text-sm font-medium ${payment.tone}`}>
               {payment.text}

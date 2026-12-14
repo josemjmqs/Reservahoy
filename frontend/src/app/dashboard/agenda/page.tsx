@@ -7,15 +7,24 @@ import { capitalize, formatTime } from "@/lib/format";
 import { can, isOwner, useMe, useVocabulary } from "@/lib/me";
 import { formatPrice } from "@/lib/payments";
 import { syncDrafts } from "@/lib/photo-drafts";
-import { AGENDA_TZ as TZ, agendaDay as nextDay } from "@/lib/agenda";
+import {
+  AGENDA_TZ as TZ,
+  agendaDay,
+  agendaDay as nextDay,
+} from "@/lib/agenda";
 import { agendaToday } from "@/lib/agenda-day";
 import { AgendaBookingCard } from "@/components/AgendaBookingCard";
 import { AgendaGrid, type AgendaGridData } from "@/components/AgendaGrid";
 import { BookingSheet } from "@/components/BookingSheet";
+import {
+  NewBookingSheet,
+  type CreatedBooking,
+} from "@/components/NewBookingSheet";
 import { useBookingActions } from "@/components/useBookingActions";
 import { RefreshIcon } from "@/components/icons";
 import { Button, Input } from "@/components/ui";
 import { isErasedEmail } from "@/lib/customers";
+import { fill } from "@/lib/vocabulary";
 import type {
   AgendaBooking,
   TeamMember,
@@ -115,6 +124,8 @@ function AgendaContent() {
   // Pagos que llegaron sin reserva y nadie marcó como resueltos (solo los
   // dueños): se avisan arriba de la agenda hasta resolverlos
   const [unmatched, setUnmatched] = useState<UnmatchedPayment[]>([]);
+  // "Nueva reserva" abierta (docs/plan-reservas-panel.md, PR 3b-2)
+  const [creating, setCreating] = useState(false);
 
   // El dueño y recepción (wholeAgenda) eligen profesional: el profesional ve
   // únicamente su agenda, sin el filtro ni el "Con {nombre}" (ambos aparecen
@@ -123,6 +134,9 @@ function AgendaContent() {
   const v = useVocabulary();
   const owner = isOwner(me);
   const wholeAgenda = can(me, "wholeAgenda");
+  // Anota quien ve la agenda de todos (para cualquiera que atiende) y quien
+  // atiende (para sí). Sin `bookable` (un backend anterior), atiende
+  const canCreate = wholeAgenda || me.membership.bookable !== false;
   // La grilla, para quien ve la agenda de todos y con más de una agenda: el
   // profesional tiene una sola columna, que es la lista
   const canGrid = wholeAgenda && members.length > 1;
@@ -316,6 +330,23 @@ function AgendaContent() {
 
   const time = (s: string) => formatTime(s, TZ);
 
+  // Anotada: la Agenda va a su día (y a todos, si el filtro la escondería) y
+  // dice cuándo quedó
+  function created(b: CreatedBooking) {
+    setCreating(false);
+    setError("");
+    setNotice(
+      fill(v.bookingCreated, {
+        day: agendaDay(b.startsAt),
+        time: time(b.startsAt),
+        member: b.memberName,
+      }),
+    );
+    if (memberId && memberId !== b.memberId) setMemberId("");
+    if (b.date !== date) setDate(b.date);
+    else void load();
+  }
+
   const dayLabel = new Date(`${date}T12:00:00`).toLocaleDateString("es-CL", {
     weekday: "long",
     day: "numeric",
@@ -340,7 +371,20 @@ function AgendaContent() {
 
   return (
     <div>
-      <h1 className="text-xl font-semibold tracking-tight">Agenda</h1>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h1 className="text-xl font-semibold tracking-tight">Agenda</h1>
+        {canCreate && (
+          <Button
+            className="h-10 sm:h-auto"
+            onClick={() => {
+              setNotice("");
+              setCreating(true);
+            }}
+          >
+            {v.newBooking}
+          </Button>
+        )}
+      </div>
 
       {/* En el celular: una fila con el día y otra con el filtro a todo el
           ancho */}
@@ -565,6 +609,14 @@ function AgendaContent() {
             actions={actions}
           />
         </BookingSheet>
+      )}
+
+      {creating && (
+        <NewBookingSheet
+          initialDate={date}
+          onClose={() => setCreating(false)}
+          onCreated={created}
+        />
       )}
 
       {dialogs}

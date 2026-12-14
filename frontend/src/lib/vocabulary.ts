@@ -68,6 +68,12 @@ export interface Vocabulary {
   completeDialogBody: string;
   completeDialogSubmit: string;
   completedNoticeSent: string;
+  // "Nueva reserva" en la Agenda (docs/plan-reservas-panel.md): el botón y el
+  // título de la hoja, y el aviso al anotarla. Plantilla: {day}, {time} y
+  // {member} los pone la Agenda
+  newBooking: string;
+  newBookingHint: string;
+  bookingCreated: string;
   // Página pública y de la reserva
   todayOpenFrom: string; // "Hoy atiende de 10:00 a 19:00"
   todayClosed: string;
@@ -137,6 +143,9 @@ export const DEFAULT_VOCABULARY: Vocabulary = {
   completeDialogSubmit: "Completar y avisar",
   completedNoticeSent:
     "Le avisamos a {customer} por correo que su servicio está listo.",
+  newBooking: "Nueva reserva",
+  newBookingHint: "Elige el servicio, el día y la hora.",
+  bookingCreated: "Reserva anotada: {day} a las {time}, con {member}.",
   todayOpenFrom: "Hoy atiende de",
   todayClosed: "Hoy no atiende",
   serviceLabel: ["Servicio", "Servicios"],
@@ -204,6 +213,9 @@ const COURTS: Partial<Vocabulary> = {
   servicePhotoAlt: "Foto del arriendo",
   servicePhotoFailed: "El arriendo se creó, pero la foto no se pudo subir",
   completed: "Jugada",
+  newBooking: "Nuevo arriendo",
+  newBookingHint: "Elige el arriendo, el día y la hora.",
+  bookingCreated: "Arriendo anotado: {day} a las {time}, en {member}.",
   todayOpenFrom: "Hoy abre de",
   todayClosed: "Hoy cerrado",
   serviceLabel: ["Arriendo", "Arriendos"],
