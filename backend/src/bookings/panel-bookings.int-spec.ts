@@ -39,8 +39,9 @@ const day = DateTime.now().setZone(tz).plus({ weeks: 2 }).startOf('week');
 const date = day.toISODate()!;
 const at = (time: string) =>
   DateTime.fromISO(`${date}T${time}`, { zone: tz }).toUTC().toISO()!;
-// Los avisos se mandan sin await: se espera a que salgan
-const settle = () => new Promise((r) => setTimeout(r, 100));
+// Los avisos se mandan sin await: se espera a que salgan (con margen: en el
+// CI la base responde más lento)
+const settle = () => new Promise((r) => setTimeout(r, 300));
 
 let businessId: string;
 let otherBusinessId: string;
@@ -306,18 +307,40 @@ describe('crear una reserva desde el panel', () => {
   });
 
   it('quien no atiende o no hace todos los servicios responde 409', async () => {
-    for (const [memberId, serviceIds] of [
-      [recepcion, [corte]],
-      [beto, [corte, barba]],
+    for (const [memberId, serviceIds, message] of [
+      [recepcion, [corte], 'No atiende clientes'],
+      [beto, [corte, barba], 'Esa agenda no tiene todos esos servicios'],
     ] as const) {
+      const attempt = bookings.createFromPanel(users.owner, {
+        serviceIds: [...serviceIds],
+        memberId,
+        startsAt: at('13:00'),
+        name: 'Cliente',
+      });
+      await expect(attempt).rejects.toThrow(ConflictException);
+      await expect(attempt).rejects.toThrow(message);
+    }
+  });
+
+  it('a un miembro desactivado no se le anota (409)', async () => {
+    await prisma.member.update({
+      where: { id: beto },
+      data: { active: false },
+    });
+    try {
       await expect(
         bookings.createFromPanel(users.owner, {
-          serviceIds: [...serviceIds],
-          memberId,
+          serviceIds: [corte],
+          memberId: beto,
           startsAt: at('13:00'),
           name: 'Cliente',
         }),
-      ).rejects.toThrow(ConflictException);
+      ).rejects.toThrow('No atiende clientes');
+    } finally {
+      await prisma.member.update({
+        where: { id: beto },
+        data: { active: true },
+      });
     }
   });
 

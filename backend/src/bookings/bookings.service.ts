@@ -287,9 +287,12 @@ export class BookingsService {
     if (!memberId) throw new BadRequestException('Elige a quién reservar');
     const member = await this.prisma.member.findFirst({
       where: { id: memberId, businessId: m.businessId },
-      select: { id: true },
+      select: { active: true, bookable: true },
     });
     if (!member) throw new NotFoundException('Profesional no encontrado');
+    if (!member.active || !member.bookable) {
+      throw new ConflictException('No atiende clientes');
+    }
 
     const business = await this.prisma.business.findUniqueOrThrow({
       where: { id: m.businessId },
@@ -299,7 +302,7 @@ export class BookingsService {
       business.id,
       dto.serviceIds,
     );
-    // Que atienda (activo y bookable) y haga todos los servicios
+    // Que haga todos los servicios
     const [candidate] = await this.availability.membersForServices(
       business.id,
       services.map((s) => s.id),
