@@ -1,5 +1,6 @@
 import Link from "next/link";
-import { useVocabulary } from "@/lib/me";
+import { useMe, useVocabulary } from "@/lib/me";
+import { kindFeatures } from "@/lib/business-kind";
 
 const PAGES = [
   { key: "services", href: "/dashboard/services" },
@@ -7,13 +8,16 @@ const PAGES = [
 ] as const;
 
 // Arriba de Servicios y de Productos (las dos van en la pestaña Servicios):
-// dos enlaces, así cada una tiene su dirección y el botón atrás funciona
+// dos enlaces, así cada una tiene su dirección y el botón atrás funciona. Un
+// rubro sin productos (canchas, kindFeatures) no lo tiene: solo su lista
 export function CatalogSwitch({
   current,
 }: {
   current: (typeof PAGES)[number]["key"];
 }) {
   const v = useVocabulary();
+  const { kind } = useMe().membership.business;
+  if (!kindFeatures(kind).products) return null;
   const label = { services: v.services, products: "Productos" };
   return (
     <nav

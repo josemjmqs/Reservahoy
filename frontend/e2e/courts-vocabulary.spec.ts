@@ -113,6 +113,15 @@ test("el panel de un negocio de canchas habla de canchas y arriendos", async ({
   await expect(page.getByLabel("Duración (min)")).toHaveValue("30");
   await expect(page.getByText(/Duración total/)).toHaveCount(0);
   await expect(page.getByText(/Tiempo de atención/)).toHaveCount(0);
+
+  // Canchas no tiene productos (kindFeatures.products): sin "Arriendos |
+  // Productos", y la dirección de Productos vuelve a Arriendos
+  await expect(page.getByRole("link", { name: "Productos" })).toHaveCount(0);
+  await page.goto("/dashboard/services/products");
+  await page.waitForURL("**/dashboard/services");
+  await expect(
+    page.getByRole("heading", { name: "Arriendos", exact: true }),
+  ).toBeVisible();
 });
 
 test("la página pública usa los textos de canchas y Jugada no avisa al cliente", async ({

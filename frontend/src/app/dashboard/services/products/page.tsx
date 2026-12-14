@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
+import { useRouter } from "next/navigation";
 import { api } from "@/lib/api";
 import { Button, Card, Field, Textarea } from "@/components/ui";
 import { removeCatalogImage, uploadCatalogImage } from "@/lib/image";
@@ -14,6 +15,8 @@ import { PriceInput } from "@/components/PriceInput";
 import { ServiceThumb } from "@/components/ServiceThumb";
 import { categoryPath } from "@/lib/services";
 import { scrollFieldUp } from "@/lib/scroll-field";
+import { kindFeatures } from "@/lib/business-kind";
+import { useMe } from "@/lib/me";
 import type { Product } from "@/lib/types";
 
 // Catálogo de productos del negocio (docs/plan-productos.md, PR 1b): lo que
@@ -124,6 +127,10 @@ function changes(current: Product, edit: ProductForm) {
 }
 
 export default function ProductsPage() {
+  const router = useRouter();
+  // Un rubro sin productos (canchas) no tiene esta pantalla: quien abre la
+  // dirección a mano vuelve a la lista (en canchas, Arriendos)
+  const withProducts = kindFeatures(useMe().membership.business.kind).products;
   const [products, setProducts] = useState<Product[]>([]);
   const [loaded, setLoaded] = useState(false);
   const [form, setForm] = useState(empty);
@@ -141,13 +148,17 @@ export default function ProductsPage() {
   const [photoBusyId, setPhotoBusyId] = useState<string | null>(null);
 
   useEffect(() => {
+    if (!withProducts) {
+      router.replace("/dashboard/services");
+      return;
+    }
     fetchProducts()
       .then((list) => {
         setProducts(list);
         setLoaded(true);
       })
       .catch((e) => setError(e.message));
-  }, []);
+  }, [withProducts, router]);
 
   const load = async () => setProducts(await fetchProducts());
   const paths = useMemo(() => products.map(categoryPath), [products]);
@@ -337,6 +348,8 @@ export default function ProductsPage() {
         </div>
       </li>
     );
+
+  if (!withProducts) return null;
 
   return (
     <div>

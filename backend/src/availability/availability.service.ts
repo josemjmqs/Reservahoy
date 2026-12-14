@@ -201,16 +201,20 @@ export class AvailabilityService {
     ]);
     // Sin duración total en su rubro (canchas), el cliente ve solo la
     // duración, aunque haya quedado una de antes de cambiar de rubro
-    const { totalDuration } = kindFeatures(business.kind);
+    const features = kindFeatures(business.kind);
     const services = business.services.map(({ imageKey, ...s }) => ({
       ...s,
-      ...(!totalDuration && { totalMin: null, totalMaxMin: null }),
+      ...(!features.totalDuration && { totalMin: null, totalMaxMin: null }),
       imageUrl: this.storage.urlFor(imageKey),
     }));
-    const products = business.products.map(({ imageKey, ...p }) => ({
-      ...p,
-      imageUrl: this.storage.urlFor(imageKey),
-    }));
+    // Sin productos en su rubro (canchas), la página no los ofrece aunque
+    // queden de antes de cambiar de rubro
+    const products = features.products
+      ? business.products.map(({ imageKey, ...p }) => ({
+          ...p,
+          imageUrl: this.storage.urlFor(imageKey),
+        }))
+      : [];
     const {
       id: _,
       logoKey,

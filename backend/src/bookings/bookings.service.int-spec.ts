@@ -286,6 +286,33 @@ describe('reservas con productos', () => {
     }
   });
 
+  it('en canchas no hay productos: la página no los trae y una reserva no los suma (404)', async () => {
+    await prisma.business.update({
+      where: { id: businessId },
+      data: { kind: 'COURTS' },
+    });
+    try {
+      expect((await availability.getBusiness(slug)).products).toEqual([]);
+      await expect(
+        bookings.create(slug, {
+          serviceIds: [corte],
+          memberId: beto,
+          startsAt: at('16:30'),
+          products: [{ productId: filtro.id, quantity: 1 }],
+          ...customer(),
+        }),
+      ).rejects.toThrow(new NotFoundException('Producto no encontrado'));
+      // la hora sigue libre: nada quedó a medias
+      const { slots } = await availability.getSlots(slug, [corte], date, beto);
+      expect(slots).toContain(at('16:30'));
+    } finally {
+      await prisma.business.update({
+        where: { id: businessId },
+        data: { kind: 'OTHER' },
+      });
+    }
+  });
+
   it('la página pública trae los productos activos, en su orden', async () => {
     const hidden = await product('Oculto', 500, { active: false });
     await prisma.product.update({

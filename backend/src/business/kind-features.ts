@@ -17,12 +17,17 @@ export interface KindFeatures {
   // cliente deja algo y vuelve). En canchas no: el arriendo dura lo que se
   // juega, así que tiene una sola duración, la que ocupa la cancha
   totalDuration: boolean;
+  // Productos (lo que se vende y el cliente retira, docs/plan-productos.md).
+  // En canchas no: el panel no tiene la pestaña Productos, la página pública
+  // no los muestra y una reserva no los suma
+  products: boolean;
 }
 
 const DEFAULTS: KindFeatures = {
   completedEmail: true,
   inviteBookable: true,
   totalDuration: true,
+  products: true,
 };
 
 const BY_KIND: Partial<Record<BusinessKind, Partial<KindFeatures>>> = {
@@ -30,6 +35,7 @@ const BY_KIND: Partial<Record<BusinessKind, Partial<KindFeatures>>> = {
     completedEmail: false,
     inviteBookable: false,
     totalDuration: false,
+    products: false,
   },
 };
 
