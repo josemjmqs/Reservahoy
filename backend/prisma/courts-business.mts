@@ -1,6 +1,6 @@
 // Negocio de canchas (rubro COURTS): lo que se reserva es una cancha, los
 // dueños no atienden (bookable: false) y las canchas son miembros sin cuenta.
-// Tiene 10 canchas y reservas de ayer a cuatro días más, para mostrar cómo se
+// Tiene 11 canchas y reservas de ayer a cuatro días más, para mostrar cómo se
 // ve un club grande. Con él se arman dos negocios:
 // - la demo de producción (/demo-canchas, prisma/demos.mts): el dueño y una
 //   encargada de recepción, de solo lectura
@@ -38,7 +38,7 @@ export const COURTS_DEMO: BusinessSpec = {
 };
 
 // Cada cancha con los arriendos que ofrece (por nombre): seis de pasto
-// sintético y cuatro de pasto natural
+// sintético, cuatro de pasto natural y una más grande de fútbol 9
 const COURT_RENTALS: [string, string[]][] = [
   ...[1, 2, 3, 4, 5, 6].map((n): [string, string[]] => [
     `Cancha ${n} (sintético)`,
@@ -48,12 +48,14 @@ const COURT_RENTALS: [string, string[]][] = [
     `Cancha ${n} (pasto)`,
     ['Futbolito pasto'],
   ]),
+  ['Cancha 11 (fútbol 9)', ['Fútbol 9']],
 ];
 
 // nombre, categoría, minutos y precio
 const RENTALS: [string, string, number, number][] = [
   ['Futbolito sintético', 'Futbolito', 60, 30000],
   ['Futbolito pasto', 'Futbolito', 60, 35000],
+  ['Fútbol 9', 'Fútbol 9', 60, 60000],
 ];
 
 // Lo que se lleva con la cancha (docs/plan-productos.md): se arrienda, pero es

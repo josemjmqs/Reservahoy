@@ -205,10 +205,14 @@ test("la portada lleva a la página de ejemplo de cada rubro", async ({
     "data-public-style",
     "showcase",
   );
-  // Solo dos arriendos: futbolito en pasto sintético y en pasto natural
+  // Tres arriendos: futbolito en pasto sintético y en pasto natural, y fútbol 9
   const main = page.locator("main");
   await expect(main.getByText("Futbolito sintético", { exact: true })).toBeVisible();
   await expect(main.getByText("Futbolito pasto", { exact: true })).toBeVisible();
+  await main.getByRole("button", { name: /^Fútbol 9/ }).click();
+  await expect(
+    main.getByRole("button", { name: "Seleccionar Fútbol 9", exact: true }),
+  ).toBeVisible();
   await expect(main).not.toContainText("Fútbol 7");
   await expect(main).not.toContainText("1 hora y media");
 });

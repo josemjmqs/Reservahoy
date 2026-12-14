@@ -10,7 +10,7 @@ Hoy hay una sola demo en producción, la peluquería de `reservahoy.cl/demo`. Qu
 | Estética (`BEAUTY`) | `/demo-estetica` | Estética Demo: rostro, uñas (manos y pies), depilación, cejas y pestañas, masajes | Antonia | Sofía, profesional |
 | Dentista (`DENTAL`) | `/demo-dentista` | Clínica Dental Demo: general, urgencias, estética dental, ortodoncia | Dra. Paula | Dr. Andrés, profesional (ortodoncia) |
 | Mecánico (`MECHANIC`) | `/demo-mecanico` | Taller Mecánico Demo: servicios con duración total de horas o días (se deja el auto) | Jorge | Luis, profesional |
-| Canchas (`COURTS`) | `/demo-canchas` | Complejo Deportivo Demo: 10 canchas, casi llenas en la noche | Pedro (no atiende) | Marcela, recepción |
+| Canchas (`COURTS`) | `/demo-canchas` | Complejo Deportivo Demo: 11 canchas (futbolito y fútbol 9), casi llenas en la noche | Pedro (no atiende) | Marcela, recepción |
 
 - "Otro" (`OTHER`) no tiene demo.
 - `/demo` sigue siendo la peluquería: hay enlaces a ella que ya circulan.
