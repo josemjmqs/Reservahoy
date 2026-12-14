@@ -25,7 +25,12 @@ const config: Config = {
     '!src/push/testing.ts',
   ],
   coverageDirectory: '<rootDir>/coverage',
-  coverageReporters: ['text-summary', 'text', 'json-summary'],
+  // La tabla por archivo (unas 90 líneas) solo en el CI, donde se lee el log
+  // completo; en local basta el resumen. Para ver qué archivo bajó:
+  // coverage/coverage-summary.json, o CI=1 npm run test:cov
+  coverageReporters: process.env.CI
+    ? ['text-summary', 'text', 'json-summary']
+    : ['text-summary', 'json-summary'],
   // Un poco bajo lo que hay hoy: si una regla nueva llega sin pruebas, baja
   // y el CI falla. Al sumar pruebas, subirlo
   coverageThreshold: {

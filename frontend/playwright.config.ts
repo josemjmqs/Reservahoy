@@ -8,7 +8,9 @@ export default defineConfig({
   workers: 1,
   retries: process.env.CI ? 1 : 0,
   forbidOnly: !!process.env.CI,
-  reporter: process.env.CI ? [["list"], ["html", { open: "never" }]] : "list",
+  // En local "dot": una línea por corrida en vez de una por prueba (las
+  // fallas se muestran completas igual). Para la lista: --reporter=list
+  reporter: process.env.CI ? [["list"], ["html", { open: "never" }]] : "dot",
   use: {
     baseURL: process.env.E2E_FRONTEND_URL ?? "http://localhost:3001",
     locale: "es-CL",
