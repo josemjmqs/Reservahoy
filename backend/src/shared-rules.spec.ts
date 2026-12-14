@@ -53,6 +53,8 @@ import {
   weekHoursError,
 } from './working-hours/dto/set-working-hours.dto';
 import { mapsUrl, whatsappUrl } from './notifications/notifications.service';
+import { productLine } from './bookings/booking-products';
+import { productLine as panelProductLine } from '../../frontend/src/lib/booking-products';
 
 // Reglas que están dos veces, en el backend y en el panel: el panel avisa antes
 // de enviar (o arma el mismo enlace) y el backend es quien decide. Si se cambia
@@ -216,6 +218,17 @@ describe('reglas repetidas en el frontend', () => {
   it('el plazo para pagar y la hora retenida son los mismos', () => {
     expect(PAY_WINDOW_MIN).toBe(ORDER_TTL_MIN);
     expect(HOLD_MIN * 60_000).toBe(HOLD_MS);
+  });
+
+  it('un producto de la reserva se nombra igual en el panel y en los correos', () => {
+    for (const p of [
+      { name: 'Filtro de aceite', quantity: 1 },
+      { name: 'Arriendo de pelota', quantity: 3 },
+    ])
+      expect(panelProductLine(p)).toBe(productLine(p));
+    expect(productLine({ name: 'Filtro de aceite', quantity: 2 })).toBe(
+      'Filtro de aceite × 2',
+    );
   });
 
   it('mapsUrl arma el mismo enlace a Google Maps', () => {

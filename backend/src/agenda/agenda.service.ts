@@ -22,6 +22,7 @@ import { PrismaService } from '../prisma/prisma.service';
 import { ChargesService } from '../bookings/charges.service';
 import { detectImageType } from '../storage/image-type';
 import { kindFeatures } from '../business/kind-features';
+import { BOOKING_PRODUCTS, productLines } from '../bookings/booking-products';
 import { agendaRange, dayStartTime } from './agenda-day';
 import { businessHours } from './business-hours';
 import { gridDay } from './agenda-grid';
@@ -52,6 +53,7 @@ const BOOKING_SELECT = {
     orderBy: { position: 'asc' },
     select: { service: { select: { name: true, durationMin: true } } },
   },
+  products: BOOKING_PRODUCTS,
   customer: { select: { name: true, email: true, phone: true } },
   member: { select: { id: true, displayName: true } },
   // Si se cobró al reservar (docs/plan-pagos.md): por pagar hasta expiresAt,
@@ -72,10 +74,12 @@ type SelectedBooking = Prisma.BookingGetPayload<{
   select: typeof BOOKING_SELECT;
 }>;
 
-// La API responde los servicios planos (en orden) en vez de los items
-const toAgendaBooking = ({ items, ...b }: SelectedBooking) => ({
+// La API responde los servicios planos (en orden) en vez de los items, y los
+// productos con su nombre, cantidad y precio al reservar
+const toAgendaBooking = ({ items, products, ...b }: SelectedBooking) => ({
   ...b,
   services: items.map((i) => i.service),
+  products: productLines(products),
 });
 
 @Injectable()
@@ -470,6 +474,7 @@ export class AgendaService {
             orderBy: { position: 'asc' },
             select: { service: { select: { name: true } } },
           },
+          products: BOOKING_PRODUCTS,
         },
       });
       await this.notifications.bookingCompleted({
@@ -480,6 +485,7 @@ export class AgendaService {
         businessPhone: b.business.phone,
         businessAddress: b.business.address,
         serviceName: b.items.map((i) => i.service.name).join(' + '),
+        products: productLines(b.products),
         photos,
       });
     } catch (e) {
@@ -510,6 +516,7 @@ export class AgendaService {
             orderBy: { position: 'asc' },
             select: { service: { select: { name: true } } },
           },
+          products: BOOKING_PRODUCTS,
         },
       });
       await this.notifications.bookingCancelledByBusiness({
@@ -519,6 +526,7 @@ export class AgendaService {
         businessSlug: b.business.slug,
         businessPhone: b.business.phone,
         serviceName: b.items.map((i) => i.service.name).join(' + '),
+        products: productLines(b.products),
         startsAt: b.startsAt,
         timezone: b.business.timezone,
         reason,

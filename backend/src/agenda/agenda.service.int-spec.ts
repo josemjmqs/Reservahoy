@@ -542,6 +542,7 @@ describe('AgendaService.updateStatus', () => {
             businessPhone: '+56 9 1111 2222',
             businessAddress: 'Calle 1, Ñuñoa',
             serviceName: 'Color',
+            products: [],
             photos: [],
           },
         ]);
@@ -628,6 +629,66 @@ describe('AgendaService.updateStatus', () => {
   });
 
   // En canchas no hay nada que avisar al terminar (kindFeatures)
+  // Productos sumados a la reserva (docs/plan-productos.md, PR 2c): la Agenda
+  // y los correos los muestran, con el precio de cuando se reservó
+  describe('productos de la reserva', () => {
+    let filtro: string;
+    const withProducts = async (time: string) => {
+      const id = await book(time, 'CONFIRMED', memberId, '2032-02-18');
+      await prisma.bookingProduct.create({
+        data: {
+          bookingId: id,
+          productId: filtro,
+          position: 0,
+          quantity: 2,
+          unitPrice: 8990,
+        },
+      });
+      return id;
+    };
+
+    beforeAll(async () => {
+      filtro = (
+        await prisma.product.create({
+          data: { name: 'Filtro de aceite', price: 9990, businessId },
+        })
+      ).id;
+    });
+
+    beforeEach(async () => {
+      await settle();
+      cancelled.length = 0;
+      completed.length = 0;
+    });
+
+    it('la Agenda los trae con su nombre, cantidad y precio al reservar', async () => {
+      const id = await withProducts('09:00');
+      const plain = await book('11:00', 'CONFIRMED', memberId, '2032-02-18');
+      const list = await service.list(ownerUserId, '2032-02-18', '2032-02-18');
+      expect(list.find((b) => b.id === id)?.products).toEqual([
+        { name: 'Filtro de aceite', quantity: 2, unitPrice: 8990 },
+      ]);
+      expect(list.find((b) => b.id === plain)?.products).toEqual([]);
+    });
+
+    it('el correo de cancelación y el de servicio listo los nombran', async () => {
+      await service.updateStatus(
+        ownerUserId,
+        await withProducts('13:00'),
+        'CANCELLED',
+      );
+      await service.updateStatus(
+        ownerUserId,
+        await withProducts('15:00'),
+        'COMPLETED',
+      );
+      await settle();
+      const line = [{ name: 'Filtro de aceite', quantity: 2, unitPrice: 8990 }];
+      expect(cancelled.map((c) => c.products)).toEqual([line]);
+      expect(completed.map((c) => c.products)).toEqual([line]);
+    });
+  });
+
   describe('un rubro sin el correo de servicio listo', () => {
     const asCourts = async <T>(fn: () => Promise<T>) => {
       await prisma.business.update({

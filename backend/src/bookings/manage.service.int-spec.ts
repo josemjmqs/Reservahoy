@@ -97,6 +97,50 @@ describe('ManageBookingService', () => {
     expect(view).not.toHaveProperty('manageToken');
   });
 
+  it('muestra los productos de la reserva y el total con los precios de cuando se reservó', async () => {
+    const [filtro, aceite] = await Promise.all(
+      ['Filtro de aceite', 'Aceite 5W-30'].map((name) =>
+        prisma.product.create({ data: { name, price: 1, businessId } }),
+      ),
+    );
+    const start = DateTime.now()
+      .setZone('America/Santiago')
+      .startOf('day')
+      .plus({ days: 30 })
+      .set({ hour: hour++ });
+    const { manageToken } = await prisma.booking.create({
+      data: {
+        startsAt: start.toJSDate(),
+        endsAt: start.plus({ minutes: 30 }).toJSDate(),
+        status: 'CONFIRMED',
+        businessId,
+        memberId,
+        customerId,
+        items: { create: { serviceId, position: 0, price: 15000 } },
+        products: {
+          create: [
+            {
+              productId: aceite.id,
+              position: 0,
+              quantity: 2,
+              unitPrice: 12990,
+            },
+            { productId: filtro.id, position: 1, quantity: 1, unitPrice: 8990 },
+          ],
+        },
+      },
+    });
+    const view = await manage.get(manageToken);
+    expect(view.products).toEqual([
+      { name: 'Aceite 5W-30', quantity: 2, unitPrice: 12990 },
+      { name: 'Filtro de aceite', quantity: 1, unitPrice: 8990 },
+    ]);
+    expect(view.total).toBe(15000 + 2 * 12990 + 8990);
+    // Sin productos ni precio, la lista vacía y el total en 0
+    const plain = await manage.get(await booking('CONFIRMED'));
+    expect([plain.products, plain.total]).toEqual([[], 0]);
+  });
+
   it('un enlace inventado responde 404', async () => {
     await expect(manage.get('no-existe')).rejects.toBeInstanceOf(
       NotFoundException,

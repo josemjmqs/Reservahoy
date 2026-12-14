@@ -18,9 +18,14 @@ import { noPush } from '../push/testing';
 const prisma = new PrismaClient();
 const db = prisma as unknown as PrismaService;
 const sent: string[] = [];
+type Line = { name: string; quantity: number; unitPrice?: number };
+// Los productos que llevó cada correo al cliente (el del equipo lo prueba
+// notify-staff.int-spec.ts)
+const sentProducts: (Line[] | undefined)[] = [];
 const notifications = {
-  bookingConfirmed: (data: { serviceName: string }) => {
+  bookingConfirmed: (data: { serviceName: string; products?: Line[] }) => {
     sent.push(data.serviceName);
+    sentProducts.push(data.products);
     return Promise.resolve();
   },
   newBookingForStaff: () => Promise.resolve(),
@@ -210,6 +215,14 @@ describe('reservas con productos', () => {
     });
     // el bloque es solo el del corte
     expect(new Date(r.endsAt).toISOString()).toBe(at('16:30'));
+    // la respuesta y los correos los traen, en orden y con el precio de ahora
+    // (docs/plan-productos.md, PR 2c)
+    const lines = [
+      { name: 'Aceite', quantity: 2, unitPrice: 12990 },
+      { name: 'Filtro', quantity: 1, unitPrice: 8990 },
+    ];
+    expect(r.products).toEqual(lines);
+    expect(sentProducts.at(-1)).toEqual(lines);
     // el precio del producto cambia después; el de la reserva no
     await prisma.product.update({
       where: { id: filtro.id },
