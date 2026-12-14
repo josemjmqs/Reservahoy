@@ -37,21 +37,15 @@ export const COURTS_DEMO: BusinessSpec = {
   bookingsToday: true,
 };
 
-// Cada cancha con los arriendos que ofrece (por nombre)
-const FUTBOLITO = ['Futbolito 1 hora', 'Futbolito 1 hora y media'];
-const COURT_RENTALS: [string, string[]][] = [
-  ...[1, 2, 3, 4, 5, 6].map((n): [string, string[]] => [`Cancha ${n}`, FUTBOLITO]),
-  ['Cancha 7 (techada)', FUTBOLITO],
-  ['Cancha 8 (techada)', FUTBOLITO],
-  ['Cancha 9 (fútbol 7)', ['Fútbol 7 1 hora']],
-  ['Cancha 10 (fútbol 7)', ['Fútbol 7 1 hora']],
-];
-
-// nombre, categoría, minutos y precio
-const RENTALS: [string, string, number, number][] = [
-  ['Futbolito 1 hora', 'Futbolito', 60, 30000],
-  ['Futbolito 1 hora y media', 'Futbolito', 90, 42000],
-  ['Fútbol 7 1 hora', 'Fútbol 7', 60, 45000],
+// Un solo arriendo, el de futbolito, que ofrecen todas las canchas: así la
+// página pública muestra lo justo para que un club la vea de un vistazo
+const RENTAL = 'Arriendo de cancha de futbolito';
+const COURT_NAMES = [
+  ...[1, 2, 3, 4, 5, 6].map((n) => `Cancha ${n}`),
+  'Cancha 7 (techada)',
+  'Cancha 8 (techada)',
+  'Cancha 9',
+  'Cancha 10',
 ];
 
 // Lo que se lleva con la cancha (docs/plan-productos.md): se arrienda, pero es
@@ -60,7 +54,6 @@ const RENTALS: [string, string, number, number][] = [
 // cuando la página pública los ofrezca (PR 2e del plan)
 const EXTRAS: [string, number, string][] = [
   ['Arriendo de pelota', 2000, 'Se entrega al llegar y se devuelve al terminar'],
-  ['Arriendo de petos', 3000, 'Juego de 7 petos'],
 ];
 
 export async function createCourtsBusiness(
@@ -121,13 +114,16 @@ export async function createCourtsBusiness(
     });
   }
 
-  const serviceIds = new Map<string, string>();
-  for (const [position, [name, category, durationMin, price]] of RENTALS.entries()) {
-    const { id } = await prisma.service.create({
-      data: { name, category, durationMin, price, position, businessId },
-    });
-    serviceIds.set(name, id);
-  }
+  const { id: serviceId } = await prisma.service.create({
+    data: {
+      name: RENTAL,
+      description: 'Pasto sintético, 5 contra 5',
+      durationMin: 60,
+      price: 30000,
+      position: 0,
+      businessId,
+    },
+  });
 
   await prisma.product.createMany({
     data: EXTRAS.map(([name, price, description], position) => ({
@@ -142,16 +138,14 @@ export async function createCourtsBusiness(
 
   // Todos los días de 09:00 a 23:00 (todavía no se puede cerrar pasada la
   // medianoche: docs/tipos-de-negocio.md, "Fuera del rubro")
-  const courts: { memberId: string; rental: string }[] = [];
-  for (const [displayName, rentals] of COURT_RENTALS) {
+  const courts: string[] = [];
+  for (const displayName of COURT_NAMES) {
     const { id: memberId } = await prisma.member.create({
       data: {
         role: 'STAFF',
         displayName,
         businessId,
-        services: {
-          create: rentals.map((name) => ({ serviceId: serviceIds.get(name)! })),
-        },
+        services: { create: { serviceId } },
       },
     });
     await prisma.workingHours.createMany({
@@ -162,8 +156,7 @@ export async function createCourtsBusiness(
         memberId,
       })),
     });
-    // Las reservas son del arriendo de 1 hora de cada cancha
-    courts.push({ memberId, rental: rentals[0] });
+    courts.push(memberId);
   }
 
   // nombre y correo de quien arrienda (ficticios)
@@ -190,7 +183,7 @@ export async function createCourtsBusiness(
   const hours = [16, 17, 18, 19, 20, 21, 22];
   for (let offset = -1; offset <= 4; offset++) {
     const day = today.plus({ days: offset });
-    for (const [i, court] of courts.entries()) {
+    for (const [i, memberId] of courts.entries()) {
       for (const hour of hours) {
         const seed = (i * 7 + hour * 3 + offset * 5) % 10;
         // En la noche se ocupa 7 de cada 10; en la tarde, 3 de cada 10
@@ -204,10 +197,10 @@ export async function createCourtsBusiness(
             endsAt: start.plus({ hours: 1 }).toJSDate(),
             status,
             businessId,
-            memberId: court.memberId,
+            memberId,
             customerId: customers[(i + hour + offset + 8) % customers.length].id,
             items: {
-              create: { serviceId: serviceIds.get(court.rental)!, position: 0 },
+              create: { serviceId, position: 0 },
             },
           },
         });
