@@ -31,6 +31,7 @@ const config: Config = {
   ],
   coverageDirectory: './coverage',
   testEnvironment: 'node',
+  setupFiles: ['<rootDir>/test/quiet-logs.ts'],
 };
 
 export default config;

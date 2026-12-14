@@ -3,6 +3,7 @@
   "rootDir": "..",
   "testRegex": "src/.*\\.int-spec\\.ts$",
   "testEnvironment": "node",
+  "setupFiles": ["<rootDir>/test/quiet-logs.ts"],
   "extensionsToTreatAsEsm": [".ts"],
   "transform": {
     "^.+\\.ts$": [
