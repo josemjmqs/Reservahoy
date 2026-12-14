@@ -25,3 +25,16 @@ export type CustomerLookup = {
   bookings: number;
   upcoming: number;
 };
+
+// GET /customers/lookup-by-phone (docs/plan-reservas-panel.md, PR 3a): el
+// teléfono se compara por su clave, solo los dígitos, sin ceros adelante y sin
+// el 56 de un número chileno completo, y pide al menos MIN_PHONE_DIGITS. Igual
+// que backend/src/customers/phone.ts (shared-rules.spec.ts)
+export const MIN_PHONE_DIGITS = 8;
+
+export function phoneKey(phone: string): string {
+  const digits = phone.replace(/[^0-9]/g, "").replace(/^0+/, "");
+  return digits.length === 11 && digits.startsWith("56")
+    ? digits.slice(2)
+    : digits;
+}

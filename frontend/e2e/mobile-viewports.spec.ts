@@ -302,7 +302,7 @@ for (const width of WIDTHS) {
       // Datos de un cliente: el de la reserva de prueba tiene una por venir,
       // así que el diálogo de borrar solo pide cancelarla antes (no borra nada)
       const customerData = page.getByRole("region", { name: "Datos de un cliente" });
-      await customerData.getByLabel("Correo del cliente").fill(`e2e-celulares-${run}@ejemplo.cl`);
+      await customerData.getByLabel("Correo o teléfono del cliente").fill(`e2e-celulares-${run}@ejemplo.cl`);
       await customerData.getByRole("button", { name: "Buscar" }).click();
       await expect(customerData).toContainText(customer);
       await check(page, "Datos de un cliente");

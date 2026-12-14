@@ -1,4 +1,5 @@
 import {
+  BadRequestException,
   ConflictException,
   Injectable,
   NotFoundException,
@@ -6,12 +7,26 @@ import {
 import { assertOwner, getMembership } from '../auth/membership';
 import { PrismaService } from '../prisma/prisma.service';
 import { ERASED_NAME, erasedEmail, isErasedEmail } from './erased';
+import { MIN_PHONE_DIGITS, phoneKey } from './phone';
 
 // Los datos de un cliente (docs/plan-borrado.md, PR 2): el negocio es el
 // responsable y atiende sus pedidos (acceso, borrado). Solo un dueño
 const ACTIVE = ['PENDING', 'CONFIRMED'] as const;
 
 const forbidden = 'Solo un dueño puede ver o borrar los datos de un cliente';
+
+// Lo que se muestra de un cliente al buscarlo
+const CUSTOMER_FIELDS = {
+  id: true,
+  name: true,
+  email: true,
+  phone: true,
+  createdAt: true,
+} as const;
+
+// Por teléfono pueden ser varios (sin correo, cada reserva anotada desde el
+// panel es un cliente nuevo); más que esto es que el número es de otro
+export const PHONE_LOOKUP_LIMIT = 20;
 
 @Injectable()
 export class CustomersService {
@@ -26,28 +41,75 @@ export class CustomersService {
       where: {
         businessId_email: { businessId: membership.businessId, email },
       },
-      select: {
-        id: true,
-        name: true,
-        email: true,
-        phone: true,
-        createdAt: true,
-      },
+      select: CUSTOMER_FIELDS,
     });
     if (!customer || isErasedEmail(customer.email)) {
       throw new NotFoundException('No hay un cliente con ese correo');
     }
-    const [bookings, upcoming] = await Promise.all([
-      this.prisma.booking.count({ where: { customerId: customer.id } }),
-      this.prisma.booking.count({
+    const [found] = await this.withBookings([customer]);
+    return found;
+  }
+
+  // Los clientes del negocio con ese teléfono, escrito de cualquier forma
+  // (phoneKey), los más nuevos primero, con sus reservas como lookup. Una lista,
+  // vacía si no hay ninguno: sin correo, la misma persona puede ser varios
+  // clientes. Uno borrado no aparece (queda sin teléfono)
+  async lookupByPhone(userId: string, phone: string) {
+    const membership = await getMembership(this.prisma, userId);
+    assertOwner(membership, forbidden);
+    const key = phoneKey(phone);
+    if (key.length < MIN_PHONE_DIGITS) {
+      throw new BadRequestException(
+        `Escribe al menos ${MIN_PHONE_DIGITS} dígitos del teléfono`,
+      );
+    }
+    // La clave de phoneKey, calculada en la base
+    const rows = await this.prisma.$queryRaw<{ id: string }[]>`
+      SELECT id FROM (
+        SELECT id, "createdAt",
+          ltrim(regexp_replace(phone, '[^0-9]', '', 'g'), '0') AS digits
+        FROM "Customer"
+        WHERE "businessId" = ${membership.businessId} AND phone IS NOT NULL
+      ) c
+      WHERE CASE WHEN length(digits) = 11 AND digits LIKE '56%'
+        THEN substr(digits, 3) ELSE digits END = ${key}
+      ORDER BY "createdAt" DESC, id
+      LIMIT ${PHONE_LOOKUP_LIMIT}`;
+    if (!rows.length) return [];
+    const customers = await this.prisma.customer.findMany({
+      where: { id: { in: rows.map((r) => r.id) } },
+      select: CUSTOMER_FIELDS,
+      orderBy: [{ createdAt: 'desc' }, { id: 'asc' }],
+    });
+    return this.withBookings(customers.filter((c) => !isErasedEmail(c.email)));
+  }
+
+  // Cada cliente con cuántas reservas tiene y cuántas por venir
+  private async withBookings<T extends { id: string }>(customers: T[]) {
+    const ids = customers.map((c) => c.id);
+    const [all, upcoming] = await Promise.all([
+      this.prisma.booking.groupBy({
+        by: ['customerId'],
+        where: { customerId: { in: ids } },
+        _count: { _all: true },
+      }),
+      this.prisma.booking.groupBy({
+        by: ['customerId'],
         where: {
-          customerId: customer.id,
+          customerId: { in: ids },
           status: { in: [...ACTIVE] },
           startsAt: { gte: new Date() },
         },
+        _count: { _all: true },
       }),
     ]);
-    return { ...customer, bookings, upcoming };
+    const count = (rows: typeof all, id: string) =>
+      rows.find((r) => r.customerId === id)?._count._all ?? 0;
+    return customers.map((c) => ({
+      ...c,
+      bookings: count(all, c.id),
+      upcoming: count(upcoming, c.id),
+    }));
   }
 
   // Borra los datos del cliente y conserva sus reservas y pagos sin ellos: el
