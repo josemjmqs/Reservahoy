@@ -387,6 +387,7 @@ describe('servicios y equipo para un profesional', () => {
     await forbidden(members.create(anaUserId, { displayName: 'Intrusa' }));
     await forbidden(members.update(anaUserId, betoId, { active: false }));
     await forbidden(members.update(anaUserId, anaId, { displayName: 'Ana 2' }));
+    await forbidden(members.remove(anaUserId, betoId));
     expect(await prisma.member.count({ where: { businessId } })).toBe(3);
   });
 

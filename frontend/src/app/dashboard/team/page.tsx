@@ -197,6 +197,22 @@ export default function TeamPage() {
     }
   }
 
+  // Lo agregado por error: no tiene cuenta ni reservas que perder, pero se
+  // confirma igual (no se puede deshacer)
+  async function remove(m: TeamMember) {
+    if (!confirm(`¿Eliminar a ${m.displayName}? No se puede deshacer.`)) return;
+    setError('');
+    setNotice('');
+    try {
+      await api(`/members/${m.id}`, { method: 'DELETE' });
+      if (editingId === m.id) setEditingId(null);
+      if (invitingId === m.id) setInvitingId(null);
+      await load();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Error inesperado');
+    }
+  }
+
   const attending = members.filter((m) => m.bookable);
   const others = members.filter((m) => !m.bookable);
 
@@ -218,23 +234,27 @@ export default function TeamPage() {
             />
           </Field>
           {/* Pasar a alguien entre los dos bloques: quien no atiende
-             conserva sus servicios y su horario por si vuelve */}
-          <label className="flex items-start gap-2 text-sm">
-            <input
-              type="checkbox"
-              className="mt-0.5 accent-indigo-600"
-              checked={editBookable}
-              onChange={(e) => setEditBookable(e.target.checked)}
-            />
-            <span>
-              <span className="font-medium text-gray-700">
-                {v.bookableToggle}
+             conserva sus servicios y su horario por si vuelve. En canchas
+             no (kindFeatures): una anotada en el bloque equivocado se
+             elimina y se agrega en el suyo */}
+          {features.changeBookable && (
+            <label className="flex items-start gap-2 text-sm">
+              <input
+                type="checkbox"
+                className="mt-0.5 accent-indigo-600"
+                checked={editBookable}
+                onChange={(e) => setEditBookable(e.target.checked)}
+              />
+              <span>
+                <span className="font-medium text-gray-700">
+                  {v.bookableToggle}
+                </span>
+                <span className="block text-gray-500">
+                  Aparece para reservar en tu página.
+                </span>
               </span>
-              <span className="block text-gray-500">
-                Aparece para reservar en tu página.
-              </span>
-            </span>
-          </label>
+            </label>
+          )}
           <div hidden={!editBookable}>
             <p className="mb-1 text-sm font-medium text-gray-700">
               {v.memberServices}
@@ -374,7 +394,7 @@ export default function TeamPage() {
              lugar en todas las tarjetas y lejos de los botones de uso
              frecuente. Desde sm, al lado de los demás */}
           {!isMe(m) && (
-            <div className="w-full sm:w-auto">
+            <div className="flex w-full flex-wrap gap-2 sm:w-auto">
               <Button
                 variant={m.active ? 'danger' : 'secondary'}
                 className={ACTION}
@@ -382,6 +402,17 @@ export default function TeamPage() {
               >
                 {m.active ? 'Desactivar' : 'Activar'}
               </Button>
+              {/* Solo quien nunca tuvo cuenta ni reservas: lo agregado por
+                 error. Con historial se desactiva */}
+              {m.deletable && (
+                <Button
+                  variant="danger"
+                  className={ACTION}
+                  onClick={() => remove(m)}
+                >
+                  Eliminar
+                </Button>
+              )}
             </div>
           )}
         </div>

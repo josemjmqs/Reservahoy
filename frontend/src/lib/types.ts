@@ -205,6 +205,9 @@ export interface TeamMember {
   // role: con qué rol queda al aceptar (opcional: un backend anterior no lo
   // manda; sin él, dueño)
   invitation?: { email: string; expiresAt: string; role?: InviteRole } | null;
+  // Solo para el dueño: si se puede eliminar (sin cuenta, invitación vigente
+  // ni reservas). Un backend anterior no lo manda: sin él, no se ofrece
+  deletable?: boolean;
 }
 
 // GET /auth/me: la cuenta y su membresía activa (sin ella responde 403)

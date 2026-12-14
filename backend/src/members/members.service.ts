@@ -2,8 +2,9 @@ import {
   Injectable,
   NotFoundException,
   BadRequestException,
+  ConflictException,
 } from '@nestjs/common';
-import type { Prisma } from '@prisma/client';
+import { Prisma } from '@prisma/client';
 import { assertOwner, getMembership, isOwner } from '../auth/membership';
 import { kindFeatures } from '../business/kind-features';
 import { pendingInvitation } from '../invitations/invitations.service';
@@ -26,7 +27,9 @@ export class MembersService {
 
   // Cada miembro con su estado de cuenta: 'active' (tiene cuenta), 'invited'
   // (invitación vigente) o 'none'. El correo invitado y su vencimiento solo los
-  // ve el dueño: un profesional no ve el correo de un compañero
+  // ve el dueño: un profesional no ve el correo de un compañero. También solo
+  // para el dueño, deletable: si se lo puede eliminar (sin cuenta, invitación
+  // vigente ni reservas, la misma regla que remove)
   async list(userId: string) {
     const m = await getMembership(this.prisma, userId);
     const members = await this.prisma.member.findMany({
@@ -46,17 +49,24 @@ export class MembersService {
           take: 1,
           select: { email: true, expiresAt: true, role: true },
         },
+        _count: { select: { bookings: true } },
       },
     });
     const owner = isOwner(m);
-    return members.map(({ userId: accountId, invitations, ...member }) => {
-      const invitation = accountId ? null : (invitations[0] ?? null);
-      return {
-        ...member,
-        account: accountId ? 'active' : invitation ? 'invited' : 'none',
-        ...(owner && { invitation }),
-      };
-    });
+    return members.map(
+      ({ userId: accountId, invitations, _count, ...member }) => {
+        const invitation = accountId ? null : (invitations[0] ?? null);
+        const account = accountId ? 'active' : invitation ? 'invited' : 'none';
+        return {
+          ...member,
+          account,
+          ...(owner && {
+            invitation,
+            deletable: account === 'none' && _count.bookings === 0,
+          }),
+        };
+      },
+    );
   }
 
   async create(userId: string, dto: CreateMemberDto) {
@@ -133,10 +143,38 @@ export class MembersService {
     const { businessId } = m;
     const member = await this.prisma.member.findFirst({
       where: { id, businessId },
+      include: {
+        business: { select: { kind: true } },
+        invitations: {
+          where: { ...pendingInvitation(), role: 'RECEPTION' },
+          take: 1,
+          select: { id: true },
+        },
+      },
     });
     if (!member) throw new NotFoundException('Profesional no encontrado');
 
     if (dto.serviceIds) await this.assertServices(businessId, dto.serviceIds);
+
+    if (dto.bookable !== undefined && dto.bookable !== member.bookable) {
+      // En canchas una persona no se vuelve cancha ni al revés: la anotada en
+      // el bloque equivocado se elimina y se agrega en el suyo
+      if (!kindFeatures(member.business.kind).changeBookable) {
+        throw new BadRequestException(
+          'En este negocio no se puede cambiar de bloque: elimínalo y agrégalo en el que corresponde',
+        );
+      }
+      // Recepción no atiende (la misma regla que al invitar): ni quien ya
+      // entró como recepción ni quien tiene una invitación vigente como tal
+      if (
+        dto.bookable &&
+        (member.role === 'RECEPTION' || member.invitations.length)
+      ) {
+        throw new BadRequestException(
+          'Recepción es para alguien que no atiende clientes',
+        );
+      }
+    }
 
     // El dueño no puede desactivarse a sí mismo
     if (dto.active === false && member.userId === userId) {
@@ -172,6 +210,64 @@ export class MembersService {
         select: { id: true, displayName: true, active: true, bookable: true },
       });
     });
+  }
+
+  // Eliminar a alguien agregado por error (una cancha anotada como persona, un
+  // nombre mal escrito). Solo si nunca tuvo cuenta ni reservas y no tiene una
+  // invitación vigente: con cuenta o historial se desactiva, para no perder
+  // sus reservas ni dejar un enlace de invitación que no lleva a nadie. Se va
+  // con su horario, sus servicios, sus bloqueos y sus invitaciones anteriores
+  async remove(userId: string, id: string) {
+    const m = await getMembership(this.prisma, userId);
+    assertOwner(m);
+    const { businessId } = m;
+    const member = await this.prisma.member.findFirst({
+      where: { id, businessId },
+      select: {
+        userId: true,
+        invitations: {
+          where: pendingInvitation(),
+          take: 1,
+          select: { id: true },
+        },
+        _count: { select: { bookings: true } },
+      },
+    });
+    if (!member) throw new NotFoundException('Profesional no encontrado');
+    if (member.userId || member.invitations.length) {
+      throw new ConflictException(
+        'Tiene una cuenta o una invitación: desactívalo en vez de eliminarlo',
+      );
+    }
+    if (member._count.bookings) {
+      throw new ConflictException(
+        'Tiene reservas: desactívalo en vez de eliminarlo',
+      );
+    }
+    try {
+      await this.prisma.$transaction([
+        // Los bloqueos guardan el memberId sin relación: se borran a mano
+        this.prisma.timeBlock.deleteMany({
+          where: { businessId, memberId: id },
+        }),
+        this.prisma.workingHours.deleteMany({ where: { memberId: id } }),
+        // Sus servicios e invitaciones se borran en cascada
+        this.prisma.member.delete({ where: { id } }),
+      ]);
+      return { id };
+    } catch (e) {
+      // Una reserva que entró entre la revisión y el borrado: la llave de
+      // Booking.memberId no deja borrarlo
+      if (
+        e instanceof Prisma.PrismaClientKnownRequestError &&
+        e.code === 'P2003'
+      ) {
+        throw new ConflictException(
+          'Tiene reservas: desactívalo en vez de eliminarlo',
+        );
+      }
+      throw e;
+    }
   }
 
   // Al desactivar a alguien se le quita el acceso al instante: se cierran sus

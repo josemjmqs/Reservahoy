@@ -310,6 +310,7 @@ describe('lo que es solo del dueño', () => {
     );
     await forbidden(members.create(ritaUserId, { displayName: 'Intrusa' }));
     await forbidden(members.update(ritaUserId, anaId, { active: false }));
+    await forbidden(members.remove(ritaUserId, anaId));
   });
 
   // Que a nadie se le ocurra subirse de rol desde recepción

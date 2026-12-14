@@ -49,9 +49,9 @@ test.afterAll(async () => {
 const bookableOf = async (name: string) =>
   (await (await owner.get("/members")).json()).find(
     (m: { displayName: string }) => m.displayName === name,
-  ).bookable;
+  )?.bookable;
 
-test("en canchas, el dueño va en Personas con acceso y las canchas arriba", async ({
+test("en canchas, el dueño va en Personas con acceso, las canchas arriba y nadie cambia de bloque", async ({
   page,
 }) => {
   await page.context().addCookies((await owner.storageState()).cookies);
@@ -91,32 +91,51 @@ test("en canchas, el dueño va en Personas con acceso y las canchas arriba", asy
   await expect(person.getByRole("link", { name: "Horario" })).toHaveCount(0);
   expect(await bookableOf("Encargada")).toBe(false);
 
-  // Al editar, la cancha pasa al otro bloque y vuelve; sin atender no se
-  // eligen arriendos
+  // En canchas nadie cambia de bloque al editar (kindFeatures): sin "Es una
+  // cancha", y la cancha sigue con sus arriendos
   await court.getByRole("button", { name: "Editar" }).click();
   const form = page
     .getByRole("listitem")
-    .filter({ has: page.getByLabel("Es una cancha") });
+    .filter({ has: page.getByRole("button", { name: "Guardar" }) });
   await expect(form.getByText("Arriendos que ofrece")).toBeVisible();
-  await form.getByLabel("Es una cancha").uncheck();
+  await expect(form.getByLabel("Es una cancha")).toHaveCount(0);
+  await form.getByRole("button", { name: "Cancelar" }).click();
+  await person.getByRole("button", { name: "Editar" }).click();
+  await expect(form.getByLabel("Nombre")).toHaveValue("Encargada");
+  await expect(form.getByLabel("Es una cancha")).toHaveCount(0);
   await expect(form.getByText("Arriendos que ofrece")).toBeHidden();
-  await form.getByRole("button", { name: "Guardar" }).click();
-  await expect(
-    people.getByRole("listitem").filter({ hasText: "Cancha 1" }),
-  ).toBeVisible();
-  expect(await bookableOf("Cancha 1")).toBe(false);
+  await form.getByRole("button", { name: "Cancelar" }).click();
+  // Y el backend tampoco lo deja (400)
+  const encargada = (await (await owner.get("/members")).json()).find(
+    (m: { displayName: string }) => m.displayName === "Encargada",
+  );
+  expect(
+    (
+      await owner.patch(`/members/${encargada.id}`, {
+        data: { bookable: true },
+      })
+    ).status(),
+  ).toBe(400);
 
-  await people
-    .getByRole("listitem")
-    .filter({ hasText: "Cancha 1" })
-    .getByRole("button", { name: "Editar" })
-    .click();
-  await page.getByLabel("Es una cancha").check();
-  await page.getByRole("button", { name: "Guardar" }).click();
+  // Una cancha anotada por error como persona: se elimina y se agrega arriba
+  await people.getByLabel("Nombre de la persona").fill("Cancha 2");
+  await people.getByRole("button", { name: "Agregar" }).click();
+  const mistake = people.getByRole("listitem").filter({ hasText: "Cancha 2" });
+  // Al dueño (tiene cuenta) no se lo puede eliminar
+  await expect(me.getByRole("button", { name: "Eliminar" })).toHaveCount(0);
+  page.once("dialog", (d) => {
+    expect(d.message()).toBe("¿Eliminar a Cancha 2? No se puede deshacer.");
+    void d.accept();
+  });
+  await mistake.getByRole("button", { name: "Eliminar" }).click();
+  await expect(mistake).toHaveCount(0);
+  expect(await bookableOf("Cancha 2")).toBeUndefined();
+  await page.getByLabel("Ej. Cancha 1").fill("Cancha 2");
+  await page.getByRole("button", { name: "Agregar" }).first().click();
   await expect(
-    courts.getByRole("listitem").filter({ hasText: "Cancha 1" }),
+    courts.getByRole("listitem").filter({ hasText: "Cancha 2" }),
   ).toBeVisible();
-  expect(await bookableOf("Cancha 1")).toBe(true);
+  expect(await bookableOf("Cancha 2")).toBe(true);
 });
 
 test("si todos atienden, el bloque de quienes no atienden no aparece", async ({
@@ -147,4 +166,7 @@ test("si todos atienden, el bloque de quienes no atienden no aparece", async ({
   await expect(page.getByRole("heading", { name: "No atienden" })).toHaveCount(
     0,
   );
+  // Fuera de canchas sí se cambia de bloque al editar (kindFeatures)
+  await page.getByRole("button", { name: "Editar" }).first().click();
+  await expect(page.getByLabel("Atiende clientes")).toBeChecked();
 });

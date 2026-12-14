@@ -1,4 +1,9 @@
-import { BadRequestException, NotFoundException } from '@nestjs/common';
+import { jest } from '@jest/globals'; // en modo ESM, jest no es global
+import {
+  BadRequestException,
+  ConflictException,
+  NotFoundException,
+} from '@nestjs/common';
 import { PrismaClient } from '@prisma/client';
 import type { PrismaService } from '../prisma/prisma.service';
 import { MembersService } from './members.service';
@@ -54,6 +59,8 @@ beforeAll(async () => {
 
 afterAll(async () => {
   const ids = [businessId, otherBusinessId];
+  await prisma.booking.deleteMany({ where: { businessId: { in: ids } } });
+  await prisma.customer.deleteMany({ where: { businessId: { in: ids } } });
   await prisma.workingHours.deleteMany({
     where: { member: { businessId: { in: ids } } },
   });
@@ -378,6 +385,251 @@ describe('MembersService', () => {
         where: { member: { businessId } },
       });
     }
+  });
+
+  it('en canchas nadie cambia de bloque: una persona no se vuelve cancha', async () => {
+    const court = await members.create(ownerUserId, { displayName: 'C1' });
+    const person = await members.create(ownerUserId, {
+      displayName: 'Persona',
+      bookable: false,
+    });
+    await prisma.business.update({
+      where: { id: businessId },
+      data: { kind: 'COURTS' },
+    });
+    try {
+      await expect(
+        members.update(ownerUserId, person.id, { bookable: true }),
+      ).rejects.toBeInstanceOf(BadRequestException);
+      await expect(
+        members.update(ownerUserId, court.id, { bookable: false }),
+      ).rejects.toBeInstanceOf(BadRequestException);
+      // Mandar el mismo valor, o no mandarlo, sí: el resto se edita igual
+      expect(
+        await members.update(ownerUserId, person.id, {
+          displayName: 'Encargado',
+          bookable: false,
+        }),
+      ).toMatchObject({ displayName: 'Encargado', bookable: false });
+      expect(
+        await members.update(ownerUserId, court.id, {
+          displayName: 'Cancha A',
+        }),
+      ).toMatchObject({ displayName: 'Cancha A', bookable: true });
+    } finally {
+      await prisma.business.update({
+        where: { id: businessId },
+        data: { kind: 'OTHER' },
+      });
+    }
+  });
+
+  it('recepción no pasa a atender, ni con una invitación vigente como recepción', async () => {
+    const rita = await members.create(ownerUserId, {
+      displayName: 'Rita',
+      bookable: false,
+    });
+    await prisma.member.update({
+      where: { id: rita.id },
+      data: { role: 'RECEPTION' },
+    });
+    await expect(
+      members.update(ownerUserId, rita.id, { bookable: true }),
+    ).rejects.toBeInstanceOf(BadRequestException);
+
+    const invited = await members.create(ownerUserId, {
+      displayName: 'Invitada',
+      bookable: false,
+    });
+    const invitation = await prisma.memberInvitation.create({
+      data: {
+        memberId: invited.id,
+        email: `invitada-${run}@test.local`,
+        tokenHash: `hash-invitada-${run}`,
+        expiresAt: new Date(Date.now() + 86_400_000),
+        role: 'RECEPTION',
+      },
+    });
+    await expect(
+      members.update(ownerUserId, invited.id, { bookable: true }),
+    ).rejects.toBeInstanceOf(BadRequestException);
+    // Invitada como dueña (o con la de recepción anulada) sí puede atender
+    await prisma.memberInvitation.update({
+      where: { id: invitation.id },
+      data: { role: 'OWNER' },
+    });
+    expect(
+      (await members.update(ownerUserId, invited.id, { bookable: true }))
+        .bookable,
+    ).toBe(true);
+  });
+
+  describe('eliminar', () => {
+    const deletableOf = async (id: string) =>
+      (await members.list(ownerUserId)).find((m) => m.id === id)!.deletable;
+
+    it('se lleva su horario, servicios, bloqueos e invitaciones anteriores', async () => {
+      const { id } = await members.create(ownerUserId, {
+        displayName: 'Por error',
+        serviceIds: [corte],
+      });
+      await prisma.workingHours.create({
+        data: { memberId: id, weekday: 1, opensAt: '09:00', closesAt: '18:00' },
+      });
+      const block = await prisma.timeBlock.create({
+        data: {
+          businessId,
+          memberId: id,
+          startsAt: new Date(),
+          endsAt: new Date(Date.now() + 3_600_000),
+        },
+      });
+      // Un bloqueo de todo el negocio no es suyo: se queda
+      const businessBlock = await prisma.timeBlock.create({
+        data: {
+          businessId,
+          startsAt: new Date(),
+          endsAt: new Date(Date.now() + 3_600_000),
+        },
+      });
+      // Una invitación vencida no cuenta como vigente
+      await prisma.memberInvitation.create({
+        data: {
+          memberId: id,
+          email: `vencida-${run}@test.local`,
+          tokenHash: `hash-vencida-${run}`,
+          expiresAt: new Date(Date.now() - 1000),
+        },
+      });
+      expect(await deletableOf(id)).toBe(true);
+
+      expect(await members.remove(ownerUserId, id)).toEqual({ id });
+      expect(await prisma.member.count({ where: { id } })).toBe(0);
+      expect(await prisma.timeBlock.count({ where: { id: block.id } })).toBe(0);
+      expect(
+        await prisma.timeBlock.count({ where: { id: businessBlock.id } }),
+      ).toBe(1);
+      expect(await prisma.workingHours.count({ where: { memberId: id } })).toBe(
+        0,
+      );
+      expect(
+        await prisma.memberService.count({ where: { memberId: id } }),
+      ).toBe(0);
+      expect(
+        await prisma.memberInvitation.count({ where: { memberId: id } }),
+      ).toBe(0);
+      await prisma.timeBlock.delete({ where: { id: businessBlock.id } });
+    });
+
+    it('también uno inactivo o que no atiende', async () => {
+      const person = await members.create(ownerUserId, {
+        displayName: 'Persona por error',
+        bookable: false,
+      });
+      await members.update(ownerUserId, person.id, { active: false });
+      await members.remove(ownerUserId, person.id);
+      expect(await prisma.member.count({ where: { id: person.id } })).toBe(0);
+    });
+
+    it('con cuenta, invitación vigente o reservas no: se desactiva', async () => {
+      // Con cuenta: la dueña misma
+      expect(await deletableOf(ownerMemberId)).toBe(false);
+      await expect(
+        members.remove(ownerUserId, ownerMemberId),
+      ).rejects.toBeInstanceOf(ConflictException);
+
+      const invited = await members.create(ownerUserId, {
+        displayName: 'Con invitación',
+      });
+      await prisma.memberInvitation.create({
+        data: {
+          memberId: invited.id,
+          email: `con-invitacion-${run}@test.local`,
+          tokenHash: `hash-con-invitacion-${run}`,
+          expiresAt: new Date(Date.now() + 86_400_000),
+        },
+      });
+      expect(await deletableOf(invited.id)).toBe(false);
+      await expect(
+        members.remove(ownerUserId, invited.id),
+      ).rejects.toBeInstanceOf(ConflictException);
+
+      // Con una reserva, aunque esté cancelada: es su historial
+      const booked = await members.create(ownerUserId, {
+        displayName: 'Con reservas',
+      });
+      const customer = await prisma.customer.create({
+        data: { businessId, name: 'Cliente', phone: '+56911111111' },
+      });
+      await prisma.booking.create({
+        data: {
+          businessId,
+          memberId: booked.id,
+          customerId: customer.id,
+          startsAt: new Date('2026-01-05T13:00:00Z'),
+          endsAt: new Date('2026-01-05T13:30:00Z'),
+          status: 'CANCELLED',
+        },
+      });
+      expect(await deletableOf(booked.id)).toBe(false);
+      await expect(
+        members.remove(ownerUserId, booked.id),
+      ).rejects.toBeInstanceOf(ConflictException);
+      expect(
+        await prisma.member.count({
+          where: { id: { in: [ownerMemberId, invited.id, booked.id] } },
+        }),
+      ).toBe(3);
+
+      // Una reserva que entra entre la revisión y el borrado: la llave de la
+      // reserva no deja borrarlo, responde lo mismo y no borra nada a medias
+      await prisma.workingHours.create({
+        data: {
+          memberId: booked.id,
+          weekday: 2,
+          opensAt: '09:00',
+          closesAt: '18:00',
+        },
+      });
+      // La primera búsqueda es la membresía de la dueña; la segunda, el miembro
+      const findFirst = prisma.member.findFirst.bind(prisma.member);
+      const spy = jest
+        .spyOn(prisma.member, 'findFirst')
+        .mockImplementationOnce(findFirst as never)
+        .mockResolvedValueOnce({
+          userId: null,
+          invitations: [],
+          _count: { bookings: 0 },
+        } as never);
+      try {
+        await expect(
+          members.remove(ownerUserId, booked.id),
+        ).rejects.toBeInstanceOf(ConflictException);
+      } finally {
+        spy.mockRestore();
+      }
+      expect(await prisma.member.count({ where: { id: booked.id } })).toBe(1);
+      expect(
+        await prisma.workingHours.count({ where: { memberId: booked.id } }),
+      ).toBe(1);
+    });
+
+    it('uno de otro negocio o que no existe responde 404', async () => {
+      const other = await prisma.member.create({
+        data: {
+          role: 'STAFF',
+          displayName: 'Ajeno',
+          businessId: otherBusinessId,
+        },
+      });
+      await expect(
+        members.remove(ownerUserId, other.id),
+      ).rejects.toBeInstanceOf(NotFoundException);
+      await expect(
+        members.remove(ownerUserId, 'no-existe'),
+      ).rejects.toBeInstanceOf(NotFoundException);
+      expect(await prisma.member.count({ where: { id: other.id } })).toBe(1);
+    });
   });
 
   it('un profesional que no existe responde 404', async () => {

@@ -30,6 +30,10 @@ export interface KindFeatures {
   // Si quien atiende y se agrega parte con el horario de los que ya atienden
   // (en canchas sí: la cancha nueva queda lista para arrendarse)
   copyHoursToNew: boolean;
+  // Si al editar se puede pasar a alguien entre los dos bloques de Equipo (en
+  // canchas no: una anotada en el bloque equivocado se elimina y se agrega en
+  // el suyo)
+  changeBookable: boolean;
 }
 
 const DEFAULT_FEATURES: KindFeatures = {
@@ -37,6 +41,7 @@ const DEFAULT_FEATURES: KindFeatures = {
   inviteBookable: true,
   totalDuration: true,
   copyHoursToNew: false,
+  changeBookable: true,
 };
 
 const FEATURES_BY_KIND: Partial<Record<BusinessKind, Partial<KindFeatures>>> = {
@@ -45,6 +50,7 @@ const FEATURES_BY_KIND: Partial<Record<BusinessKind, Partial<KindFeatures>>> = {
     inviteBookable: false,
     totalDuration: false,
     copyHoursToNew: true,
+    changeBookable: false,
   },
 };
 

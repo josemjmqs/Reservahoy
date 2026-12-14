@@ -386,6 +386,14 @@ const PANEL_ROUTES: Record<
     staff: 403,
     reception: 403,
   },
+  "DELETE /members/:id": {
+    // el profesional demo tiene cuenta y reservas: ni su dueño podría
+    // eliminarlo (409), así que queda intacto pase lo que pase
+    call: (c, a) => c.delete(`/members/${a.member}`),
+    other: 404,
+    staff: 403,
+    reception: 403,
+  },
   "POST /members/:id/invitation": {
     // invitar a un miembro de A: solo su dueño puede (no sale ningún correo)
     call: (c, a) =>

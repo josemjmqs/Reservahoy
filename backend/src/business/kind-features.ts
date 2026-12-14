@@ -22,6 +22,11 @@ export interface KindFeatures {
   // En canchas sí: suelen abrir todas a la misma hora, y una cancha sin
   // horario no se puede arrendar
   copyHoursToNew: boolean;
+  // Si al editar se puede pasar a alguien de quienes atienden a quienes no (y
+  // al revés). En canchas no: una persona no se vuelve cancha ni una cancha
+  // persona. Una anotada en el bloque equivocado se elimina (si nunca tuvo
+  // cuenta ni reservas: MembersService.remove) y se agrega en el suyo
+  changeBookable: boolean;
 }
 
 const DEFAULTS: KindFeatures = {
@@ -29,6 +34,7 @@ const DEFAULTS: KindFeatures = {
   inviteBookable: true,
   totalDuration: true,
   copyHoursToNew: false,
+  changeBookable: true,
 };
 
 const BY_KIND: Partial<Record<BusinessKind, Partial<KindFeatures>>> = {
@@ -37,6 +43,7 @@ const BY_KIND: Partial<Record<BusinessKind, Partial<KindFeatures>>> = {
     inviteBookable: false,
     totalDuration: false,
     copyHoursToNew: true,
+    changeBookable: false,
   },
 };
 

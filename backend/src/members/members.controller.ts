@@ -1,4 +1,14 @@
-import { Body, Controller, Get, Param, Patch, Post, Request, UseGuards } from '@nestjs/common';
+import {
+  Body,
+  Controller,
+  Delete,
+  Get,
+  Param,
+  Patch,
+  Post,
+  Request,
+  UseGuards,
+} from '@nestjs/common';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 import { MembersService } from './members.service';
 import { CreateMemberDto, UpdateMemberDto } from './dto/member.dto';
@@ -29,5 +39,11 @@ export class MembersController {
     @Body() dto: UpdateMemberDto,
   ) {
     return this.members.update(req.user.userId, id, dto);
+  }
+
+  // Solo a quien nunca tuvo cuenta ni reservas (MembersService.remove)
+  @Delete(':id')
+  remove(@Request() req: AuthenticatedRequest, @Param('id') id: string) {
+    return this.members.remove(req.user.userId, id);
   }
 }
