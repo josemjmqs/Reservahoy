@@ -17,9 +17,10 @@ import {
   AvailabilityService,
   blockFor,
 } from '../availability/availability.service';
-import { rolesWith } from '../auth/membership';
+import { getMembership, rolesWith, scopeMemberId } from '../auth/membership';
 import { PrismaService } from '../prisma/prisma.service';
 import { BookingProductDto, CreateBookingDto } from './dto/create-booking.dto';
+import { CreatePanelBookingDto } from './dto/create-panel-booking.dto';
 import { NotificationsService } from '../notifications/notifications.service';
 import { agendaDate } from '../agenda/agenda-day';
 import { businessHours } from '../agenda/business-hours';
@@ -132,30 +133,9 @@ export class BookingsService {
     }
 
     const startsAt = new Date(dto.startsAt);
-    // La hora puede ser de la jornada que abrió ese día o, de madrugada, de la
-    // del día anterior que pasa la medianoche (docs/plan-medianoche.md)
-    const local = DateTime.fromJSDate(startsAt, { zone: business.timezone });
-    const dates = [local.toISODate()!];
-    if (local.toFormat('HH:mm') < NEXT_DAY_CLOSE_MAX) {
-      dates.push(local.minus({ days: 1 }).toISODate()!);
-    }
-    const isFree = async (id: string) => {
-      for (const date of dates) {
-        const slots = await this.availability.slotsForMember(
-          id,
-          business.id,
-          business.timezone,
-          date,
-          durationMin,
-          stepMin,
-        );
-        if (slots.includes(startsAt.toISOString())) return true;
-      }
-      return false;
-    };
     let memberId: string | null = null;
     for (const c of dto.memberId ? candidates : shuffle(candidates)) {
-      if (await isFree(c.id)) {
+      if (await this.isFree(c.id, business, startsAt, durationMin, stepMin)) {
         memberId = c.id;
         break;
       }
@@ -263,6 +243,154 @@ export class BookingsService {
     return result;
   }
 
+  // Si `startsAt` es una de las horas libres del miembro: de la jornada que
+  // abrió ese día o, de madrugada, de la del día anterior que pasa la
+  // medianoche (docs/plan-medianoche.md). Las mismas horas que ofrece la
+  // página pública
+  private async isFree(
+    memberId: string,
+    business: { id: string; timezone: string },
+    startsAt: Date,
+    durationMin: number,
+    stepMin: number,
+  ): Promise<boolean> {
+    const local = DateTime.fromJSDate(startsAt, { zone: business.timezone });
+    const dates = [local.toISODate()!];
+    if (local.toFormat('HH:mm') < NEXT_DAY_CLOSE_MAX) {
+      dates.push(local.minus({ days: 1 }).toISODate()!);
+    }
+    for (const date of dates) {
+      const slots = await this.availability.slotsForMember(
+        memberId,
+        business.id,
+        business.timezone,
+        date,
+        durationMin,
+        stepMin,
+      );
+      if (slots.includes(startsAt.toISOString())) return true;
+    }
+    return false;
+  }
+
+  // Una reserva anotada desde la Agenda (docs/plan-reservas-panel.md): la que
+  // llegó por WhatsApp, por teléfono o en el mostrador. El dueño y recepción
+  // la anotan para cualquiera que atiende; el profesional, para sí (otra
+  // agenda, 404). En una de las horas libres de esa agenda, como en la página
+  // pública, pero confirmada y sin cobro (el negocio cobra como acordó con el
+  // cliente) y sin los límites de la página pública. El correo del cliente es
+  // opcional: con él, se le manda la confirmación con su enlace. Al equipo se
+  // le avisa como siempre, menos a quien la anotó
+  async createFromPanel(userId: string, dto: CreatePanelBookingDto) {
+    const m = await getMembership(this.prisma, userId);
+    const memberId = scopeMemberId(m, dto.memberId);
+    if (!memberId) throw new BadRequestException('Elige a quién reservar');
+    const member = await this.prisma.member.findFirst({
+      where: { id: memberId, businessId: m.businessId },
+      select: { active: true, bookable: true },
+    });
+    if (!member) throw new NotFoundException('Profesional no encontrado');
+    if (!member.active || !member.bookable) {
+      throw new ConflictException('No atiende clientes');
+    }
+
+    const business = await this.prisma.business.findUniqueOrThrow({
+      where: { id: m.businessId },
+      select: { id: true, name: true, timezone: true, address: true },
+    });
+    const services = await this.availability.resolveServices(
+      business.id,
+      dto.serviceIds,
+    );
+    // Que haga todos los servicios
+    const [candidate] = await this.availability.membersForServices(
+      business.id,
+      services.map((s) => s.id),
+      memberId,
+    );
+    if (!candidate) {
+      throw new ConflictException('Esa agenda no tiene todos esos servicios');
+    }
+    const { durationMin, stepMin } = blockFor(services);
+    const startsAt = new Date(dto.startsAt);
+    if (
+      !(await this.isFree(memberId, business, startsAt, durationMin, stepMin))
+    ) {
+      throw new ConflictException('Esa hora no está disponible');
+    }
+
+    let created: {
+      id: string;
+      startsAt: Date;
+      endsAt: Date;
+      manageToken: string;
+    };
+    try {
+      created = await this.prisma.$transaction(async (tx) => {
+        // Con correo, el mismo cliente que reservó en la página pública (se
+        // actualizan su nombre y teléfono, como allá); sin correo, uno nuevo
+        const customerData = { name: dto.name, phone: dto.phone };
+        const customer = dto.email
+          ? await tx.customer.upsert({
+              where: {
+                businessId_email: { businessId: business.id, email: dto.email },
+              },
+              update: customerData,
+              create: {
+                ...customerData,
+                email: dto.email,
+                businessId: business.id,
+              },
+            })
+          : await tx.customer.create({
+              data: { ...customerData, businessId: business.id },
+            });
+        return tx.booking.create({
+          data: {
+            startsAt,
+            endsAt: new Date(startsAt.getTime() + durationMin * 60000),
+            notes: dto.notes,
+            businessId: business.id,
+            memberId,
+            customerId: customer.id,
+            items: {
+              create: services.map((s, position) => ({
+                serviceId: s.id,
+                position,
+                price: s.price,
+              })),
+            },
+          },
+        });
+      });
+    } catch (e) {
+      if (this.isOverlap(e)) {
+        throw new ConflictException('Esa hora ya fue tomada');
+      }
+      throw e;
+    }
+
+    // Sin correo, NotificationsService no le escribe
+    void this.notifications.bookingConfirmed({
+      to: dto.email ?? null,
+      customerName: dto.name,
+      businessName: business.name,
+      serviceName: services.map((s) => s.name).join(' + '),
+      startsAt: created.startsAt,
+      timezone: business.timezone,
+      manageToken: created.manageToken,
+      businessAddress: business.address,
+    });
+    void this.notifyStaff(created.id, m.memberId);
+    return {
+      id: created.id,
+      startsAt: created.startsAt,
+      endsAt: created.endsAt,
+      status: 'CONFIRMED' as const,
+      memberId,
+    };
+  }
+
   // Productos sumados a la reserva, en el orden elegido, con el precio de
   // ahora: activos y del negocio (si no, 404, como un servicio). No dependen
   // del profesional ni cambian el bloque
@@ -333,8 +461,9 @@ export class BookingsService {
   // reserva, con ALL u OWN. ALL solo vale para quien tiene allBookingNotices:
   // un profesional no recibe datos de clientes de otros. El push no lleva
   // datos del cliente (newBookingPush).
+  // Quien la anotó desde el panel (exceptMemberId) ya lo sabe: a él no.
   // Nunca lanza: un fallo aquí no debe romper la reserva
-  async notifyStaff(bookingId: string): Promise<void> {
+  async notifyStaff(bookingId: string, exceptMemberId?: string): Promise<void> {
     try {
       const booking = await this.prisma.booking.findUniqueOrThrow({
         where: { id: bookingId },
@@ -357,6 +486,7 @@ export class BookingsService {
           businessId: booking.businessId,
           active: true,
           userId: { not: null },
+          ...(exceptMemberId && { NOT: { id: exceptMemberId } }),
           OR: [
             {
               role: { in: rolesWith('allBookingNotices') },

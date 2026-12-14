@@ -1,7 +1,9 @@
-import { ForbiddenException } from '@nestjs/common';
+import { ConflictException, ForbiddenException } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
 import { PrismaClient } from '@prisma/client';
 import { AgendaService } from '../agenda/agenda.service';
+import { AvailabilityService } from '../availability/availability.service';
+import { BookingsService } from '../bookings/bookings.service';
 import { BusinessService } from '../business/business.service';
 import { InvitationsService } from '../invitations/invitations.service';
 import { MembersService } from '../members/members.service';
@@ -10,6 +12,7 @@ import type {
   NotificationsService,
 } from '../notifications/notifications.service';
 import type { PrismaService } from '../prisma/prisma.service';
+import { noPush } from '../push/testing';
 import { ProductsService } from '../products/products.service';
 import { ServicesService } from '../services/services.service';
 import { SettingsService } from '../settings/settings.service';
@@ -29,6 +32,8 @@ const notifications = {
     cancelledEmails.push(data);
     return Promise.resolve();
   },
+  bookingConfirmed: () => Promise.resolve(),
+  newBookingForStaff: () => Promise.resolve(),
 } as unknown as NotificationsService;
 const settle = () => new Promise((r) => setTimeout(r, 300));
 // Sin R2: el rol se revisa antes que la subida (403, no 503)
@@ -44,6 +49,12 @@ const services = new ServicesService(db, storage);
 const products = new ProductsService(db, storage);
 const members = new MembersService(db);
 const settings = new SettingsService(db);
+const bookings = new BookingsService(
+  db,
+  new AvailabilityService(db, storage),
+  notifications,
+  noPush,
+);
 const business = new BusinessService(db, storage);
 const invitations = new InvitationsService(
   db,
@@ -312,5 +323,38 @@ describe('lo que es solo del dueño', () => {
       where: { id: ritaId },
     });
     expect(rita).toMatchObject({ role: 'RECEPTION', bookable: false });
+  });
+});
+
+// Reservas anotadas desde la Agenda (docs/plan-reservas-panel.md): un lunes a
+// las 10:00 de Santiago, dentro del horario de los dos
+describe('anotar una reserva, recepción', () => {
+  beforeAll(() =>
+    prisma.memberService.createMany({
+      data: [anaId, betoId].map((memberId) => ({ memberId, serviceId })),
+    }),
+  );
+
+  it('la anota en la agenda de cualquiera que atiende', async () => {
+    for (const memberId of [anaId, betoId]) {
+      const r = await bookings.createFromPanel(ritaUserId, {
+        serviceIds: [serviceId],
+        memberId,
+        startsAt: '2033-03-07T13:00:00Z',
+        name: 'Cliente por teléfono',
+      });
+      expect(r.memberId).toBe(memberId);
+    }
+  });
+
+  it('no en la suya: no atiende (409)', async () => {
+    await expect(
+      bookings.createFromPanel(ritaUserId, {
+        serviceIds: [serviceId],
+        memberId: ritaId,
+        startsAt: '2033-03-07T14:00:00Z',
+        name: 'Cliente',
+      }),
+    ).rejects.toBeInstanceOf(ConflictException);
   });
 });
