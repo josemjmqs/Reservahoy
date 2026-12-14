@@ -107,6 +107,12 @@ test("el panel de un negocio de canchas habla de canchas y arriendos", async ({
     page.getByRole("button", { name: "Nuevo arriendo" }),
   ).toBeVisible();
   await expect(page.getByText("60 min · $30.000")).toBeVisible();
+  // El arriendo tiene una sola duración, sin la duración total
+  // (kindFeatures.totalDuration)
+  await page.getByRole("button", { name: "Nuevo arriendo" }).click();
+  await expect(page.getByLabel("Duración (min)")).toHaveValue("30");
+  await expect(page.getByText(/Duración total/)).toHaveCount(0);
+  await expect(page.getByText(/Tiempo de atención/)).toHaveCount(0);
 });
 
 test("la página pública usa los textos de canchas y Jugada no avisa al cliente", async ({

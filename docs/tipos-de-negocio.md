@@ -29,6 +29,7 @@ Un rubro cambia los textos y también puede cambiar el funcionamiento (decisión
 
 - `completedEmail: false`: al terminar el arriendo el cliente ya se fue, así que no se le escribe. "Jugada" marca la reserva directo (`PATCH /agenda/:id/status`), sin el diálogo de las fotos (`CompleteBookingDialog`), y el backend tampoco manda el correo (`AgendaService.markCompleted`; `POST /agenda/:id/complete` responde `notified: false`).
 - `inviteBookable: false`: una cancha no entra al panel. En Equipo ("Canchas") no tiene "Invitar" ni "Sin cuenta", y el backend responde 400 si se la invita (`InvitationsService.create`). Las personas con acceso (las que no atienden) sí se invitan.
+- `totalDuration: false`: el arriendo dura lo que se juega, así que tiene una sola duración, "Duración (min)", que bloquea la cancha. En Arriendos no aparecen la duración total ni su rango, y al editar uno se quita la que haya quedado de otro rubro; el backend responde 400 si se pone (`ServicesService`, quitarla con `null` sí se puede), y `GET /public/:slug` la manda en `null` (`AvailabilityService.getBusiness`), así la página pública muestra solo la duración.
 
 ### Primer paso: personalizar por rubro, sin cambiar nada
 
@@ -78,7 +79,7 @@ Se deciden de a un rubro. Ejemplos de lo que podría cambiar:
 **Canchas** (hecho): `COURTS` en `BY_KIND` de `lib/vocabulary.ts` y de `notifications/vocabulary.ts`.
 
 - Lo que se reserva es una cancha (femenino): "Cancha", "Todas las canchas", la pestaña y la pantalla Equipo pasan a "Canchas" ("Agrega tus canchas, define qué arriendos ofrece cada una y su horario."), "Horario de la cancha".
-- Los servicios son arriendos (masculino, así `CatalogOrder` sigue escribiendo "los arriendos"): la pestaña "Arriendos", "Nuevo arriendo", "Ordenar arriendos", los ejemplos del formulario ("Futbolito 1 hora", "Futbolito", "Techada"), "Duración del arriendo (min)" y en la lista "60 min" en vez de "60 min de atención".
+- Los servicios son arriendos (masculino, así `CatalogOrder` sigue escribiendo "los arriendos"): la pestaña "Arriendos", "Nuevo arriendo", "Ordenar arriendos", los ejemplos del formulario ("Futbolito 1 hora", "Futbolito", "Techada"), "Duración (min)" en vez de "Tiempo de atención (min)" (una sola duración: canchas no tiene la duración total, `totalDuration` en "Funciones de cada rubro") y en la lista "60 min" en vez de "60 min de atención".
 - La página pública: "Hoy abre de … a …" / "Hoy cerrado", el título "Cancha", la fila "Arriendo(s)" del comprobante, "Se juegan seguidos, en este orden y en la misma cancha.", "Ninguna cancha tiene todos estos arriendos seguidos…" y "Los arriendos sin precio se pagan en el recinto.".
 - "Completada" es "Jugada", y no le escribe al cliente (`completedEmail`, "Funciones de cada rubro"): por eso canchas no tiene textos propios del correo ni del diálogo.
 - Quedan igual las frases de quien tiene la cuenta ("Solo las que atiendo yo") y lo que no nombra esos conceptos. Mientras no llegue el paso de canchas, el dueño sigue siendo un miembro reservable y aparece en la lista de "Canchas" con su nombre (sin arriendos no recibe reservas).

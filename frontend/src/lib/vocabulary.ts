@@ -206,12 +206,10 @@ const COURTS: Partial<Vocabulary> = {
   serviceNamePlaceholder: "Ej. Futbolito 1 hora",
   serviceCategoryPlaceholder: "Ej. Futbolito",
   serviceSubcategoryPlaceholder: "Ej. Techada",
-  serviceDuration: "Duración del arriendo (min)",
+  // una sola duración: canchas no tiene duración total (kindFeatures)
+  serviceDuration: "Duración (min)",
   serviceDurationLine: "{min} min",
   serviceCategoryHint: "Utilízalo para agrupar arriendos",
-  serviceTotalDuration: "Duración total del arriendo",
-  serviceTotalDurationHint:
-    "Opcional, solo necesario si el arriendo dura más que el tiempo en la cancha",
   serviceDescriptionHint: "Opcional. Indica qué incluye el arriendo",
   servicePhotoAlt: "Foto del arriendo",
   servicePhotoFailed: "El arriendo se creó, pero la foto no se pudo subir",

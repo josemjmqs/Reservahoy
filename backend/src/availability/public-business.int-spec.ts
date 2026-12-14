@@ -118,6 +118,36 @@ describe('AvailabilityService.getBusiness (página pública)', () => {
     }
   });
 
+  it('en canchas no muestra la duración total que quedó de otro rubro', async () => {
+    const extra = await prisma.service.create({
+      data: {
+        name: 'Permanente',
+        durationMin: 60,
+        totalMin: 120,
+        totalMaxMin: 180,
+        businessId,
+      },
+    });
+    const totals = async () =>
+      (await availability.getBusiness(slug)).services
+        .filter((s) => s.id === extra.id)
+        .map((s) => [s.durationMin, s.totalMin, s.totalMaxMin]);
+    try {
+      expect(await totals()).toEqual([[60, 120, 180]]);
+      await prisma.business.update({
+        where: { slug },
+        data: { kind: 'COURTS' },
+      });
+      expect(await totals()).toEqual([[60, null, null]]);
+    } finally {
+      await prisma.business.update({
+        where: { slug },
+        data: { kind: 'OTHER' },
+      });
+      await prisma.service.delete({ where: { id: extra.id } });
+    }
+  });
+
   it('muestra los servicios en el orden que eligió el dueño', async () => {
     const extra = await prisma.service.create({
       data: { name: 'Barba', durationMin: 20, position: -1, businessId },

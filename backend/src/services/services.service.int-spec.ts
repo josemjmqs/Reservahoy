@@ -117,10 +117,17 @@ describe('a quién queda asignado un servicio nuevo', () => {
     ]);
     // De otro negocio: no se le asigna
     await prisma.member.create({
-      data: { role: 'STAFF', displayName: 'Ajena', businessId: otherBusinessId },
+      data: {
+        role: 'STAFF',
+        displayName: 'Ajena',
+        businessId: otherBusinessId,
+      },
     });
 
-    const mine = await service.create(userId, { name: 'Corte', durationMin: 30 });
+    const mine = await service.create(userId, {
+      name: 'Corte',
+      durationMin: 30,
+    });
     expect(await assigned(mine.id)).toEqual([owner.id]);
 
     await prisma.member.update({
@@ -191,7 +198,11 @@ describe('descripción de servicios', () => {
 describe('duración total de servicios', () => {
   it('rechaza crear un servicio con duración total menor que la atención', async () => {
     await expect(
-      service.create(userId, { name: 'Alisado', durationMin: 60, totalMin: 45 }),
+      service.create(userId, {
+        name: 'Alisado',
+        durationMin: 60,
+        totalMin: 45,
+      }),
     ).rejects.toThrow(
       new BadRequestException(
         'La duración total no puede ser menor que el tiempo de atención',
@@ -306,6 +317,74 @@ describe('duración total como rango', () => {
     expect([single.totalMin, single.totalMaxMin]).toEqual([60, null]);
     // quitar la duración total con rango quita también el máximo
     await service.update(userId, s.id, { totalMaxMin: 120 });
+    const none = await service.update(userId, s.id, { totalMin: null });
+    expect([none.totalMin, none.totalMaxMin]).toEqual([null, null]);
+  });
+});
+
+describe('duración total en canchas', () => {
+  // Canchas tiene una sola duración (kindFeatures.totalDuration)
+  beforeAll(async () => {
+    await prisma.business.update({
+      where: { id: businessId },
+      data: { kind: 'COURTS' },
+    });
+  });
+
+  afterAll(async () => {
+    await prisma.business.update({
+      where: { id: businessId },
+      data: { kind: 'OTHER' },
+    });
+  });
+
+  const ONE_DURATION = new BadRequestException(
+    'En este rubro hay una sola duración',
+  );
+
+  it('rechaza crear un arriendo con duración total o rango', async () => {
+    for (const total of [
+      { totalMin: 90 },
+      { totalMin: 90, totalMaxMin: 120 },
+    ]) {
+      await expect(
+        service.create(userId, {
+          name: 'Futbolito',
+          durationMin: 60,
+          ...total,
+        }),
+      ).rejects.toThrow(ONE_DURATION);
+    }
+    const s = await service.create(userId, {
+      name: 'Futbolito',
+      durationMin: 60,
+    });
+    expect([s.durationMin, s.totalMin, s.totalMaxMin]).toEqual([
+      60,
+      null,
+      null,
+    ]);
+  });
+
+  it('al editar no se pone, pero la que quedó de otro rubro se quita', async () => {
+    const s = await prisma.service.create({
+      data: {
+        name: 'Pádel',
+        durationMin: 60,
+        totalMin: 90,
+        totalMaxMin: 120,
+        businessId,
+      },
+    });
+    await expect(
+      service.update(userId, s.id, { totalMin: 120 }),
+    ).rejects.toThrow(ONE_DURATION);
+    await expect(
+      service.update(userId, s.id, { totalMaxMin: 150 }),
+    ).rejects.toThrow(ONE_DURATION);
+    // cambiar solo la duración no la revisa contra el rubro
+    const longer = await service.update(userId, s.id, { durationMin: 90 });
+    expect(longer.durationMin).toBe(90);
     const none = await service.update(userId, s.id, { totalMin: null });
     expect([none.totalMin, none.totalMaxMin]).toEqual([null, null]);
   });

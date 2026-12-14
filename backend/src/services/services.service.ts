@@ -7,6 +7,7 @@ import {
 import type { Service } from '@prisma/client';
 import { randomBytes } from 'crypto';
 import { assertOwner, getMembership } from '../auth/membership';
+import { kindFeatures } from '../business/kind-features';
 import {
   categoryPath,
   normalizeText,
@@ -65,6 +66,7 @@ export class ServicesService {
             select: { id: true },
           })
         ).map((m) => m.id);
+    await this.assertTotalAllowed(businessId, dto.totalMin, dto.totalMaxMin);
     assertTotal(dto.durationMin, dto.totalMin, dto.totalMaxMin);
     const { category, subcategories, ...rest } = dto;
     // Va al final: el dueño lo mueve después si quiere
@@ -171,6 +173,7 @@ export class ServicesService {
       dto.totalMin !== undefined ||
       totalMaxMin !== undefined
     ) {
+      await this.assertTotalAllowed(businessId, dto.totalMin, totalMaxMin);
       assertTotal(
         dto.durationMin ?? current.durationMin,
         dto.totalMin === undefined ? current.totalMin : dto.totalMin,
@@ -200,6 +203,24 @@ export class ServicesService {
       data: { active: false },
     });
     return this.withImageUrl(updated);
+  }
+
+  // En un rubro sin duración total (canchas: el arriendo tiene una sola
+  // duración) no se puede poner; quitarla (null) sí, por si quedó de antes de
+  // cambiar de rubro
+  private async assertTotalAllowed(
+    businessId: string,
+    totalMin: number | null | undefined,
+    totalMaxMin: number | null | undefined,
+  ) {
+    if (totalMin == null && totalMaxMin == null) return;
+    const { kind } = await this.prisma.business.findUniqueOrThrow({
+      where: { id: businessId },
+      select: { kind: true },
+    });
+    if (!kindFeatures(kind).totalDuration) {
+      throw new BadRequestException('En este rubro hay una sola duración');
+    }
   }
 
   // Si el servicio existe pero es de otro negocio, responde 404 (no revela que existe)

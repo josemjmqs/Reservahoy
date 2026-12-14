@@ -6,13 +6,15 @@ describe('kindFeatures', () => {
     expect(kindFeatures(undefined)).toEqual({
       completedEmail: true,
       inviteBookable: true,
+      totalDuration: true,
     });
   });
 
-  it('en canchas no se avisa al completar ni se invita a una cancha', () => {
+  it('en canchas no se avisa al completar, no se invita a una cancha y el arriendo tiene una sola duración', () => {
     expect(kindFeatures('COURTS')).toEqual({
       completedEmail: false,
       inviteBookable: false,
+      totalDuration: false,
     });
   });
 

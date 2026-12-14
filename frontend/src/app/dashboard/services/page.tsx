@@ -16,7 +16,8 @@ import { ServiceThumb } from "@/components/ServiceThumb";
 import { CatalogOrder } from "@/components/CatalogOrder";
 import { categoryPath } from "@/lib/services";
 import { scrollFieldUp } from "@/lib/scroll-field";
-import { useVocabulary } from "@/lib/me";
+import { useMe, useVocabulary } from "@/lib/me";
+import { kindFeatures } from "@/lib/business-kind";
 import { fill } from "@/lib/vocabulary";
 import type { Service } from "@/lib/types";
 
@@ -48,6 +49,12 @@ function totalMax(f: ServiceForm): number | null {
     : null;
 }
 
+// Si el rubro usa la duración total además del tiempo de atención (en
+// canchas no: el arriendo tiene una sola duración)
+function useTotalDuration(): boolean {
+  return kindFeatures(useMe().membership.business.kind).totalDuration;
+}
+
 // Campos de un servicio, iguales al crear y al editar
 function ServiceFields({
   value,
@@ -60,6 +67,7 @@ function ServiceFields({
   paths: string[][]; // categoría y subcategorías de los servicios existentes
   editing?: boolean;
 }) {
+  const withTotal = useTotalDuration();
   const v = useVocabulary();
   const set = (patch: Partial<ServiceForm>) => onChange({ ...value, ...patch });
   const range = value.totalRange && value.totalMin !== "";
@@ -95,44 +103,46 @@ function ServiceFields({
         />
       </Field>
       {/* el rango va fuera del <label> de la duración: cada campo con el suyo */}
-      <div className="flex min-w-0 flex-col gap-2">
-        <Field
-          label={range ? "Duración total, desde" : v.serviceTotalDuration}
-          hint={v.serviceTotalDurationHint}
-        >
-          <DurationInput
-            value={value.totalMin}
-            onChange={(totalMin) => set({ totalMin })}
-            // no menor que el tiempo de atención (lo revisa también el backend)
-            minMinutes={Math.max(5, Number(value.durationMin) || 5)}
-            maxMinutes={TOTAL_MAX}
-          />
-        </Field>
-        {value.totalMin !== "" && (
-          <label className="flex w-fit cursor-pointer items-center gap-2 text-sm font-medium text-gray-700">
-            <input
-              type="checkbox"
-              checked={value.totalRange}
-              onChange={(e) => set({ totalRange: e.target.checked })}
-              className="h-4 w-4 rounded border-gray-300 accent-indigo-600"
-            />
-            Es un rango (ej. 2 a 3 días)
-          </label>
-        )}
-        {range && (
-          <Field label="Hasta">
+      {withTotal && (
+        <div className="flex min-w-0 flex-col gap-2">
+          <Field
+            label={range ? "Duración total, desde" : v.serviceTotalDuration}
+            hint={v.serviceTotalDurationHint}
+          >
             <DurationInput
-              value={value.totalMaxMin}
-              onChange={(totalMaxMin) => set({ totalMaxMin })}
-              // mayor que el mínimo (lo revisa también el backend)
-              minMinutes={Number(value.totalMin) + 1}
+              value={value.totalMin}
+              onChange={(totalMin) => set({ totalMin })}
+              // no menor que el tiempo de atención (lo revisa también el backend)
+              minMinutes={Math.max(5, Number(value.durationMin) || 5)}
               maxMinutes={TOTAL_MAX}
-              unitLabel="Unidad del máximo"
-              required
             />
           </Field>
-        )}
-      </div>
+          {value.totalMin !== "" && (
+            <label className="flex w-fit cursor-pointer items-center gap-2 text-sm font-medium text-gray-700">
+              <input
+                type="checkbox"
+                checked={value.totalRange}
+                onChange={(e) => set({ totalRange: e.target.checked })}
+                className="h-4 w-4 rounded border-gray-300 accent-indigo-600"
+              />
+              Es un rango (ej. 2 a 3 días)
+            </label>
+          )}
+          {range && (
+            <Field label="Hasta">
+              <DurationInput
+                value={value.totalMaxMin}
+                onChange={(totalMaxMin) => set({ totalMaxMin })}
+                // mayor que el mínimo (lo revisa también el backend)
+                minMinutes={Number(value.totalMin) + 1}
+                maxMinutes={TOTAL_MAX}
+                unitLabel="Unidad del máximo"
+                required
+              />
+            </Field>
+          )}
+        </div>
+      )}
       <Field label="Precio (CLP)" hint="Opcional">
         <PriceInput value={value.price} onChange={(price) => set({ price })} />
       </Field>
@@ -157,6 +167,7 @@ function ServiceFields({
 
 export default function ServicesPage() {
   const v = useVocabulary();
+  const withTotal = useTotalDuration();
   const [services, setServices] = useState<Service[]>([]);
   const [form, setForm] = useState(empty);
   // El formulario de servicio nuevo abre con un botón: cerrado, la lista queda
@@ -259,14 +270,19 @@ export default function ServicesPage() {
     setError("");
     setEditingId(s.id);
     setEdit({
+      ...empty,
       name: s.name,
       category: s.category ?? "",
       subcategories: s.subcategories ?? [],
       description: s.description ?? "",
       durationMin: String(s.durationMin),
-      totalMin: s.totalMin === null ? "" : String(s.totalMin),
-      totalRange: Boolean(s.totalMaxMin),
-      totalMaxMin: s.totalMaxMin ? String(s.totalMaxMin) : "",
+      // sin duración total en el rubro, la que haya quedado de otro rubro se
+      // quita al guardar (no se ve en el formulario)
+      ...(withTotal && {
+        totalMin: s.totalMin === null ? "" : String(s.totalMin),
+        totalRange: Boolean(s.totalMaxMin),
+        totalMaxMin: s.totalMaxMin ? String(s.totalMaxMin) : "",
+      }),
       price: s.price === null ? "" : String(s.price),
     });
   }
@@ -364,7 +380,8 @@ export default function ServicesPage() {
           </div>
           <p className="mt-0.5 text-sm text-gray-600">
             {fill(v.serviceDurationLine, { min: String(s.durationMin) })}
-            {s.totalMin &&
+            {withTotal &&
+              s.totalMin &&
               ` · total ${formatTotalRange(s.totalMin, s.totalMaxMin)}`}
             {s.price !== null && ` · $${s.price.toLocaleString("es-CL")}`}
           </p>

@@ -24,15 +24,23 @@ export interface KindFeatures {
   // Si se puede invitar al panel a quien atiende: en canchas, una cancha no
   // tiene "Invitar" (las personas con acceso sí)
   inviteBookable: boolean;
+  // Duración total del servicio, además del tiempo de atención: en canchas
+  // no, el arriendo tiene una sola duración ("Duración")
+  totalDuration: boolean;
 }
 
 const DEFAULT_FEATURES: KindFeatures = {
   completedEmail: true,
   inviteBookable: true,
+  totalDuration: true,
 };
 
 const FEATURES_BY_KIND: Partial<Record<BusinessKind, Partial<KindFeatures>>> = {
-  COURTS: { completedEmail: false, inviteBookable: false },
+  COURTS: {
+    completedEmail: false,
+    inviteBookable: false,
+    totalDuration: false,
+  },
 };
 
 export function kindFeatures(
