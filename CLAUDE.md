@@ -68,13 +68,13 @@ Los planes de cada función están en `docs/plan-*.md` y `docs/tipos-de-negocio.
 - No editar migraciones ya aplicadas; crear nuevas con `npx prisma migrate dev --name ...`
 - Detener el servidor antes de `prisma generate`/`migrate` (EPERM en Windows)
 - Producción aplica migraciones con `prisma migrate deploy` al arrancar (Render)
-- `/health/live` no debe tocar la base: UptimeRobot lo visita cada 5 min para que Render gratis no duerma el backend, y es el Health Check Path del servicio en Render, que reinicia el backend si deja de responder y en cada deploy espera a que el nuevo responda antes de pasarle el tráfico. Si tocara la base, una falla pasajera de Neon haría que Render reiniciara el backend. Se configuró tras la caída del 22 de noviembre de 2026 (503 durante 20 minutos sin ningún evento en Render, hasta que el deploy siguiente reemplazó la instancia)
+- `/health/live` no debe tocar la base: es el Health Check Path de Render (reinicia el backend si no responde) y lo visita UptimeRobot; una falla pasajera de Neon reiniciaría el backend
 
 ## Seguridad
 - NUNCA leer, mostrar ni commitear archivos `.env`, claves de Neon/R2/Resend, ni `age-key.txt`
 - Los respaldos y dumps viven fuera del repo
 - No ejecutar comandos destructivos ni contra producción sin confirmación explícita
-- `.claude/settings.json` autoriza sin preguntar los comandos habituales (build, lint, pruebas, Prisma en local, git sin forzar ni a `main`, `gh api`, `docker compose`) y niega los que tocan producción o borran (`npm run demo`/`delete-business`, lanzar workflows, `migrate deploy`, push forzado, leer `.env`). Un comando habitual nuevo se suma a `allow`; uno peligroso, a `deny` (gana sobre `allow`)
+- `.claude/settings.json`: un comando habitual nuevo se suma a `allow`; uno que toque producción o borre, a `deny` (gana sobre `allow`)
 
 ## Flujo de trabajo
 - Una rama por función (`feat/...`, `fix/...`, `docs/...`), PR, CI en verde (`backend`, `frontend`, `integration`, `e2e`) y merge
@@ -84,12 +84,18 @@ Los planes de cada función están en `docs/plan-*.md` y `docs/tipos-de-negocio.
 - Para volver a `main` tras un merge usar `git switch -C main origin/main`, nunca `git checkout main` con un `main` local desactualizado
 - Tras mergear, borrar la rama y crear una nueva para el siguiente cambio
 - Antes de commitear: `npx nest build` y `npm run lint` (backend; el lint falla también con avisos y lo corre el job `backend` del CI) y `npx tsc --noEmit` + `npm run lint` + `npm run build` (frontend)
-- Todo cambio va con pruebas, y se corren antes de commitear: una regla o ruta nueva del backend lleva su caso en el `*.spec.ts` o `*.int-spec.ts` que corresponda (y en `api-isolation.spec.ts` si es ruta del panel), y un cambio que se ve en el navegador, su prueba e2e en `frontend/e2e/`. Antes de commitear se corren `npm test` y `npm run test:cov` (backend; corre también las de integración y revisa el piso de cobertura) y las e2e de lo que se tocó (`npx playwright test e2e/<archivo>.spec.ts`), no solo la nueva: también las que pasan por la misma pantalla o ruta. Un arreglo de un error suma la prueba que lo habría detectado. Si alguna no se pudo correr (por ejemplo WebKit en local), se dice en el PR para que la revise el CI
+- Todo cambio va con pruebas, y se corren antes de commitear: una regla o ruta nueva del backend lleva su caso en el `*.spec.ts` o `*.int-spec.ts` que corresponda (y en `api-isolation.spec.ts` si es ruta del panel), y un cambio que se ve en el navegador, su prueba e2e en `frontend/e2e/`. Antes de commitear se corre `npm run test:cov` (backend; corre las unitarias y las de integración y revisa el piso de cobertura) y las e2e de lo que se tocó (`npx playwright test e2e/<archivo>.spec.ts`), no solo la nueva: también las que pasan por la misma pantalla o ruta. Un arreglo de un error suma la prueba que lo habría detectado. Si alguna no se pudo correr (por ejemplo WebKit en local), se dice en el PR para que la revise el CI
 - En efectos de React no llamar `setState` de forma síncrona: el efecto llama a una función que solo hace el fetch y guarda el resultado en el `.then` (regla de `eslint-config-next`)
 - Cambios de interfaz: antes de mergear, levantar backend y frontend con el seed e iniciar sesión con Playwright para revisarlos en pantalla (escritorio y celular)
 - Commits pequeños con prefijos `feat:`, `fix:`, `docs:`, `chore:`, `test:`
-- La descripción de cada PR lleva una sección "Para revisar": los archivos modificados en orden de lectura, numerados, cada uno con una línea de qué mirar en él (si se suben más commits, se actualiza). Reemplaza a `CODE_REVIEW.md`, que era una lista local (sigue en `.gitignore`) y desde una sesión en la nube no llegaba al computador del dueño; ya no se escribe
+- La descripción de cada PR lleva una sección "Para revisar": los archivos modificados en orden de lectura, numerados, cada uno con una línea de qué mirar en él (si se suben más commits, se actualiza).
 - Cuando el dueño quiere entender cómo se hizo una parte del proyecto, se le arma en el momento la lista de archivos en orden de lectura con lo que hace cada uno, a partir del archivo del área en `docs/claude/`, el código actual, el historial (`git log`, `git blame`) y las descripciones de los PR
+
+## Cuidar el contexto
+- `npm run test:cov` y Playwright en local muestran solo el resumen y las fallas; no cambiarles el reporte para ver más. Otra salida larga (logs, `git diff` grande, build con error) se filtra con `| tail -n 40` o `grep`, o se guarda en un archivo y se busca en él
+- Los archivos grandes (`[slug]/page.tsx`, `charges.service.ts`, las specs de más de 20 KB) se leen por partes: `Grep` para ubicar y `Read` con `offset`/`limit`
+- De `docs/claude/` se lee el archivo del área que se toca, no todos
+- Una búsqueda que recorre muchos archivos (dónde se usa algo en todo el código) va a un subagente `Explore`, que devuelve solo la conclusión
 
 ## Pendientes conocidos
 Ver `docs/claude/pendientes.md` (revisión legal, crear reservas desde el panel, recordatorios, permisos configurables, avisos de cancelación, entre otros).
