@@ -87,7 +87,8 @@ Los planes de cada función están en `docs/plan-*.md` y `docs/tipos-de-negocio.
 - En efectos de React no llamar `setState` de forma síncrona: el efecto llama a una función que solo hace el fetch y guarda el resultado en el `.then` (regla de `eslint-config-next`)
 - Cambios de interfaz: antes de mergear, levantar backend y frontend con el seed e iniciar sesión con Playwright para revisarlos en pantalla (escritorio y celular)
 - Commits pequeños con prefijos `feat:`, `fix:`, `docs:`, `chore:`, `test:`
-- Tras cada cambio, anotar en `CODE_REVIEW.md` los archivos modificados en orden de lectura, agrupados por commit (hash + mensaje). Es una lista local (en `.gitignore`): el dueño lo lee de arriba hacia abajo y borra lo que ya revisó, así que las entradas nuevas van SIEMPRE al final y nunca se restauran las borradas
+- La descripción de cada PR lleva una sección "Para revisar": los archivos modificados en orden de lectura, numerados, cada uno con una línea de qué mirar en él (si se suben más commits, se actualiza). Reemplaza a `CODE_REVIEW.md`, que era una lista local (sigue en `.gitignore`) y desde una sesión en la nube no llegaba al computador del dueño; ya no se escribe
+- Cuando el dueño quiere entender cómo se hizo una parte del proyecto, se le arma en el momento la lista de archivos en orden de lectura con lo que hace cada uno, a partir del archivo del área en `docs/claude/`, el código actual, el historial (`git log`, `git blame`) y las descripciones de los PR
 
 ## Pendientes conocidos
 Ver `docs/claude/pendientes.md` (revisión legal, crear reservas desde el panel, recordatorios, permisos configurables, avisos de cancelación, entre otros).
