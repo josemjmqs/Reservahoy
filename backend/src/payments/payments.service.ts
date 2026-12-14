@@ -18,6 +18,7 @@ import {
   MercadoPagoError,
   newVerifier,
   ORDER_TTL_MIN,
+  parseScopes,
   refreshTokens,
   type MercadoPagoApp,
 } from './mercado-pago';
@@ -169,6 +170,9 @@ export class PaymentsService {
         connectedAt: account.connectedAt,
         // Mercado Pago ya no acepta la conexión: hay que hacerla de nuevo
         needsReconnect: account.disconnectedAt !== null,
+        // Los permisos que Mercado Pago dijo haber entregado; null si todavía
+        // no se saben (no respondió al renovar para saberlos)
+        scopes: account.scope === null ? null : parseScopes(account.scope),
       },
     };
   }
@@ -244,6 +248,7 @@ export class PaymentsService {
       accessToken: encryptToken(key, tokens.accessToken),
       refreshToken: encryptToken(key, tokens.refreshToken),
       expiresAt: tokens.expiresAt,
+      scope: tokens.scopes.join(' '),
       connectedAt: new Date(),
       disconnectedAt: null,
     };
@@ -304,17 +309,21 @@ export class PaymentsService {
     return { ok: true };
   }
 
+  // Les queda menos de un mes, o no se saben sus permisos (una cuenta
+  // conectada antes de guardarlos): Mercado Pago los informa al renovar
   private needsRenewal(a: PaymentAccount) {
     return (
       a.refreshToken !== null &&
-      a.expiresAt.getTime() - Date.now() < RENEW_BEFORE_MS
+      (a.scope === null ||
+        a.expiresAt.getTime() - Date.now() < RENEW_BEFORE_MS)
     );
   }
 
-  // Renueva los tokens si les queda menos de un mes. Con la fila bloqueada: el
-  // token de renovación cambia en cada uso y dos peticiones no pueden usar el
-  // mismo. Si Mercado Pago no responde, queda como estaba y se intenta la
-  // próxima vez; si lo rechaza, queda por reconectar y se avisa a los dueños
+  // Renueva los tokens si les queda menos de un mes o no se saben sus
+  // permisos (needsRenewal). Con la fila bloqueada: el token de renovación
+  // cambia en cada uso y dos peticiones no pueden usar el mismo. Si Mercado
+  // Pago no responde, queda como estaba y se intenta la próxima vez; si lo
+  // rechaza, queda por reconectar y se avisa a los dueños
   private async renewIfNeeded(account: PaymentAccount) {
     if (!this.needsRenewal(account)) return account;
     const { app, key } = this.setup();
@@ -346,6 +355,7 @@ export class PaymentsService {
                   accessToken: encryptToken(key, tokens.accessToken),
                   refreshToken: encryptToken(key, tokens.refreshToken),
                   expiresAt: tokens.expiresAt,
+                  scope: tokens.scopes.join(' '),
                 }
               : {
                   accessToken: null,

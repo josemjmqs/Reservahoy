@@ -46,12 +46,15 @@ const business = new BusinessService(db, {
 let calls = 0;
 let mpUserId = 0;
 let reply: () => Promise<Response> | Response;
+// Los permisos que informa Mercado Pago (scope); undefined: no los informa
+let scope: string | undefined;
 const ok = () =>
   Response.json({
     access_token: `access-${calls}`,
     refresh_token: `refresh-${calls}`,
     expires_in: 15_552_000,
     user_id: mpUserId,
+    scope,
   });
 payments.http = (async () => {
   calls += 1;
@@ -99,6 +102,7 @@ beforeEach(async () => {
   calls = 0;
   mpUserId = runId;
   reply = ok;
+  scope = 'offline_access read write';
   await prisma.paymentAccount.deleteMany({
     where: { businessId: { in: businessIds } },
   });
@@ -196,6 +200,7 @@ describe('PaymentsService: conectar', () => {
       mpUserId: String(runId),
       connectedAt: row.connectedAt,
       needsReconnect: false,
+      scopes: ['offline_access', 'read', 'write'],
     });
     // El otro negocio no la ve
     expect((await payments.account(userIds.otra)).account).toBeNull();
@@ -326,6 +331,65 @@ describe('PaymentsService: renovar', () => {
     expect(await payments.account(userIds.ana)).toMatchObject({
       account: { needsReconnect: false },
     });
+  });
+});
+
+describe('PaymentsService: los permisos que entregó Mercado Pago', () => {
+  it('se guardan al conectar y cambian al renovar', async () => {
+    await connect('ana');
+    expect((await stored()).scope).toBe('offline_access read write');
+    await nearExpiry();
+    scope = 'offline_access read write payments';
+    expect((await payments.account(userIds.ana)).account?.scopes).toEqual([
+      'offline_access',
+      'read',
+      'write',
+      'payments',
+    ]);
+  });
+
+  it('si no los informa quedan vacíos y no se vuelve a preguntar', async () => {
+    scope = undefined;
+    await connect('ana');
+    expect((await stored()).scope).toBe('');
+    expect((await payments.account(userIds.ana)).account?.scopes).toEqual([]);
+    expect(calls).toBe(1);
+  });
+
+  it('una cuenta conectada antes de guardarlos los sabe renovando una vez', async () => {
+    await connect('ana');
+    // Como quedaron tras la migración
+    await prisma.paymentAccount.update({
+      where: { businessId: businessIds[0] },
+      data: { scope: null },
+    });
+    const [ana, socio] = await Promise.all([
+      payments.account(userIds.ana),
+      payments.account(userIds.socio),
+    ]);
+    expect(ana.account?.scopes).toEqual(['offline_access', 'read', 'write']);
+    expect(socio.account?.scopes).toEqual(['offline_access', 'read', 'write']);
+    expect(calls).toBe(2);
+    const row = await stored();
+    expect(decryptToken(key, row.accessToken!)).toBe('access-2');
+    expect(row.scope).toBe('offline_access read write');
+    await payments.account(userIds.ana);
+    expect(calls).toBe(2);
+  });
+
+  it('si Mercado Pago no responde al preguntarlos, siguen sin saberse y la cuenta sirve igual', async () => {
+    await connect('ana');
+    await prisma.paymentAccount.update({
+      where: { businessId: businessIds[0] },
+      data: { scope: null },
+    });
+    reply = () => new Response('{}', { status: 500 });
+    expect((await payments.account(userIds.ana)).account).toMatchObject({
+      needsReconnect: false,
+      scopes: null,
+    });
+    expect((await payments.tokenFor(businessIds[0]))?.token).toBe('access-1');
+    expect(emails).toHaveLength(0);
   });
 });
 

@@ -33,6 +33,10 @@ export interface MercadoPagoTokens {
   accessToken: string;
   refreshToken: string;
   expiresAt: Date;
+  // Los permisos que Mercado Pago dice haber entregado (scope): no se eligen
+  // al pedir la conexión, salen de la aplicación de Reservahoy en su panel.
+  // Vacío si no los informó
+  scopes: string[];
 }
 
 // Falla al hablar con Mercado Pago. Nunca lleva lo que respondió: puede traer
@@ -80,8 +84,16 @@ interface TokenResponse {
   refresh_token?: string;
   expires_in?: number;
   user_id?: number | string;
+  scope?: unknown;
   error?: string;
 }
+
+// "offline_access read write" a ['offline_access', 'read', 'write'], sin
+// repetir. Otra cosa que no sea texto cuenta como que no los informó
+export const parseScopes = (scope: unknown): string[] =>
+  typeof scope === 'string'
+    ? [...new Set(scope.split(/[\s,]+/).filter(Boolean))]
+    : [];
 
 async function requestTokens(
   app: MercadoPagoApp,
@@ -111,7 +123,7 @@ async function requestTokens(
     throw new MercadoPagoError(res.status, data.error === 'invalid_grant');
   }
   // Sin refresh_token (permiso "acceso offline") no se podría renovar
-  const { access_token, refresh_token, expires_in, user_id } = data;
+  const { access_token, refresh_token, expires_in, user_id, scope } = data;
   if (!access_token || !refresh_token || !expires_in || !user_id) {
     throw new MercadoPagoError(res.status, false);
   }
@@ -120,6 +132,7 @@ async function requestTokens(
     accessToken: access_token,
     refreshToken: refresh_token,
     expiresAt: new Date(Date.now() + expires_in * 1000),
+    scopes: parseScopes(scope),
   };
 }
 

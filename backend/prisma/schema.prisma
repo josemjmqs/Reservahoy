@@ -395,6 +395,10 @@ model PaymentAccount {
   expiresAt      DateTime // 180 días; se renueva antes
   connectedAt    DateTime  @default(now())
   disconnectedAt DateTime? // Mercado Pago rechazó el token
+  // Los permisos que Mercado Pago dijo haber entregado (scope), separados por
+  // un espacio; "" si no los informó. null en las cuentas conectadas antes de
+  // guardarlos: se renuevan los tokens para saberlos (PaymentsService)
+  scope          String?   @default("")
   businessId     String    @unique
   business       Business  @relation(fields: [businessId], references: [id], onDelete: Cascade)
 }

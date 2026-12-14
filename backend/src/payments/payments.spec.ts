@@ -8,6 +8,7 @@ import {
   localOverride,
   MercadoPagoError,
   newVerifier,
+  parseScopes,
   refreshTokens,
   verifyWebhook,
 } from './mercado-pago';
@@ -84,12 +85,14 @@ describe('Mercado Pago', () => {
       refresh_token: 'r',
       expires_in: 15_552_000,
       user_id: 42,
+      scope: 'offline_access read write',
     });
     const tokens = await exchangeCode(app, 'TG-1', 'verificador', http);
     expect(tokens).toMatchObject({
       userId: '42',
       accessToken: 'a',
       refreshToken: 'r',
+      scopes: ['offline_access', 'read', 'write'],
     });
     const days = (tokens.expiresAt.getTime() - Date.now()) / 86_400_000;
     expect(Math.round(days)).toBe(180);
@@ -101,6 +104,33 @@ describe('Mercado Pago', () => {
       redirect_uri: app.redirectUri,
       code_verifier: 'verificador',
     });
+  });
+
+  it('lee los permisos que informa Mercado Pago, y sin ellos quedan vacíos', async () => {
+    expect(parseScopes('offline_access  read write read')).toEqual([
+      'offline_access',
+      'read',
+      'write',
+    ]);
+    expect(parseScopes('read,write urn:global:admin:oauth')).toEqual([
+      'read',
+      'write',
+      'urn:global:admin:oauth',
+    ]);
+    for (const nothing of [undefined, null, '', '  ', ['read'], 7]) {
+      expect(parseScopes(nothing)).toEqual([]);
+    }
+    const tokens = await refreshTokens(
+      app,
+      'r',
+      fakeHttp(200, {
+        access_token: 'a',
+        refresh_token: 'r2',
+        expires_in: 1,
+        user_id: 1,
+      }).http,
+    );
+    expect(tokens.scopes).toEqual([]);
   });
 
   it('distingue un rechazo (invalid_grant) de una falla pasajera o nuestra', async () => {
