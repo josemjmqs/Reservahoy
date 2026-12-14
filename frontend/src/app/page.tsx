@@ -6,7 +6,6 @@ import { CONTACT_EMAIL } from "@/lib/contact";
 import { formatPrice } from "@/lib/payments";
 import {
   EXTRA_AGENDA_PRICE,
-  FOUNDERS_UNTIL,
   FUTURE_MONTHLY_PRICE,
   INCLUDED_AGENDAS,
 } from "@/lib/pricing";
@@ -372,8 +371,8 @@ export default function Home() {
             <div className="min-w-0 flex-[1_1_360px]">
               <h2 className="text-[28px] font-bold tracking-tight md:text-[32px]">Precio</h2>
               <p className="mt-2 max-w-[30em] text-[17px] leading-relaxed text-gray-600">
-                Estamos empezando y queremos hacer Reservahoy junto a los
-                primeros negocios: cuéntanos qué te gusta y qué mejorarías.
+                Un precio simple por negocio, con todas las funciones incluidas
+                y soporte directo. Cuéntanos qué te gusta y qué mejorarías.
               </p>
             </div>
             <div className="min-w-0 flex-[1_1_380px] rounded-[22px] border-2 border-indigo-600 bg-white p-6">
@@ -401,9 +400,7 @@ export default function Home() {
               </ul>
               <p className="mt-4 border-t border-gray-200 pt-3 text-sm leading-normal text-gray-600">
                 Antes de empezar a cobrar te avisaremos por correo con 30 días
-                de anticipación. Los negocios creados hasta el {FOUNDERS_UNTIL}{" "}
-                nunca pagarán por lo que Reservahoy tenga cuando empecemos a
-                cobrar.{" "}
+                de anticipación.{" "}
                 <Link href="/terminos#precio" className="underline hover:text-gray-900">
                   Ver los términos
                 </Link>
