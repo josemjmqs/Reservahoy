@@ -23,9 +23,8 @@ export default function TermsPage() {
       <h2>El servicio</h2>
       <p>
         Reservahoy ofrece herramientas para que negocios publiquen su
-        disponibilidad y reciban reservas online. El servicio está en una etapa
-        temprana y se entrega &quot;tal cual&quot;, sin garantía de disponibilidad
-        continua.
+        disponibilidad y reciban reservas online. El servicio se entrega
+        &quot;tal cual&quot;, sin garantía de disponibilidad continua.
       </p>
 
       <h2 id="precio">Precio y negocios fundadores</h2>
