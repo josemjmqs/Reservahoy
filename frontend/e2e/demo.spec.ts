@@ -64,6 +64,40 @@ test("se entra al panel de demostración sin contraseña y no se puede cambiar n
   await page.waitForURL("**/login");
 });
 
+test("cambiar de cuenta en la demo de canchas se queda en canchas, con recepción", async ({
+  page,
+}) => {
+  // Se entra como desde /login con el rubro (el seed crea las cinco demos)
+  const enter = await page.request.post("/api/auth/demo", {
+    data: { role: "owner", kind: "COURTS" },
+  });
+  expect(enter.ok()).toBe(true);
+  const me = async () =>
+    (await (await page.request.get("/api/auth/me")).json()).membership;
+  await page.goto("/dashboard/agenda");
+  const banner = page.locator("p", { hasText: "Panel de demostración" });
+  await expect(banner).toContainText("como el dueño");
+
+  // La otra cuenta de canchas es recepción, del mismo negocio (antes la
+  // franja no mandaba el rubro y llevaba a la peluquería)
+  await page.getByRole("button", { name: "Ver como recepción" }).click();
+  await expect(banner).toContainText("como recepción");
+  expect(await me()).toMatchObject({
+    role: "RECEPTION",
+    business: { slug: "demo-canchas", kind: "COURTS" },
+  });
+  await expect(page.getByRole("link", { name: "Arriendos" })).toHaveCount(0);
+
+  // Y de vuelta al dueño, también en canchas
+  await page.getByRole("button", { name: "Ver como dueño" }).click();
+  await expect(banner).toContainText("como el dueño");
+  expect(await me()).toMatchObject({
+    role: "OWNER",
+    business: { slug: "demo-canchas", kind: "COURTS" },
+  });
+  await expect(page.getByRole("link", { name: "Arriendos" })).toBeVisible();
+});
+
 test("la página pública de la demo deja probar la reserva sin guardarla", async ({
   page,
 }) => {

@@ -4,6 +4,12 @@ import {
   kindFeatures as panelKindFeatures,
 } from '../../frontend/src/lib/business-kind';
 import { kindFeatures } from './business/kind-features';
+import {
+  DEFAULT_DEMO_KIND as PANEL_DEFAULT_DEMO_KIND,
+  demoKindOf,
+  DEMOS as PANEL_DEMOS,
+} from '../../frontend/src/lib/demos';
+import { DEFAULT_DEMO_KIND, DEMO_SLUGS } from './business/demos';
 import { can, PERMISSIONS_LIST } from './auth/membership';
 import {
   PERMISSIONS_LIST as PANEL_PERMISSIONS,
@@ -99,6 +105,21 @@ describe('reglas repetidas en el frontend', () => {
   it('el panel cambia lo mismo que el backend en cada rubro', () => {
     for (const kind of [...Object.values(BusinessKind), undefined]) {
       expect(panelKindFeatures(kind)).toEqual(kindFeatures(kind));
+    }
+  });
+
+  it('el panel conoce las mismas demos que el backend, con su slug', () => {
+    expect(
+      Object.fromEntries(
+        Object.entries(PANEL_DEMOS).map(([kind, demo]) => [kind, demo.slug]),
+      ),
+    ).toEqual(DEMO_SLUGS);
+    // Sin rubro (un backend anterior) o con uno sin demo, la misma de siempre
+    expect(PANEL_DEFAULT_DEMO_KIND).toBe(DEFAULT_DEMO_KIND);
+    expect(demoKindOf(undefined)).toBe(DEFAULT_DEMO_KIND);
+    expect(demoKindOf('OTHER')).toBe(DEFAULT_DEMO_KIND);
+    for (const kind of Object.keys(DEMO_SLUGS)) {
+      expect(demoKindOf(kind as BusinessKind)).toBe(kind);
     }
   });
 
