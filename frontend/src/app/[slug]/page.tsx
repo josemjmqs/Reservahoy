@@ -35,6 +35,7 @@ import {
 } from "@/lib/payments";
 import { savePaymentReturn } from "@/lib/payment-return";
 import { vocabularyFor, type Vocabulary } from "@/lib/vocabulary";
+import { tintedStyle } from "@/lib/public-style";
 
 
 const longDate = (iso: string, timeZone: string) =>
@@ -55,29 +56,45 @@ const longDate = (iso: string, timeZone: string) =>
 const headerBand =
   "bleed -mx-6 -mt-10 px-6 pb-7 pt-[max(2.5rem,env(safe-area-inset-top))] sm:pb-8";
 
-const isShowcase = (b: PublicBusiness) => b.publicStyle === "SHOWCASE";
+// La Vitrina y la Portada: página teñida con el color del negocio (globals.css)
+const isShowcase = (b: PublicBusiness) => tintedStyle(b.publicStyle);
+
+// Imagen de fondo de la Portada: el logo original (o el recorte en un logo
+// subido antes de guardarlo); null en otro estilo o sin logo, y entonces la
+// Portada usa el encabezado de la Vitrina sin logo
+const coverImage = (b: PublicBusiness) =>
+  b.publicStyle === "COVER" ? (b.logoFullUrl ?? b.logoUrl) : null;
 
 // Contenedor de la página con el color del negocio (brandStyle) y su estilo:
 // el clásico no cambia nada; la Vitrina (globals.css) tiñe todo el ancho de la
 // pantalla y abre con el logo de borde a borde (sin logo, deja arriba el
-// espacio de la cámara del teléfono, que en el clásico deja la franja). Crece
-// hasta abajo (body es flex) para que el fondo teñido llegue al final aunque la
+// espacio de la cámara del teléfono, que en el clásico deja la franja); la
+// Portada, con el mismo tono, abre con el logo cubriendo la pantalla y
+// `cover` (el encabezado) centrado encima. Sin `cover` (la confirmación de la
+// reserva) no hay portada: el comprobante ya lleva el nombre. Crece hasta
+// abajo (body es flex) para que el fondo teñido llegue al final aunque la
 // página sea corta
 function PublicFrame({
   business,
+  cover,
   children,
 }: {
   business: PublicBusiness;
+  cover?: React.ReactNode;
   children: React.ReactNode;
 }) {
   const showcase = isShowcase(business);
-  const hero = showcase && (business.logoFullUrl ?? business.logoUrl);
+  const hero =
+    business.publicStyle === "SHOWCASE" &&
+    (business.logoFullUrl ?? business.logoUrl);
+  const coverUrl = cover ? coverImage(business) : null;
   return (
     <div
       style={brandStyle(business.brandColor)}
       data-public-style={showcase ? "showcase" : undefined}
-      className={`flex flex-1 flex-col ${showcase && !hero ? "pt-[env(safe-area-inset-top,0px)]" : ""}`}
+      className={`flex flex-1 flex-col ${showcase && !hero && !coverUrl ? "pt-[env(safe-area-inset-top,0px)]" : ""}`}
     >
+      {coverUrl && <CoverHero imageUrl={coverUrl}>{cover}</CoverHero>}
       {hero && (
         // El logo original, con su proporción (un logo subido antes de
         // guardarlo usa el recorte, cuadrado), sin el círculo, entero (nunca
@@ -98,6 +115,55 @@ function PublicFrame({
       )}
       {children}
     </div>
+  );
+}
+
+// Portada: el logo original de fondo, cubriendo la pantalla del computador
+// (desde lg todo el alto; en el teléfono el 70%, para que se vea que siguen
+// los servicios), recortado para llenarla (object-cover, centrado) y oscurecido
+// para que el texto blanco se lea sobre cualquier foto. El encabezado va al
+// centro, con el espacio de la cámara arriba; abajo, un enlace a los servicios
+// (en una pantalla completa no se ve que la página sigue). Crece si el
+// encabezado no cabe (pantalla baja, dirección larga)
+function CoverHero({
+  imageUrl,
+  children,
+}: {
+  imageUrl: string;
+  children: React.ReactNode;
+}) {
+  return (
+    <section className="relative isolate flex min-h-[70svh] flex-col overflow-hidden bg-gray-900 px-6 pt-[max(2.5rem,env(safe-area-inset-top))] pb-6 lg:min-h-svh">
+      {/* eslint-disable-next-line @next/next/no-img-element -- el logo ya viene reducido; no usamos el optimizador de Vercel */}
+      <img
+        src={imageUrl}
+        alt=""
+        className="absolute inset-0 -z-10 h-full w-full object-cover"
+      />
+      <div
+        aria-hidden
+        className="absolute inset-0 -z-10 bg-[radial-gradient(ellipse_at_center,rgb(0_0_0/0.55),rgb(0_0_0/0.35))]"
+      />
+      <div className="mx-auto flex w-full max-w-3xl flex-1 flex-col justify-center py-6">
+        {children}
+      </div>
+      <a
+        href="#reservar"
+        className="mx-auto inline-flex min-h-10 items-center gap-1.5 px-3 text-sm font-medium text-white/90 transition hover:text-white"
+      >
+        Reservar
+        <svg
+          aria-hidden
+          viewBox="0 0 20 20"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth={1.75}
+          className="h-4 w-4 motion-safe:animate-bounce"
+        >
+          <path d="m5 8 5 5 5-5" />
+        </svg>
+      </a>
+    </section>
   );
 }
 
@@ -130,7 +196,9 @@ function InstagramLink({
 
 // Encabezado de la Vitrina: sin franja (el color ya está en el fondo; el logo
 // lo pone PublicFrame de borde a borde, encima), el nombre grande y angosto,
-// como un letrero, y el contacto en píldoras blancas sobre el fondo teñido
+// como un letrero, y el contacto en píldoras blancas sobre el fondo teñido.
+// En la Portada (`onImage`) va centrado sobre la imagen, con el texto blanco
+// y el nombre más grande en el computador
 function ShowcaseHeader({
   name,
   phone,
@@ -139,7 +207,11 @@ function ShowcaseHeader({
   logoUrl,
   todayHours,
   vocabulary,
-}: Omit<Parameters<typeof BusinessHeader>[0], "wide">) {
+  onImage = false,
+}: Omit<Parameters<typeof BusinessHeader>[0], "wide"> & {
+  onImage?: boolean;
+}) {
+  const centered = onImage || !!logoUrl;
   const contact =
     // 20 px de radio: píldora con una línea y sin volverse óvalo si la
     // dirección ocupa dos
@@ -147,17 +219,28 @@ function ShowcaseHeader({
   return (
     // Debajo del logo, el nombre y el contacto van centrados. Sin logo, el
     // nombre parte a la izquierda como el resto de la página
-    <header className={logoUrl ? "text-center" : undefined}>
-      <h1 className="text-[2.5rem] leading-[1.02] font-bold tracking-[-0.02em] text-balance break-words [font-stretch:75%]">
+    <header
+      className={`${centered ? "text-center" : ""} ${onImage ? "text-white [text-shadow:0_1px_12px_rgb(0_0_0/0.35)]" : ""}`}
+    >
+      <h1
+        className={`text-[2.5rem] leading-[1.02] font-bold tracking-[-0.02em] text-balance break-words [font-stretch:75%] ${onImage ? "sm:text-6xl lg:text-7xl" : ""}`}
+      >
         {name}
       </h1>
       {todayHours !== undefined && (
-        <p className="mt-2 text-[15px] text-muted">
+        <p
+          className={`mt-2 text-[15px] ${onImage ? "text-white/85 sm:mt-3 sm:text-base" : "text-muted"}`}
+        >
           {todayHours ? (
             <>
               {vocabulary.todayOpenFrom}{" "}
-              <span className="time text-ink">{todayHours.opensAt}</span> a{" "}
-              <span className="time text-ink">{todayHours.closesAt}</span>
+              <span className={`time ${onImage ? "text-white" : "text-ink"}`}>
+                {todayHours.opensAt}
+              </span>{" "}
+              a{" "}
+              <span className={`time ${onImage ? "text-white" : "text-ink"}`}>
+                {todayHours.closesAt}
+              </span>
             </>
           ) : (
             vocabulary.todayClosed
@@ -166,7 +249,7 @@ function ShowcaseHeader({
       )}
       {(phone || instagram || address) && (
         <div
-          className={`mt-4 flex flex-wrap gap-2 ${logoUrl ? "justify-center" : ""}`}
+          className={`mt-4 flex flex-wrap gap-2 [text-shadow:none] ${centered ? "justify-center" : ""} ${onImage ? "sm:mt-6" : ""}`}
         >
           {phone && <PhoneLink phone={phone} className={contact} />}
           {instagram && (
@@ -498,28 +581,36 @@ export default function PublicPage({
       </main>
     );
 
-  const Header = isShowcase(business) ? ShowcaseHeader : BusinessHeader;
   const v = vocabularyFor(business.kind);
+  // Portada con imagen: el encabezado va sobre ella (PublicFrame), no en <main>
+  const cover = !!coverImage(business);
 
-  if (!business.acceptsBookings)
+  if (!business.acceptsBookings) {
+    const props = {
+      name: business.name,
+      phone: business.phone,
+      instagram: business.instagram,
+      address: business.address,
+      logoUrl: business.logoUrl,
+      vocabulary: v,
+    };
+    const header = isShowcase(business) ? (
+      <ShowcaseHeader {...props} onImage={cover} />
+    ) : (
+      <BusinessHeader {...props} />
+    );
     return (
-      <PublicFrame business={business}>
-        <main className="mx-auto w-full max-w-md px-6 py-10">
-          <Header
-            name={business.name}
-            phone={business.phone}
-            instagram={business.instagram}
-            address={business.address}
-            logoUrl={business.logoUrl}
-            vocabulary={v}
-          />
-          <p className="mt-6 text-gray-600">
+      <PublicFrame business={business} cover={cover && header}>
+        <main id="reservar" className="mx-auto w-full max-w-md px-6 py-10">
+          {!cover && header}
+          <p className={`${cover ? "" : "mt-6"} text-gray-600`}>
             Este negocio todavía no recibe reservas online. Vuelve a intentarlo
             pronto.
           </p>
         </main>
       </PublicFrame>
     );
+  }
 
   const tz = business.timezone;
   const fmt = (iso: string) => formatTime(iso, tz);
@@ -651,45 +742,50 @@ export default function PublicPage({
   // con grilla, el encabezado va de su ancho (salvo la Vitrina con logo, centrada)
   const wideHeader =
     columns > 0 && !(isShowcase(business) && business.logoUrl);
+  const header = isShowcase(business) ? (
+    <ShowcaseHeader
+      name={business.name}
+      phone={business.phone}
+      instagram={business.instagram}
+      address={business.address}
+      logoUrl={business.logoUrl}
+      todayHours={business.todayHours}
+      vocabulary={v}
+      onImage={cover}
+    />
+  ) : (
+    <BusinessHeader
+      name={business.name}
+      phone={business.phone}
+      instagram={business.instagram}
+      address={business.address}
+      logoUrl={business.logoUrl}
+      todayHours={business.todayHours}
+      vocabulary={v}
+      wide={wideHeader}
+    />
+  );
 
   return (
     // El color de marca del negocio reemplaza al índigo en lo elegido y en
     // los botones principales (clases `bg-brand`, `text-brand-fg`...)
-    <PublicFrame business={business}>
+    <PublicFrame business={business} cover={cover && header}>
       <main
+        id="reservar"
         className={`mx-auto w-full max-w-md px-6 py-10 ${showBar ? "pb-[calc(8rem+var(--safe-bottom-max))]" : ""}`}
       >
         {/* En una pantalla grande con la sección de servicios ancha, el encabezado
           toma su ancho: la franja del clásico va de un borde de la grilla al
           otro y, en la Vitrina sin logo, el nombre parte en su borde izquierdo
           (con logo va centrado) */}
-        <div
-          style={{ "--cols": columns } as React.CSSProperties}
-          className={wideHeader ? WIDE_SECTION : undefined}
-        >
-          {isShowcase(business) ? (
-            <ShowcaseHeader
-              name={business.name}
-              phone={business.phone}
-              instagram={business.instagram}
-              address={business.address}
-              logoUrl={business.logoUrl}
-              todayHours={business.todayHours}
-              vocabulary={v}
-            />
-          ) : (
-            <BusinessHeader
-              name={business.name}
-              phone={business.phone}
-              instagram={business.instagram}
-              address={business.address}
-              logoUrl={business.logoUrl}
-              todayHours={business.todayHours}
-              vocabulary={v}
-              wide={wideHeader}
-            />
-          )}
-        </div>
+        {!cover && (
+          <div
+            style={{ "--cols": columns } as React.CSSProperties}
+            className={wideHeader ? WIDE_SECTION : undefined}
+          >
+            {header}
+          </div>
+        )}
 
         {/* Negocio de demostración: el backend no guarda la reserva y responde
           con un mensaje que se muestra al confirmar */}

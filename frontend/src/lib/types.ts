@@ -276,9 +276,10 @@ export interface Settings {
   email: string;
 }
 
-// Estilo de la página pública: el clásico (franja de color arriba) o "Vitrina"
-// (logo en grande y página teñida con el color del negocio)
-export type PublicStyle = "CLASSIC" | "SHOWCASE";
+// Estilo de la página pública: el clásico (franja de color arriba), "Vitrina"
+// (logo en grande y página teñida con el color del negocio) o "Portada" (como
+// la Vitrina, pero el logo cubre la pantalla con los datos encima)
+export type PublicStyle = "CLASSIC" | "SHOWCASE" | "COVER";
 
 export interface BusinessInfo {
   name: string;
