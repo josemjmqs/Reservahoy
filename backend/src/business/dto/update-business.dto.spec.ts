@@ -61,14 +61,11 @@ describe('UpdateBusinessDto', () => {
     ['https://www.instagram.com/barberia.sur?igsh=MTN4dGZ1', 'barberia.sur'],
     ['instagram.com/barberia_sur', 'barberia_sur'],
     ['http://m.instagram.com/barberia', 'barberia'],
-  ])(
-    'acepta el Instagram %p y guarda solo el usuario',
-    async (value, handle) => {
-      const { dto, errors } = await parse({ instagram: value });
-      expect(errors).toEqual([]);
-      expect(dto.instagram).toBe(handle);
-    },
-  );
+  ])('acepta el Instagram %p y guarda solo el usuario', async (value, handle) => {
+    const { dto, errors } = await parse({ instagram: value });
+    expect(errors).toEqual([]);
+    expect(dto.instagram).toBe(handle);
+  });
 
   it.each([
     'barbería',
@@ -113,14 +110,11 @@ describe('UpdateBusinessDto', () => {
     expect(dto.brandColor).toBeNull();
   });
 
-  it.each(['CLASSIC', 'SHOWCASE'])(
-    'acepta el estilo %p',
-    async (publicStyle) => {
-      const { dto, errors } = await parse({ publicStyle });
-      expect(errors).toEqual([]);
-      expect(dto.publicStyle).toBe(publicStyle);
-    },
-  );
+  it.each(['CLASSIC', 'SHOWCASE'])('acepta el estilo %p', async (publicStyle) => {
+    const { dto, errors } = await parse({ publicStyle });
+    expect(errors).toEqual([]);
+    expect(dto.publicStyle).toBe(publicStyle);
+  });
 
   it.each(['showcase', 'MODERN', '', null, 1])(
     'rechaza el estilo %p',
