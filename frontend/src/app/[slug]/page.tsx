@@ -46,11 +46,14 @@ const longDate = (iso: string, timeZone: string) =>
   });
 
 // La franja de arriba sobre el color del negocio: es su letrero, lo que hace
-// que la página se vea suya y no de Reservahoy. En el celular llega de borde a
-// borde y hasta arriba (anula el relleno del <main>); desde `sm`, una tarjeta.
-// El texto encima usa `--brand-fg` (blanco u oscuro según el color, brandStyle)
+// que la página se vea suya y no de Reservahoy. Pegada arriba (anula el
+// relleno del <main>) y con el color de borde a borde de la pantalla (`bleed`,
+// también en el computador: una tarjeta suelta ahí se veía como un bloque
+// pesado); el texto queda en la columna de la página, alineado con lo de
+// abajo. El texto encima usa `--brand-fg` (blanco u oscuro según el color,
+// brandStyle). El color de los lados va en --bleed
 const headerBand =
-  "-mx-6 -mt-10 px-6 pb-7 pt-[max(2.5rem,env(safe-area-inset-top))] sm:mx-0 sm:mt-0 sm:rounded-card sm:p-6";
+  "bleed -mx-6 -mt-10 px-6 pb-7 pt-[max(2.5rem,env(safe-area-inset-top))] sm:pb-8";
 
 const isShowcase = (b: PublicBusiness) => b.publicStyle === "SHOWCASE";
 
@@ -210,9 +213,9 @@ function BusinessHeader({
   logoUrl?: string | null;
   // Sin pasarlo no se muestra la línea del horario (negocio que no recibe reservas)
   todayHours?: PublicBusiness["todayHours"];
-  // Desde lg va del ancho de la grilla de servicios (la pone WIDE_SECTION):
-  // el nombre a la izquierda y el contacto a la derecha, para no dejar la
-  // franja con un hueco a la derecha
+  // Desde lg el texto va del ancho de la grilla de servicios (la pone
+  // WIDE_SECTION): el nombre a la izquierda y el contacto a la derecha, en
+  // una fila, para no dejar la franja con un hueco a la derecha
   wide?: boolean;
 }) {
   // Contacto: enlaces de texto sobre la franja, no botones, para no competir
@@ -221,11 +224,18 @@ function BusinessHeader({
     "inline-flex min-h-10 max-w-full items-center gap-2 text-sm font-medium underline decoration-current/30 underline-offset-4 transition hover:decoration-current";
   return (
     <header
-      className={`${headerBand} bg-brand text-brand-fg ${
-        wide ? "lg:flex lg:items-end lg:justify-between lg:gap-8 lg:px-8 lg:py-7" : ""
+      className={`${headerBand} bg-brand text-brand-fg [--bleed:var(--brand,#4f39f6)] ${
+        // el texto de borde a borde de la grilla (sin el relleno de la columna)
+        wide ? "lg:mx-0 lg:flex lg:items-center lg:justify-between lg:gap-8 lg:px-0" : ""
       }`}
     >
-      <div className="flex min-w-0 items-center gap-4">
+      <div
+        className={`flex min-w-0 items-center gap-4 ${
+          // el nombre en una línea mientras quepa; el contacto se acomoda en
+          // lo que queda (si no cabe en una fila, sigue debajo)
+          wide ? "lg:max-w-[60%] lg:shrink-0" : ""
+        }`}
+      >
         {/* Circular, como la foto de perfil de Instagram, para que el negocio
             use la misma imagen: recortada al círculo (object-cover). Sin logo
             no hay nada en su lugar: el nombre queda solo */}
@@ -266,8 +276,9 @@ function BusinessHeader({
       {(phone || instagram || address) && (
         <div
           className={`mt-4 flex flex-wrap gap-x-5 ${
-            // a la derecha, uno bajo el otro y alineados al borde
-            wide ? "lg:mt-0 lg:max-w-[50%] lg:shrink-0 lg:flex-col lg:items-end" : ""
+            // a la derecha, en una fila (si no cabe, sigue debajo) alineada
+            // al borde
+            wide ? "lg:mt-0 lg:justify-end" : ""
           }`}
         >
           {phone && <PhoneLink phone={phone} className={contact} />}
@@ -469,7 +480,9 @@ export default function PublicPage({
         aria-label="Cargando"
       >
         {/* La misma franja del encabezado, en gris mientras carga */}
-        <div className={`${headerBand} animate-pulse bg-gray-200`}>
+        <div
+          className={`${headerBand} animate-pulse bg-gray-200 [--bleed:var(--color-gray-200)]`}
+        >
           <div className="flex items-center gap-4">
             <div className="h-16 w-16 rounded-card bg-gray-300/70" />
             <div className="flex flex-col gap-2">

@@ -1,4 +1,11 @@
-import { expect, test, type APIRequestContext, type Locator, type Page } from "@playwright/test";
+import {
+  expect,
+  request,
+  test,
+  type APIRequestContext,
+  type Locator,
+  type Page,
+} from "@playwright/test";
 import { closeDb, createInvitation, deleteMember } from "./db";
 import {
   AUTH_FILE,
@@ -269,6 +276,21 @@ async function hoursDialog(page: Page) {
   await checkDialog(page, page.getByLabel("Lunes: cierre"), "Elegir cierre");
 }
 
+// Entra al panel de una demo (POST /auth/demo) directo en el backend, con su
+// propia IP: la demo tiene un límite de 10 entradas por minuto, que ya gasta
+// demo.spec.ts desde el navegador. La cookie es de localhost y sirve también
+// para el frontend
+async function enterDemo(page: Page, kind: string, role: "owner" | "staff", ip: string) {
+  const api = await request.newContext({
+    baseURL: process.env.E2E_API_URL ?? "http://localhost:3000",
+    extraHTTPHeaders: { "X-Forwarded-For": ip },
+  });
+  const res = await api.post("/auth/demo", { data: { role, kind } });
+  expect(res.ok(), `POST /auth/demo ${kind}`).toBe(true);
+  await page.context().addCookies((await api.storageState()).cookies);
+  await api.dispose();
+}
+
 for (const width of WIDTHS) {
   test.describe(`${width} px`, () => {
     test.use({ viewport: { width, height: 740 }, isMobile: true, hasTouch: true });
@@ -370,6 +392,18 @@ for (const width of WIDTHS) {
       }
       // Para sí: sin elegir a quién
       await newBookingSheet(page);
+    });
+
+    // La franja del panel demo, con el rubro para elegir y "Ver como
+    // recepción", en la demo de canchas (la de nombres más largos). Una IP por
+    // ancho y navegador
+    test("panel de demostración con su franja", async ({ page }, testInfo) => {
+      const n = WIDTHS.indexOf(width) * 2 + (testInfo.project.name === "webkit" ? 2 : 1);
+      await enterDemo(page, "COURTS", "staff", `198.51.100.${n}`);
+      await page.goto("/dashboard/agenda");
+      await expect(page.getByLabel("Rubro de la demostración")).toHaveValue("COURTS");
+      await expect(page.getByRole("button", { name: "Ver como dueño" })).toBeVisible();
+      await check(page, "panel de demostración");
     });
 
     // Las mismas pestañas que el profesional, con el filtro de la Agenda, el

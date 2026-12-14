@@ -4,6 +4,13 @@ import {
   kindFeatures as panelKindFeatures,
 } from '../../frontend/src/lib/business-kind';
 import { kindFeatures } from './business/kind-features';
+import {
+  DEFAULT_DEMO_KIND as PANEL_DEFAULT_DEMO_KIND,
+  DEMO_CHOICES,
+  demoKindOf,
+  DEMOS as PANEL_DEMOS,
+} from '../../frontend/src/lib/demos';
+import { DEFAULT_DEMO_KIND, DEMO_SLUGS } from './business/demos';
 import { can, PERMISSIONS_LIST } from './auth/membership';
 import {
   PERMISSIONS_LIST as PANEL_PERMISSIONS,
@@ -128,6 +135,26 @@ describe('reglas repetidas en el frontend', () => {
     for (const kind of [...Object.values(BusinessKind), undefined]) {
       expect(panelKindFeatures(kind)).toEqual(kindFeatures(kind));
     }
+  });
+
+  it('el panel conoce las mismas demos que el backend, con su slug', () => {
+    expect(
+      Object.fromEntries(
+        Object.entries(PANEL_DEMOS).map(([kind, demo]) => [kind, demo.slug]),
+      ),
+    ).toEqual(DEMO_SLUGS);
+    // Sin rubro (un backend anterior) o con uno sin demo, la misma de siempre
+    expect(PANEL_DEFAULT_DEMO_KIND).toBe(DEFAULT_DEMO_KIND);
+    expect(demoKindOf(undefined)).toBe(DEFAULT_DEMO_KIND);
+    expect(demoKindOf('OTHER')).toBe(DEFAULT_DEMO_KIND);
+    for (const kind of Object.keys(DEMO_SLUGS)) {
+      expect(demoKindOf(kind as BusinessKind)).toBe(kind);
+    }
+    // Para elegir en /login y en la franja: cada demo una vez, en el orden de
+    // los rubros
+    expect(DEMO_CHOICES.map((d) => d.kind)).toEqual(
+      Object.values(BusinessKind).filter((k) => k in DEMO_SLUGS),
+    );
   });
 
   it('depositFor calcula el mismo abono que se cobra', () => {

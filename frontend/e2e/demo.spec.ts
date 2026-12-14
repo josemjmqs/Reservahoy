@@ -1,8 +1,11 @@
-import { expect, test } from "@playwright/test";
+import { expect, test, type Page } from "@playwright/test";
 
-// Demo de solo lectura (la misma de producción, que el seed crea en /demo):
-// se entra sin contraseña desde /login, se puede recorrer todo, pero el backend
-// rechaza cualquier cambio y la página pública no guarda reservas
+// Demos de solo lectura, una por rubro (las mismas de producción, que el seed
+// crea en /demo, /demo-canchas, …): se entra sin contraseña desde /login
+// eligiendo el rubro, se puede recorrer todo, pero el backend rechaza cualquier
+// cambio y la página pública no guarda reservas. POST /auth/demo tiene un
+// límite de 10 por minuto y todo lo de aquí sale del navegador con la misma
+// IP: entre las tres pruebas del panel entran 9 veces
 
 const DEMO_SLUG = "demo";
 const READ_ONLY =
@@ -11,7 +14,11 @@ const READ_ONLY =
 test("se entra al panel de demostración sin contraseña y no se puede cambiar nada", async ({
   page,
 }) => {
+  // La peluquería (/demo, la de siempre) es la que viene elegida
   await page.goto("/login");
+  await expect(page.getByLabel("Rubro del negocio de ejemplo")).toHaveValue(
+    "HAIR",
+  );
   await page
     .getByRole("button", { name: "Ver el panel de demostración" })
     .click();
@@ -20,6 +27,7 @@ test("se entra al panel de demostración sin contraseña y no se puede cambiar n
   await expect(
     page.locator("p", { hasText: "Panel de demostración" }),
   ).toContainText("la dueña");
+  await expect(page.getByLabel("Rubro de la demostración")).toHaveValue("HAIR");
 
   // Lo que no es lectura se rechaza en el backend, en cualquier ruta
   for (const [method, path, data] of [
@@ -62,6 +70,84 @@ test("se entra al panel de demostración sin contraseña y no se puede cambiar n
   // Cerrar sesión funciona (no es un cambio del negocio)
   await page.getByRole("button", { name: "Cerrar sesión" }).click();
   await page.waitForURL("**/login");
+});
+
+// Lo que el panel dice de quién entró: el rol y el negocio
+async function membership(page: Page) {
+  return (await (await page.request.get("/api/auth/me")).json()).membership;
+}
+
+// Entra desde /login al panel demo del rubro elegido
+async function enterFromLogin(page: Page, label: string) {
+  await page.goto("/login");
+  await page.getByLabel("Rubro del negocio de ejemplo").selectOption({ label });
+  await page
+    .getByRole("button", { name: "Ver el panel de demostración" })
+    .click();
+  await page.waitForURL("**/dashboard/agenda");
+}
+
+test("cambiar de cuenta en la demo de canchas se queda en canchas, con recepción", async ({
+  page,
+}) => {
+  await enterFromLogin(page, "Canchas");
+  const banner = page.locator("p", { hasText: "Panel de demostración" });
+  await expect(banner).toContainText("como el dueño");
+  await expect(page.getByLabel("Rubro de la demostración")).toHaveValue(
+    "COURTS",
+  );
+
+  // La otra cuenta de canchas es recepción, del mismo negocio (antes la
+  // franja no mandaba el rubro y llevaba a la peluquería)
+  await page.getByRole("button", { name: "Ver como recepción" }).click();
+  await expect(banner).toContainText("como recepción");
+  expect(await membership(page)).toMatchObject({
+    role: "RECEPTION",
+    business: { slug: "demo-canchas", kind: "COURTS" },
+  });
+  await expect(page.getByRole("link", { name: "Arriendos" })).toHaveCount(0);
+
+  // Y de vuelta al dueño, también en canchas
+  await page.getByRole("button", { name: "Ver como dueño" }).click();
+  await expect(banner).toContainText("como el dueño");
+  expect(await membership(page)).toMatchObject({
+    role: "OWNER",
+    business: { slug: "demo-canchas", kind: "COURTS" },
+  });
+  await expect(page.getByRole("link", { name: "Arriendos" })).toBeVisible();
+});
+
+test("la franja pasa a la demo de otro rubro con la misma cuenta", async ({
+  page,
+}) => {
+  await enterFromLogin(page, "Dentista");
+  const banner = page.locator("p", { hasText: "Panel de demostración" });
+  const kind = page.getByLabel("Rubro de la demostración");
+  await expect(banner).toContainText("como la dueña");
+  expect(await membership(page)).toMatchObject({
+    role: "OWNER",
+    business: { slug: "demo-dentista", name: "Clínica Dental Demo" },
+  });
+
+  // Como dueño, al taller
+  await kind.selectOption({ label: "Mecánico" });
+  await expect(banner).toContainText("como el dueño");
+  await expect(kind).toHaveValue("MECHANIC");
+  expect(await membership(page)).toMatchObject({
+    role: "OWNER",
+    business: { slug: "demo-mecanico", name: "Taller Mecánico Demo" },
+  });
+
+  // Como la otra cuenta (un profesional), a estética: sigue como profesional
+  await page.getByRole("button", { name: "Ver como profesional" }).click();
+  await expect(banner).toContainText("como un profesional");
+  await kind.selectOption({ label: "Estética" });
+  await expect(kind).toHaveValue("BEAUTY");
+  await expect(banner).toContainText("como un profesional");
+  expect(await membership(page)).toMatchObject({
+    role: "STAFF",
+    business: { slug: "demo-estetica", name: "Estética Demo" },
+  });
 });
 
 test("la página pública de la demo deja probar la reserva sin guardarla", async ({
