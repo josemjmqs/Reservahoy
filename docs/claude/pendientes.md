@@ -1,0 +1,14 @@
+# Pendientes conocidos
+
+Lo que falta. Leer antes de planear una función nueva.
+
+- Revisión legal de `/privacidad` y `/terminos` (Ley 21.719): si basta el nombre o hace falta RUT y domicilio; si aceptar los términos al registrarse alcanza como contrato de encargo o hace falta un check explícito; cómo informar las transferencias fuera de Chile; datos de salud en las notas de una reserva; la base "interés legítimo"; los plazos y el aviso de incidentes (detalle en el PR #146); los pagos con Mercado Pago (`/terminos#pagos` y lo suyo en `/privacidad`): que Reservahoy no es parte de la compraventa, el papel de Mercado Pago frente a los datos de los clientes (proveedor de pagos del negocio, que los recibe directo, no un subencargado de Reservahoy) y si basta el aviso por correo para sumarlo
+- Cerrar el negocio desde el panel y borrar la cuenta de un profesional que se va ("Para más adelante" en `docs/plan-borrado.md`); hoy se cierra con el workflow "Borrar negocio" y el atajo para borrar a un cliente desde la tarjeta de la Agenda (PR 2c) quedó fuera
+- Crear reservas desde el panel (`docs/plan-reservas-panel.md`, para los negocios que reciben reservas por WhatsApp o teléfono, como las canchas): hechos el cliente sin correo (PR 1) y la ruta `POST /agenda/bookings` (PR 2, `BookingsService.createFromPanel`: en una hora libre, confirmada, sin cobro ni los límites de la página pública; el dueño y recepción para cualquiera que atiende, el profesional para sí; con correo, la confirmación al cliente; al equipo se le avisa menos a quien la anotó); falta el panel (PR 3)
+- Recordatorios por correo 24 h antes
+- Trabajadores con cuenta propia: los permisos por rol, las invitaciones por correo, quitar acceso, el panel según el rol, el panel en celular, el panel instalable (PWA) con avisos push y que el invitado quede como segundo dueño están listos; faltan:
+  - Permisos configurables: que el dueño elija qué puede hacer cada miembro invitado (hoy queda como `OWNER` o, si no atiende, como recepción). Considerar que un dueño invitado no pueda desactivar al que creó el negocio
+  - Alguien desactivado no puede unirse a otro negocio con el mismo correo (una persona, un solo negocio) y el dueño no puede borrar la cuenta de un profesional
+- Rol de recepción (`docs/plan-recepcion.md`): hechos el backend (PR 1), invitar con rol (PR 2) y el panel de recepción (PR 3); falta, más adelante, cambiar el rol desde Equipo (PR 4)
+- Avisos de cancelación: cuando el cliente cancela con su enlace no se avisa a nadie del negocio, y cuando un profesional cancela la dueña no se entera (salvo una reserva pagada: ahí se avisa a los dueños, ver Cobros). Si se agregan, configurables como el de reservas nuevas
+- WhatsApp, campos personalizados
