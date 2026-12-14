@@ -86,9 +86,11 @@ export async function createCourtsBusiness(
       // R2_PUBLIC_URL=http://localhost:3001 y en producción las sube el
       // workflow de la demo. La clave seed/ no es del negocio: borrarlo no
       // la saca del bucket (storage/business-images.ts)
-      // Foto de Unsplash (licencia de Unsplash, uso libre), una cancha vista
-      // desde arriba de noche, girada a lo ancho para la Vitrina; el recorte es
-      // el círculo central
+      // Foto de Unsplash (licencia de Unsplash, uso libre) de Izuddin Helmi
+      // Adnan: una cancha vista desde arriba de noche. El original va girado a
+      // lo ancho y en una franja de 2,8:1, para que en el computador llene el
+      // ancho de la pantalla (la Vitrina muestra el logo entero, hasta el 75%
+      // del alto); el recorte cuadrado es el círculo central
       publicStyle: 'SHOWCASE',
       logoKey: 'seed/canchas/logo.webp',
       logoFullKey: 'seed/canchas/logo-full.webp',
