@@ -8,6 +8,7 @@ import { closeDb, deleteBusinessBySlug } from "./db";
 
 // Equipo en dos bloques: quienes atienden (en canchas, "Canchas") y quienes
 // no atienden ("Personas con acceso"), que entran al panel y no se reservan.
+// En canchas nadie pasa de un bloque al otro; en los demás rubros, sí.
 // Un negocio de canchas propio, creado por la API: al registrarse, el dueño
 // queda sin atender (kindDefaults)
 
@@ -91,32 +92,37 @@ test("en canchas, el dueño va en Personas con acceso y las canchas arriba", asy
   await expect(person.getByRole("link", { name: "Horario" })).toHaveCount(0);
   expect(await bookableOf("Encargada")).toBe(false);
 
-  // Al editar, la cancha pasa al otro bloque y vuelve; sin atender no se
-  // eligen arriendos
+  // Al editar, una cancha no pasa a persona ni al revés: sin la casilla
+  // (kindFeatures.switchBookable), y la API tampoco lo acepta
   await court.getByRole("button", { name: "Editar" }).click();
   const form = page
     .getByRole("listitem")
-    .filter({ has: page.getByLabel("Es una cancha") });
+    .filter({ has: page.getByRole("button", { name: "Guardar" }) });
   await expect(form.getByText("Arriendos que ofrece")).toBeVisible();
-  await form.getByLabel("Es una cancha").uncheck();
-  await expect(form.getByText("Arriendos que ofrece")).toBeHidden();
-  await form.getByRole("button", { name: "Guardar" }).click();
   await expect(
-    people.getByRole("listitem").filter({ hasText: "Cancha 1" }),
-  ).toBeVisible();
-  expect(await bookableOf("Cancha 1")).toBe(false);
+    form.getByRole("checkbox", { name: /cancha|atiende/i }),
+  ).toHaveCount(0);
+  await form.getByRole("button", { name: "Cancelar" }).click();
 
-  await people
-    .getByRole("listitem")
-    .filter({ hasText: "Cancha 1" })
-    .getByRole("button", { name: "Editar" })
-    .click();
-  await page.getByLabel("Es una cancha").check();
-  await page.getByRole("button", { name: "Guardar" }).click();
-  await expect(
-    courts.getByRole("listitem").filter({ hasText: "Cancha 1" }),
-  ).toBeVisible();
+  await person.getByRole("button", { name: "Editar" }).click();
+  await expect(form.getByLabel("Nombre")).toHaveValue("Encargada");
+  await expect(form.getByRole("checkbox")).toHaveCount(0);
+  await form.getByRole("button", { name: "Cancelar" }).click();
+
+  const members = await (await owner.get("/members")).json();
+  const idOf = (name: string) =>
+    members.find((m: { displayName: string }) => m.displayName === name).id;
+  for (const [name, bookable] of [
+    ["Cancha 1", false],
+    ["Encargada", true],
+  ] as const) {
+    const res = await owner.patch(`/members/${idOf(name)}`, {
+      data: { bookable },
+    });
+    expect(res.status()).toBe(400);
+  }
   expect(await bookableOf("Cancha 1")).toBe(true);
+  expect(await bookableOf("Encargada")).toBe(false);
 });
 
 test("si todos atienden, el bloque de quienes no atienden no aparece", async ({
@@ -147,4 +153,15 @@ test("si todos atienden, el bloque de quienes no atienden no aparece", async ({
   await expect(page.getByRole("heading", { name: "No atienden" })).toHaveCount(
     0,
   );
+
+  // Fuera de canchas, "Atiende clientes" pasa a alguien al otro bloque
+  await page.getByRole("button", { name: "Editar" }).click();
+  await page.getByLabel("Atiende clientes").uncheck();
+  await page.getByRole("button", { name: "Guardar" }).click();
+  const others = page
+    .locator("section")
+    .filter({ has: page.getByRole("heading", { name: "No atienden" }) });
+  await expect(
+    others.getByRole("listitem").filter({ hasText: "(tú)" }),
+  ).toBeVisible();
 });

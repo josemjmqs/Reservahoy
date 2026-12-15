@@ -144,8 +144,21 @@ export class MembersService {
     const { businessId } = m;
     const member = await this.prisma.member.findFirst({
       where: { id, businessId },
+      include: { business: { select: { kind: true } } },
     });
     if (!member) throw new NotFoundException('Profesional no encontrado');
+
+    // En canchas nadie pasa de un bloque al otro (kindFeatures.switchBookable).
+    // Mandar el valor que ya tiene no cambia nada y se acepta
+    if (
+      dto.bookable !== undefined &&
+      dto.bookable !== member.bookable &&
+      !kindFeatures(member.business.kind).switchBookable
+    ) {
+      throw new BadRequestException(
+        'En este rubro no se cambia si atiende o no',
+      );
+    }
 
     if (dto.serviceIds) await this.assertServices(businessId, dto.serviceIds);
 

@@ -409,6 +409,73 @@ describe('MembersService', () => {
   });
 });
 
+describe('en canchas nadie pasa de un bloque al otro', () => {
+  let courtId: string;
+  let personId: string;
+  const asKind = (kind: 'COURTS' | 'OTHER') =>
+    prisma.business.update({ where: { id: businessId }, data: { kind } });
+
+  beforeAll(async () => {
+    courtId = (await members.create(ownerUserId, { displayName: 'Cancha 9' }))
+      .id;
+    personId = (
+      await members.create(ownerUserId, {
+        displayName: 'Encargado',
+        bookable: false,
+      })
+    ).id;
+    await asKind('COURTS');
+  });
+
+  afterAll(async () => {
+    await asKind('OTHER');
+    await prisma.member.updateMany({
+      where: { id: { in: [courtId, personId] } },
+      data: { active: false },
+    });
+  });
+
+  it('cambiar bookable responde 400 y no deja cambios a medias', async () => {
+    for (const [id, bookable] of [
+      [courtId, false],
+      [personId, true],
+      [ownerMemberId, false],
+    ] as const) {
+      await expect(
+        members.update(ownerUserId, id, { displayName: 'Otro', bookable }),
+      ).rejects.toBeInstanceOf(BadRequestException);
+    }
+    const after = await prisma.member.findMany({
+      where: { id: { in: [courtId, personId] } },
+      select: { displayName: true, bookable: true },
+      orderBy: { displayName: 'asc' },
+    });
+    expect(after).toEqual([
+      { displayName: 'Cancha 9', bookable: true },
+      { displayName: 'Encargado', bookable: false },
+    ]);
+  });
+
+  it('mandar el valor que ya tiene se acepta, y fuera de canchas sí se cambia', async () => {
+    const res = await members.update(ownerUserId, courtId, {
+      displayName: 'Cancha 10',
+      bookable: true,
+    });
+    expect(res).toMatchObject({ displayName: 'Cancha 10', bookable: true });
+
+    await asKind('OTHER');
+    try {
+      const moved = await members.update(ownerUserId, personId, {
+        bookable: true,
+      });
+      expect(moved.bookable).toBe(true);
+      await members.update(ownerUserId, personId, { bookable: false });
+    } finally {
+      await asKind('COURTS');
+    }
+  });
+});
+
 describe('foto de una cancha', () => {
   let courtId: string;
   let personId: string;

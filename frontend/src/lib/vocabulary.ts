@@ -209,7 +209,6 @@ const COURTS: Partial<Vocabulary> = {
   inviteReceptionAccess:
     "Maneja la agenda y los bloqueos de todas las canchas. No cambia arriendos, canchas ni datos del negocio.",
   noMembers: "Aún no tienes canchas. Agrega la primera arriba.",
-  bookableToggle: "Es una cancha",
   nonBookableTitle: "Personas con acceso",
   nonBookableIntro:
     "Entran al panel para ver la agenda y administrar el negocio. No se arriendan.",

@@ -250,23 +250,26 @@ export default function TeamPage() {
             />
           )}
           {/* Pasar a alguien entre los dos bloques: quien no atiende
-             conserva sus servicios y su horario por si vuelve */}
-          <label className="flex items-start gap-2 text-sm">
-            <input
-              type="checkbox"
-              className="mt-0.5 accent-indigo-600"
-              checked={editBookable}
-              onChange={(e) => setEditBookable(e.target.checked)}
-            />
-            <span>
-              <span className="font-medium text-gray-700">
-                {v.bookableToggle}
+             conserva sus servicios y su horario por si vuelve. En canchas
+             no (switchBookable): una cancha no se vuelve persona */}
+          {features.switchBookable && (
+            <label className="flex items-start gap-2 text-sm">
+              <input
+                type="checkbox"
+                className="mt-0.5 accent-indigo-600"
+                checked={editBookable}
+                onChange={(e) => setEditBookable(e.target.checked)}
+              />
+              <span>
+                <span className="font-medium text-gray-700">
+                  {v.bookableToggle}
+                </span>
+                <span className="block text-gray-500">
+                  Aparece para reservar en tu página.
+                </span>
               </span>
-              <span className="block text-gray-500">
-                Aparece para reservar en tu página.
-              </span>
-            </span>
-          </label>
+            </label>
+          )}
           <div hidden={!editBookable}>
             <p className="mb-1 text-sm font-medium text-gray-700">
               {v.memberServices}

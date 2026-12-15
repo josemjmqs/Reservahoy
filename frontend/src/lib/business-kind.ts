@@ -41,6 +41,10 @@ export interface KindFeatures {
   // Foto de cada servicio: en canchas no (la foto es la de la cancha), así
   // que el formulario de los arriendos no la ofrece
   servicePhotos: boolean;
+  // Si en Equipo se pasa a alguien entre quienes atienden y quienes no (la
+  // casilla al editar). En canchas no: una cancha no se vuelve persona con
+  // acceso ni al revés
+  switchBookable: boolean;
 }
 
 const DEFAULT_FEATURES: KindFeatures = {
@@ -51,6 +55,7 @@ const DEFAULT_FEATURES: KindFeatures = {
   memberPhotos: false,
   cardSelects: false,
   servicePhotos: true,
+  switchBookable: true,
 };
 
 const FEATURES_BY_KIND: Partial<Record<BusinessKind, Partial<KindFeatures>>> = {
@@ -62,6 +67,7 @@ const FEATURES_BY_KIND: Partial<Record<BusinessKind, Partial<KindFeatures>>> = {
     memberPhotos: true,
     cardSelects: true,
     servicePhotos: false,
+    switchBookable: false,
   },
 };
 
