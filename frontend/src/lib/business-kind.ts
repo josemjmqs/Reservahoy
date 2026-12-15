@@ -30,6 +30,11 @@ export interface KindFeatures {
   // Si quien atiende y se agrega parte con el horario de los que ya atienden
   // (en canchas sí: la cancha nueva queda lista para arrendarse)
   copyHoursToNew: boolean;
+  // En la página pública, tocar cualquier parte de la tarjeta de un servicio
+  // lo elige (o lo quita), no solo el "+". En canchas sí: el arriendo se elige
+  // de un toque; la descripción se lee entera en la tarjeta (sin detalle que
+  // abrir)
+  cardSelects: boolean;
 }
 
 const DEFAULT_FEATURES: KindFeatures = {
@@ -37,6 +42,7 @@ const DEFAULT_FEATURES: KindFeatures = {
   inviteBookable: true,
   totalDuration: true,
   copyHoursToNew: false,
+  cardSelects: false,
 };
 
 const FEATURES_BY_KIND: Partial<Record<BusinessKind, Partial<KindFeatures>>> = {
@@ -45,6 +51,7 @@ const FEATURES_BY_KIND: Partial<Record<BusinessKind, Partial<KindFeatures>>> = {
     inviteBookable: false,
     totalDuration: false,
     copyHoursToNew: true,
+    cardSelects: true,
   },
 };
 
