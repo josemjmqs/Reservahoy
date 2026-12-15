@@ -132,6 +132,17 @@ export class ServicesService {
       );
     }
     const service = await this.findOwned(id, businessId);
+    // En canchas el arriendo no lleva foto (kindFeatures.servicePhotos: la
+    // foto es la de la cancha). Quitar una que quedó de otro rubro sí se puede
+    const { kind } = await this.prisma.business.findUniqueOrThrow({
+      where: { id: businessId },
+      select: { kind: true },
+    });
+    if (!kindFeatures(kind).servicePhotos) {
+      throw new BadRequestException(
+        'En este rubro los servicios no llevan foto',
+      );
+    }
     if (!file) throw new BadRequestException('Falta la foto');
     const type = detectImageType(file.buffer);
     if (!type) {

@@ -75,10 +75,17 @@ export interface PublicBusiness {
   // backend anterior (docs/plan-pagos.md, 2b)
   deposit?: { percent: number; policy: string } | null;
   services: Omit<Service, "active">[];
+  // Los productos activos, en su orden (docs/plan-productos.md, 2a). Los
+  // clientes todavía no los suman a la reserva (2e); una demo los muestra
+  // para ver. Opcional mientras responda un backend anterior
+  products?: Omit<Product, "active">[];
   members: {
     id: string;
     displayName: string;
     services: { serviceId: string }[];
+    // Solo en un rubro que la usa (canchas); null sin foto. Opcional mientras
+    // responda un backend anterior
+    imageUrl?: string | null;
   }[];
 }
 
@@ -209,6 +216,9 @@ export interface TeamMember {
   bookable: boolean;
   active: boolean;
   services: { serviceId: string }[];
+  // Foto de quien atiende (en canchas, kindFeatures.memberPhotos). Opcional
+  // mientras responda un backend anterior
+  imageUrl?: string | null;
   // 'active': tiene cuenta; 'invited': invitación vigente; 'none': sin cuenta
   account: "active" | "invited" | "none";
   // Solo llega cuando quien pide es el dueño

@@ -113,6 +113,15 @@ test("el panel de un negocio de canchas habla de canchas y arriendos", async ({
   await expect(page.getByLabel("Duración (min)")).toHaveValue("30");
   await expect(page.getByText(/Duración total/)).toHaveCount(0);
   await expect(page.getByText(/Tiempo de atención/)).toHaveCount(0);
+  // ni foto (kindFeatures.servicePhotos): la foto es la de la cancha. Tampoco
+  // al editar
+  await expect(page.getByRole("button", { name: "Subir foto" })).toHaveCount(0);
+  await expect(page.getByText("Sin foto")).toHaveCount(0);
+  await page.getByRole("button", { name: "Cancelar" }).click();
+  await page.getByRole("button", { name: "Editar" }).click();
+  await expect(page.getByLabel("Duración (min)")).toHaveValue("60");
+  await expect(page.getByRole("button", { name: "Subir foto" })).toHaveCount(0);
+  await expect(page.getByText("Sin foto")).toHaveCount(0);
 });
 
 test("la página pública usa los textos de canchas y Jugada no avisa al cliente", async ({
@@ -263,4 +272,46 @@ test("el panel de una categoría cuenta arriendos, no servicios", async ({
   ).toBeVisible();
   await expect(panel).toContainText("2 arriendos");
   await expect(panel).not.toContainText("servicio");
+});
+
+// En canchas, tocar cualquier parte de la tarjeta del arriendo lo elige, no
+// solo el "+" (kindFeatures.cardSelects). Con descripción no abre un detalle:
+// se lee entera en la tarjeta y tocarla también lo elige. Va después de la
+// anterior, que cuenta los arriendos de Futbolito
+test("tocar la tarjeta del arriendo lo elige", async ({ page }) => {
+  const NIGHT = "Futbolito nocturno";
+  const created = await owner.post("/services", {
+    data: {
+      name: NIGHT,
+      category: "Futbolito",
+      durationMin: 60,
+      price: 36000,
+      description: "Con luz artificial.\nIncluye balón.",
+    },
+  });
+  expect(created.ok()).toBe(true);
+
+  await page.goto(`/${slug}`);
+  const panel = page.locator("#category-Futbolito");
+  const add = (name: string) =>
+    panel.getByRole("button", { name: `Seleccionar ${name}`, exact: true });
+  const remove = (name: string) =>
+    panel.getByRole("button", { name: `Desmarcar ${name}`, exact: true });
+
+  // El nombre (lejos del "+") elige el arriendo, y tocar la tarjeta de nuevo
+  // lo quita
+  await panel.getByText("Futbolito 2 horas", { exact: true }).click();
+  await expect(remove("Futbolito 2 horas")).toBeVisible();
+  await expect(page.getByText("Cancha", { exact: true })).toBeVisible();
+  // el borde izquierdo de la tarjeta, también lejos del "+"
+  await remove("Futbolito 2 horas").click({ position: { x: 6, y: 6 } });
+  await expect(add("Futbolito 2 horas")).toBeVisible();
+
+  // La descripción se lee entera (las dos líneas), sin detalle que abrir
+  const night = add(NIGHT);
+  await expect(night).not.toHaveAttribute("aria-expanded");
+  await expect(night).toContainText("Incluye balón.");
+  await panel.getByText(/Incluye balón/).click();
+  await expect(remove(NIGHT)).toBeVisible();
+  await expect(remove(NIGHT)).toContainText("Con luz artificial.");
 });

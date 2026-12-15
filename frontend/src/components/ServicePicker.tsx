@@ -13,6 +13,7 @@ import type { PublicBusiness } from "@/lib/types";
 import { countLabel } from "@/lib/vocabulary";
 
 type PublicService = PublicBusiness["services"][number];
+type PublicProduct = NonNullable<PublicBusiness["products"]>[number];
 type Node = CategoryNode<PublicService>;
 
 // Los servicios sin categoría van en "Otros", al final de las categorías. En
@@ -42,19 +43,47 @@ function publicTree(services: PublicService[]): Node[] {
   return categoryTree(services, OTHERS).map(fold);
 }
 
+// Productos para ver (solo en una demo, mientras los clientes no puedan
+// sumarlos a la reserva: docs/plan-productos.md, 2e): una categoría principal
+// por cada categoría de los productos, después de las de servicios, sin
+// subcategorías (los sin categoría, en "Productos"). Su camino lleva una marca
+// para no juntarse con una categoría de servicios del mismo nombre
+const PRODUCTS = "Productos";
+type ProductGroup = { name: string; path: string[]; products: PublicProduct[] };
+function productGroups(products: PublicProduct[]): ProductGroup[] {
+  const groups = new Map<string, PublicProduct[]>();
+  for (const p of products) {
+    const name = p.category ?? PRODUCTS;
+    groups.set(name, [...(groups.get(name) ?? []), p]);
+  }
+  return [...groups].map(([name, items]) => ({
+    name,
+    path: [`\u0000${name}`],
+    products: items,
+  }));
+}
+
 // Columnas de los servicios en una pantalla grande: hasta tres, según la lista
 // más larga (como mínimo dos); 0 si no hay botones de categorías (una sola
 // categoría sin subcategorías, o ninguna): ahí va en la columna angosta
-export function serviceColumns(services: PublicService[]) {
+export function serviceColumns(
+  services: PublicService[],
+  products: PublicProduct[] = [],
+) {
   const tree = publicTree(services);
-  if (tree.length < 2 && !tree.some((node) => node.children.length > 0))
+  const groups = productGroups(products);
+  if (
+    tree.length + groups.length < 2 &&
+    !tree.some((node) => node.children.length > 0)
+  )
     return 0;
   const longest = (nodes: Node[]): number =>
     Math.max(
       0,
       ...nodes.map((n) => Math.max(n.services.length, longest(n.children))),
     );
-  return Math.min(Math.max(longest(tree), 2), 3);
+  const longestGroup = Math.max(0, ...groups.map((g) => g.products.length));
+  return Math.min(Math.max(longest(tree), longestGroup, 2), 3);
 }
 
 // Desde lg, lo que va con el ancho de la grilla de servicios (ella y lo que se
@@ -86,20 +115,30 @@ const focusRing =
 // En una pantalla grande (desde lg) la sección (título incluido) se sale de la
 // columna angosta de la página y los servicios van uno al lado de otro, hasta
 // tres por fila. Cada columna mide como mucho lo que la página en el celular.
-// Con una sola categoría no hay botones para ella: se ve su contenido directo
+// Con una sola categoría no hay botones para ella: se ve su contenido directo.
+// `products` (solo en una demo) suma sus categorías como principales, para ver:
+// sin "+", con un aviso de que todavía no se pueden sumar.
+// Con `cardSelects` (según el rubro: kindFeatures, como en canchas) la tarjeta
+// entera es el botón que elige el servicio (o lo quita): no hay detalle que
+// abrir, la descripción se lee entera en la tarjeta y la foto queda en
+// miniatura
 export function ServicePicker({
   services,
+  products = [],
   selectedIds,
   onToggle,
   maxReached = false,
+  cardSelects = false,
   title,
   emptyText,
   serviceNoun,
 }: {
   services: PublicService[];
+  products?: PublicProduct[];
   selectedIds: string[];
   onToggle: (id: string) => void;
   maxReached?: boolean; // ya se eligió el máximo: no se pueden sumar más
+  cardSelects?: boolean; // tocar la tarjeta elige el servicio (kindFeatures)
   title: React.ReactNode; // el título de la sección, que se ensancha con la grilla
   emptyText: string; // sin servicios (según el rubro: lib/vocabulary.ts)
   serviceNoun: [string, string]; // "servicio(s)", "arriendo(s)": el conteo del panel
@@ -136,7 +175,50 @@ export function ServicePicker({
                 setOpenId((cur) => (o ? s.id : cur === s.id ? null : cur))
               }
               onToggle={onToggle}
+              cardSelects={cardSelects}
             />
+          </li>
+        ))}
+      </ul>
+    );
+  };
+
+  // Productos para ver: tarjetas como las de los servicios, sin "+" ni detalle
+  // (la descripción va completa). Con foto en alguno, los demás dejan el
+  // espacio, como en los servicios
+  const productRows = (items: PublicProduct[]) => {
+    const withThumbs = items.some((p) => p.imageUrl);
+    return (
+      <ul
+        className={`flex flex-col gap-2 ${
+          wide
+            ? "lg:grid lg:grid-cols-[repeat(var(--cols),minmax(0,1fr))] lg:items-start lg:gap-3"
+            : ""
+        }`}
+      >
+        {items.map((p) => (
+          <li
+            key={p.id}
+            className="flex items-center gap-3 rounded-card border border-gray-200 bg-white px-4 py-3"
+          >
+            {withThumbs && (
+              <ServiceThumb src={p.imageUrl} blank className="h-12 w-12" />
+            )}
+            <span className="min-w-0 flex-1">
+              <span className="flex items-baseline justify-between gap-3">
+                <span className="min-w-0 font-medium text-gray-900">
+                  {p.name}
+                </span>
+                <span className="shrink-0 font-semibold tabular-nums text-gray-900">
+                  ${p.price.toLocaleString("es-CL")}
+                </span>
+              </span>
+              {p.description && (
+                <span className="block text-sm text-gray-500">
+                  {p.description}
+                </span>
+              )}
+            </span>
           </li>
         ))}
       </ul>
@@ -148,7 +230,8 @@ export function ServicePicker({
   const [openId, setOpenId] = useState<string | null>(null);
 
   const tree = publicTree(services);
-  const columns = serviceColumns(services);
+  const groups = productGroups(products);
+  const columns = serviceColumns(services, products);
   const wide = columns > 0;
   // La primera categoría parte abierta: al entrar ya se ven servicios, y los
   // botones de las demás dicen qué más hay (sus subcategorías parten cerradas).
@@ -156,7 +239,7 @@ export function ServicePicker({
   // una sola abierta: se guarda el camino de la abierta más adentro (ej.
   // ["Cortes", "Hombre"])
   const [openPath, setOpenPath] = useState<string[]>(() =>
-    tree.length > 1 ? tree[0].path : [],
+    tree.length + groups.length > 1 ? (tree[0] ?? groups[0]).path : [],
   );
   const isOpen = (path: string[]) =>
     path.every((name, i) => openPath[i] === name);
@@ -202,12 +285,15 @@ export function ServicePicker({
     depth: number,
     path: string[],
     inPanel: boolean, // dentro del panel de la principal abierta
+    // categorías de productos (solo en las principales: depth 0)
+    showcase: ProductGroup[] = [],
   ) => {
     const open = children.find((child) => isOpen(child.path));
+    const openGroup = showcase.find((g) => isOpen(g.path));
     return (
       <div className="flex flex-col gap-3">
         {items.length > 0 && rows(items)}
-        {children.length > 0 && (
+        {children.length + showcase.length > 0 && (
           <div>
             {path.length > 1 && (
               <p className="mb-2 text-sm text-gray-500">
@@ -225,7 +311,42 @@ export function ServicePicker({
                   onToggle={() => toggle(child.path)}
                 />
               ))}
+              {showcase.map((g) => (
+                <CategoryButton
+                  key={g.path[0]}
+                  node={{
+                    name: g.name,
+                    path: g.path,
+                    services: [],
+                    children: [],
+                  }}
+                  sub={false}
+                  open={isOpen(g.path)}
+                  selectedIds={selectedIds}
+                  onToggle={() => toggle(g.path)}
+                />
+              ))}
             </ChipRow>
+            {openGroup && (
+              <div id={panelId(openGroup.path)} className={TOP_PANEL}>
+                <div className="mb-3 flex flex-wrap items-baseline justify-between gap-x-3">
+                  <h3 className="text-xl font-bold tracking-[-0.01em] text-gray-900 [font-stretch:80%]">
+                    {openGroup.name}
+                  </h3>
+                  <span className="text-sm text-gray-500">
+                    {countLabel(openGroup.products.length, [
+                      "producto",
+                      "productos",
+                    ])}
+                  </span>
+                </div>
+                <p className="mb-3 text-sm text-gray-600">
+                  Todavía no se pueden sumar a la reserva en línea: pídelos al
+                  llegar.
+                </p>
+                {productRows(openGroup.products)}
+              </div>
+            )}
             {open && (
               <div
                 id={panelId(open.path)}
@@ -263,9 +384,9 @@ export function ServicePicker({
     >
       {title}
       {/* con una sola categoría no hace falta un botón para ella */}
-      {tree.length === 1
+      {tree.length === 1 && groups.length === 0
         ? level(tree[0].services, tree[0].children, 1, [], false)
-        : level([], tree, 0, [], false)}
+        : level([], tree, 0, [], false, groups)}
     </div>
   );
 }
@@ -427,6 +548,7 @@ function ServiceRow({
   open,
   onOpenChange,
   onToggle,
+  cardSelects,
 }: {
   service: PublicService;
   withThumb: boolean;
@@ -435,6 +557,7 @@ function ServiceRow({
   open: boolean;
   onOpenChange: (open: boolean) => void;
   onToggle: (id: string) => void;
+  cardSelects: boolean;
 }) {
   const rowRef = useRef<HTMLDivElement>(null);
   const headerRef = useRef<HTMLButtonElement>(null);
@@ -502,8 +625,9 @@ function ServiceRow({
   // Sin foto ni descripción no hay detalle que ver: la fila no hace nada al
   // tocarla y el servicio se elige solo con el "+" de la derecha (que pasa a
   // check, y el check lo quita). Con el máximo elegido el "+" se atenúa y
-  // tocarlo muestra por qué no se puede sumar
-  const hasDetail = Boolean(s.imageUrl || s.description);
+  // tocarlo muestra por qué no se puede sumar. Con `cardSelects` tampoco hay
+  // detalle: la tarjeta entera elige, y la descripción va entera en ella
+  const hasDetail = !cardSelects && Boolean(s.imageUrl || s.description);
   // se ve abierto solo si hay algo abajo (el detalle, o el aviso del máximo)
   const isOpen = open && (hasDetail || disabled);
 
@@ -511,7 +635,7 @@ function ServiceRow({
     <>
       {/* abierto, la foto se ve completa abajo: no se repite en miniatura
         (sin foto, el espacio vacío se queda: el texto no se corre) */}
-      {withThumb && !(s.imageUrl && open) && (
+      {withThumb && !(hasDetail && s.imageUrl && open) && (
         <ServiceThumb src={s.imageUrl} blank className="h-12 w-12" />
       )}
       {/* el precio va en la línea de la duración (alineado a la derecha, en
@@ -528,11 +652,19 @@ function ServiceRow({
           )}
         </span>
         {/* cerrado, la primera línea de la descripción dice que hay más que
-          ver (abierto se lee completa abajo) */}
-        {s.description && !open && (
-          <span className="block truncate text-sm text-gray-500">
+          ver (abierto se lee completa abajo). Sin detalle que abrir
+          (cardSelects), se lee entera aquí */}
+        {s.description && !hasDetail ? (
+          <span className="block whitespace-pre-line text-sm text-gray-500">
             {s.description}
           </span>
+        ) : (
+          s.description &&
+          !open && (
+            <span className="block truncate text-sm text-gray-500">
+              {s.description}
+            </span>
+          )
         )}
       </span>
     </>
@@ -555,7 +687,28 @@ function ServiceRow({
             : ""
       }
     >
-      {!hasDetail ? (
+      {cardSelects ? (
+        // la tarjeta entera es el botón: elige el servicio y, elegido, lo
+        // quita. Con el máximo elegido abre el aviso, como el "+"
+        <button
+          ref={headerRef}
+          type="button"
+          aria-label={`${selected ? "Desmarcar" : "Seleccionar"} ${s.name}`}
+          aria-expanded={disabled ? open : undefined}
+          aria-controls={disabled ? detailId : undefined}
+          onClick={() =>
+            !disabled ? onToggle(s.id) : open ? closeHere() : onOpenChange(true)
+          }
+          className={`flex w-full items-center gap-3 px-4 py-3 text-left transition ${focusRing} ${
+            disabled ? "cursor-not-allowed" : selected ? "" : "hover:bg-gray-50"
+          }`}
+        >
+          {info}
+          <span className="shrink-0">
+            <CircleMark selected={selected} muted={disabled} />
+          </span>
+        </button>
+      ) : !hasDetail ? (
         <div className="flex">
           <div className="flex min-w-0 flex-1 items-center gap-3 py-3 pl-4">
             {info}
@@ -643,7 +796,7 @@ function ServiceRow({
           }}
           className="flex cursor-pointer flex-col gap-3 px-4 pb-4"
         >
-          {s.imageUrl && (
+          {hasDetail && s.imageUrl && (
             // eslint-disable-next-line @next/next/no-img-element -- la foto ya viene reducida; no usamos el optimizador de Vercel
             <img
               src={s.imageUrl}
@@ -656,7 +809,7 @@ function ServiceRow({
               className="mx-auto h-auto max-h-[60vh] w-auto max-w-full rounded-media"
             />
           )}
-          {s.description && (
+          {hasDetail && s.description && (
             <p className="whitespace-pre-line text-sm text-gray-700">
               {s.description}
             </p>
@@ -677,7 +830,8 @@ function ServiceRow({
 
 // Círculo de la derecha de todo servicio: check si está elegido; si no, "+".
 // Atenuado, con el máximo ya elegido
-function CircleMark({
+// El "+" o el check de lo elegido; también lo usa MemberPicker
+export function CircleMark({
   selected,
   muted = false,
 }: {

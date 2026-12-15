@@ -77,7 +77,7 @@ const hours = new WorkingHoursService(db);
 const blocks = new TimeBlocksService(db);
 const services = new ServicesService(db, storage);
 const products = new ProductsService(db, storage);
-const members = new MembersService(db);
+const members = new MembersService(db, storage);
 const settings = new SettingsService(db);
 const run = Date.now().toString(36);
 const email = (x: string) => `invited-owner-${x}-${run}@test.local`;

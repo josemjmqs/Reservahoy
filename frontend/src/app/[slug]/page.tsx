@@ -11,6 +11,7 @@ import {
   WIDE_SECTION,
 } from "@/components/ServicePicker";
 import { ServiceThumb } from "@/components/ServiceThumb";
+import { MemberPicker } from "@/components/MemberPicker";
 import { DayStrip, todayISO } from "@/components/DayStrip";
 import { MAX_SERVICES_PER_BOOKING as MAX_SERVICES } from "@/lib/booking-limits";
 import { SlotGrid, useSlots } from "@/components/SlotPicker";
@@ -35,6 +36,7 @@ import {
 } from "@/lib/payments";
 import { savePaymentReturn } from "@/lib/payment-return";
 import { vocabularyFor, type Vocabulary } from "@/lib/vocabulary";
+import { kindFeatures } from "@/lib/business-kind";
 import { tintedStyle } from "@/lib/public-style";
 
 
@@ -737,8 +739,12 @@ export default function PublicPage({
   const showBar = selected.length > 0 && !startsAt;
   // Si alguno tiene foto, el detalle de la barra muestra miniaturas (como la lista)
   const withThumbs = business.services.some((s) => s.imageUrl);
+  // Productos para ver, solo en una demo: los clientes todavía no los suman a
+  // la reserva (docs/plan-productos.md, 2e), y en un negocio real el panel
+  // dice que no aparecen en la página
+  const showcase = business.demo ? (business.products ?? []) : [];
   // Columnas de categorías en una pantalla grande (0: sin grilla)
-  const columns = serviceColumns(business.services);
+  const columns = serviceColumns(business.services, showcase);
   // con grilla, el encabezado va de su ancho (salvo la Vitrina con logo, centrada)
   const wideHeader =
     columns > 0 && !(isShowcase(business) && business.logoUrl);
@@ -807,9 +813,12 @@ export default function PublicPage({
 
         <ServicePicker
           services={business.services}
+          products={showcase}
           selectedIds={serviceIds}
           onToggle={toggleService}
           maxReached={serviceIds.length >= MAX_SERVICES}
+          // en canchas, tocar la tarjeta del arriendo lo elige
+          cardSelects={kindFeatures(business.kind).cardSelects}
           emptyText={v.noServicesAvailable}
           serviceNoun={v.serviceNoun}
           // Sin título visible: debajo del encabezado se entiende que son los
@@ -968,29 +977,14 @@ export default function PublicPage({
             {eligible.length > 1 && (
               <>
                 <SectionTitle>{v.member}</SectionTitle>
-                <div className="flex flex-wrap gap-2">
-                  {[
-                    { id: "", displayName: "Sin preferencia" },
-                    ...eligible,
-                  ].map((m) => (
-                    <button
-                      key={m.id || "any"}
-                      type="button"
-                      aria-pressed={memberId === m.id}
-                      onClick={() => {
-                        setMemberId(m.id);
-                        setStartsAt("");
-                      }}
-                      className={`min-h-10 rounded-control border px-3 text-sm transition ${
-                        memberId === m.id
-                          ? "border-brand bg-brand text-brand-fg"
-                          : "border-gray-200 bg-white hover:border-brand/40"
-                      }`}
-                    >
-                      {m.displayName}
-                    </button>
-                  ))}
-                </div>
+                <MemberPicker
+                  members={eligible}
+                  value={memberId}
+                  onChange={(id) => {
+                    setMemberId(id);
+                    setStartsAt("");
+                  }}
+                />
               </>
             )}
 

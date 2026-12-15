@@ -2,17 +2,24 @@ import {
   Injectable,
   NotFoundException,
   BadRequestException,
+  ServiceUnavailableException,
 } from '@nestjs/common';
 import type { Prisma } from '@prisma/client';
+import { randomBytes } from 'crypto';
 import { assertOwner, getMembership, isOwner } from '../auth/membership';
 import { kindFeatures } from '../business/kind-features';
 import { pendingInvitation } from '../invitations/invitations.service';
 import { PrismaService } from '../prisma/prisma.service';
+import { detectImageType } from '../storage/image-type';
+import { StorageService } from '../storage/storage.service';
 import { CreateMemberDto, UpdateMemberDto } from './dto/member.dto';
 
 @Injectable()
 export class MembersService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly storage: StorageService,
+  ) {}
 
   // Todos los servicios deben ser del mismo negocio
   private async assertServices(businessId: string, ids: string[]) {
@@ -39,6 +46,7 @@ export class MembersService {
         bookable: true,
         active: true,
         userId: true,
+        imageKey: true,
         services: { select: { serviceId: true } },
         invitations: {
           where: pendingInvitation(),
@@ -49,14 +57,17 @@ export class MembersService {
       },
     });
     const owner = isOwner(m);
-    return members.map(({ userId: accountId, invitations, ...member }) => {
-      const invitation = accountId ? null : (invitations[0] ?? null);
-      return {
-        ...member,
-        account: accountId ? 'active' : invitation ? 'invited' : 'none',
-        ...(owner && { invitation }),
-      };
-    });
+    return members.map(
+      ({ userId: accountId, invitations, imageKey, ...member }) => {
+        const invitation = accountId ? null : (invitations[0] ?? null);
+        return {
+          ...member,
+          imageUrl: this.storage.urlFor(imageKey),
+          account: accountId ? 'active' : invitation ? 'invited' : 'none',
+          ...(owner && { invitation }),
+        };
+      },
+    );
   }
 
   async create(userId: string, dto: CreateMemberDto) {
@@ -172,6 +183,69 @@ export class MembersService {
         select: { id: true, displayName: true, active: true, bookable: true },
       });
     });
+  }
+
+  // Foto de quien atiende (kindFeatures.memberPhotos: en canchas, la de cada
+  // cancha). Solo el dueño, y solo de quien atiende en un rubro que la usa:
+  // nunca la de una persona con acceso. El rol se revisa antes que R2: un
+  // profesional recibe 403, no 503
+  async setImage(userId: string, id: string, file?: { buffer: Buffer }) {
+    const m = await getMembership(this.prisma, userId);
+    assertOwner(m);
+    if (!this.storage.enabled) {
+      throw new ServiceUnavailableException(
+        'La subida de fotos todavía no está disponible',
+      );
+    }
+    const member = await this.findPhotoMember(id, m.businessId);
+    if (!file) throw new BadRequestException('Falta la foto');
+    const type = detectImageType(file.buffer);
+    if (!type) {
+      throw new BadRequestException('La foto debe ser JPG, PNG o WebP');
+    }
+
+    // Ruta nueva en cada subida: así la caché nunca muestra la foto anterior
+    const key = `members/${m.businessId}/${id}/${randomBytes(8).toString('hex')}.${type.ext}`;
+    await this.storage.put(key, file.buffer, type.mime);
+    await this.prisma.member.update({
+      where: { id },
+      data: { imageKey: key },
+    });
+    if (member.imageKey) void this.storage.remove(member.imageKey);
+    return { id, imageUrl: this.storage.urlFor(key) };
+  }
+
+  async removeImage(userId: string, id: string) {
+    const m = await getMembership(this.prisma, userId);
+    assertOwner(m);
+    const member = await this.prisma.member.findFirst({
+      where: { id, businessId: m.businessId },
+      select: { imageKey: true },
+    });
+    if (!member) throw new NotFoundException('Profesional no encontrado');
+    // Quitarla se puede siempre, aunque el negocio haya cambiado de rubro
+    await this.prisma.member.update({
+      where: { id },
+      data: { imageKey: null },
+    });
+    if (member.imageKey) void this.storage.remove(member.imageKey);
+    return { id, imageUrl: null };
+  }
+
+  private async findPhotoMember(id: string, businessId: string) {
+    const member = await this.prisma.member.findFirst({
+      where: { id, businessId },
+      select: {
+        imageKey: true,
+        bookable: true,
+        business: { select: { kind: true } },
+      },
+    });
+    if (!member) throw new NotFoundException('Profesional no encontrado');
+    if (!kindFeatures(member.business.kind).memberPhotos || !member.bookable) {
+      throw new BadRequestException('Solo se puede poner foto a una cancha');
+    }
+    return member;
   }
 
   // Al desactivar a alguien se le quita el acceso al instante: se cierran sus

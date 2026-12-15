@@ -7,6 +7,8 @@ import { useMe, useVocabulary } from '@/lib/me';
 import { countLabel } from '@/lib/vocabulary';
 import { kindFeatures } from '@/lib/business-kind';
 import { Button, Card, Field, Input, buttonClass } from '@/components/ui';
+import { PhotoPicker } from '@/components/PhotoPicker';
+import { removeCatalogImage, uploadCatalogImage } from '@/lib/image';
 import type { InviteRole, Service, TeamMember } from '@/lib/types';
 
 const fetchTeam = () =>
@@ -35,6 +37,9 @@ export default function TeamPage() {
   // "Invitar" ni "Sin cuenta" (las personas con acceso sí se invitan)
   const features = kindFeatures(membership.business.kind);
   const invitable = (m: TeamMember) => !m.bookable || features.inviteBookable;
+  // Foto de quien atiende: en canchas, la de cada cancha (nunca de una
+  // persona con acceso). El backend también lo revisa
+  const hasPhoto = (m: TeamMember) => features.memberPhotos && m.bookable;
   const isMe = (m: TeamMember) => m.id === membership.memberId;
   const [members, setMembers] = useState<TeamMember[]>([]);
   const [services, setServices] = useState<Service[]>([]);
@@ -53,6 +58,7 @@ export default function TeamPage() {
   const [inviteRole, setInviteRole] = useState<InviteRole | null>(null);
   const [sending, setSending] = useState(false);
   const [notice, setNotice] = useState('');
+  const [photoBusyId, setPhotoBusyId] = useState<string | null>(null);
 
   const apply = useCallback(([m, s]: [TeamMember[], Service[]]) => {
     setMembers(m);
@@ -123,6 +129,22 @@ export default function TeamPage() {
       await load();
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Error inesperado');
+    }
+  }
+
+  // La foto se guarda al elegirla, sin esperar a "Guardar" (como la de un
+  // servicio al editarlo); null la quita
+  async function changePhoto(id: string, file: File | null) {
+    setError('');
+    setPhotoBusyId(id);
+    try {
+      if (file) await uploadCatalogImage('members', id, file);
+      else await removeCatalogImage('members', id);
+      await load();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Error inesperado');
+    } finally {
+      setPhotoBusyId(null);
     }
   }
 
@@ -217,6 +239,16 @@ export default function TeamPage() {
               required
             />
           </Field>
+          {hasPhoto(m) && (
+            <PhotoPicker
+              imageUrl={m.imageUrl ?? null}
+              busy={photoBusyId === m.id}
+              alt={v.memberPhotoAlt}
+              hint={v.memberPhotoHint}
+              onPick={(file) => changePhoto(m.id, file)}
+              onRemove={() => changePhoto(m.id, null)}
+            />
+          )}
           {/* Pasar a alguien entre los dos bloques: quien no atiende
              conserva sus servicios y su horario por si vuelve */}
           <label className="flex items-start gap-2 text-sm">
@@ -276,61 +308,73 @@ export default function TeamPage() {
         // tarjetas se ven iguales; desde sm, al lado si caben
         className="flex flex-col gap-3 p-4 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between"
       >
-        <div className={m.active ? '' : 'opacity-50'}>
-          <p className="font-medium">
-            {m.displayName}
-            {isMe(m) && (
-              <span className="font-normal text-gray-500"> (tú)</span>
-            )}
-            {/* Igual que isOwner: cualquier rol que no sea dueño se
+        <div
+          className={`flex min-w-0 items-center gap-3 ${m.active ? '' : 'opacity-50'}`}
+        >
+          {hasPhoto(m) && m.imageUrl && (
+            // eslint-disable-next-line @next/next/no-img-element -- la foto ya viene reducida; no usamos el optimizador de Vercel
+            <img
+              src={m.imageUrl}
+              alt=""
+              className="h-12 w-16 shrink-0 rounded-control border border-gray-200 bg-gray-50 object-cover"
+            />
+          )}
+          <div className="min-w-0">
+            <p className="font-medium">
+              {m.displayName}
+              {isMe(m) && (
+                <span className="font-normal text-gray-500"> (tú)</span>
+              )}
+              {/* Igual que isOwner: cualquier rol que no sea dueño se
                muestra como profesional (si no atiende, sin etiqueta) */}
-            {m.role === 'OWNER' ? (
-              <span className="ml-2 rounded-full bg-indigo-50 px-2 py-0.5 text-xs text-indigo-700">
-                Dueño
-              </span>
-            ) : m.role === 'RECEPTION' ? (
-              <span className="ml-2 rounded-full bg-gray-100 px-2 py-0.5 text-xs text-gray-700">
-                Recepción
-              </span>
-            ) : (
-              m.bookable && (
+              {m.role === 'OWNER' ? (
+                <span className="ml-2 rounded-full bg-indigo-50 px-2 py-0.5 text-xs text-indigo-700">
+                  Dueño
+                </span>
+              ) : m.role === 'RECEPTION' ? (
                 <span className="ml-2 rounded-full bg-gray-100 px-2 py-0.5 text-xs text-gray-700">
-                  {v.staffRole}
+                  Recepción
                 </span>
-              )
-            )}
-          </p>
-          {m.bookable ? (
-            <p className="text-sm text-gray-600">
-              {m.services.length === 0 && m.active ? (
-                <span className="text-amber-700">{v.noMemberServices}</span>
               ) : (
-                countLabel(m.services.length, v.serviceNoun)
-              )}
-              {!m.active && ' · Inactivo'}
-            </p>
-          ) : (
-            !m.active && <p className="text-sm text-gray-600">Inactivo</p>
-          )}
-          {!isMe(m) && m.active && (invitable(m) || m.account !== 'none') && (
-            <p className="mt-1 text-sm">
-              {m.account === 'active' && (
-                <span className="rounded-full bg-green-50 px-2 py-0.5 text-xs text-green-700">
-                  Con acceso
-                </span>
-              )}
-              {m.account === 'invited' && (
-                <span className="text-gray-600">
-                  {m.invitation
-                    ? `Invitación enviada a ${m.invitation.email}${m.invitation.role === 'RECEPTION' ? ' como recepción' : ''} · vence el ${shortDate(m.invitation.expiresAt)}`
-                    : 'Invitación enviada'}
-                </span>
-              )}
-              {m.account === 'none' && (
-                <span className="text-gray-500">Sin cuenta</span>
+                m.bookable && (
+                  <span className="ml-2 rounded-full bg-gray-100 px-2 py-0.5 text-xs text-gray-700">
+                    {v.staffRole}
+                  </span>
+                )
               )}
             </p>
-          )}
+            {m.bookable ? (
+              <p className="text-sm text-gray-600">
+                {m.services.length === 0 && m.active ? (
+                  <span className="text-amber-700">{v.noMemberServices}</span>
+                ) : (
+                  countLabel(m.services.length, v.serviceNoun)
+                )}
+                {!m.active && ' · Inactivo'}
+              </p>
+            ) : (
+              !m.active && <p className="text-sm text-gray-600">Inactivo</p>
+            )}
+            {!isMe(m) && m.active && (invitable(m) || m.account !== 'none') && (
+              <p className="mt-1 text-sm">
+                {m.account === 'active' && (
+                  <span className="rounded-full bg-green-50 px-2 py-0.5 text-xs text-green-700">
+                    Con acceso
+                  </span>
+                )}
+                {m.account === 'invited' && (
+                  <span className="text-gray-600">
+                    {m.invitation
+                      ? `Invitación enviada a ${m.invitation.email}${m.invitation.role === 'RECEPTION' ? ' como recepción' : ''} · vence el ${shortDate(m.invitation.expiresAt)}`
+                      : 'Invitación enviada'}
+                  </span>
+                )}
+                {m.account === 'none' && (
+                  <span className="text-gray-500">Sin cuenta</span>
+                )}
+              </p>
+            )}
+          </div>
         </div>
         <div className="flex flex-wrap gap-2">
           {m.active && m.account !== 'active' && invitable(m) && (

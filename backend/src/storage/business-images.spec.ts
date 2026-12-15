@@ -49,11 +49,12 @@ const OTHER = [
 ];
 
 describe('businessImagePrefixes y ownImageKeys', () => {
-  it('son las carpetas del logo, los servicios y los productos', () => {
+  it('son las carpetas del logo, los servicios, los productos y las canchas', () => {
     expect(businessImagePrefixes(ID)).toEqual([
       'logos/biz1/',
       'services/biz1/',
       'products/biz1/',
+      'members/biz1/',
     ]);
   });
 
