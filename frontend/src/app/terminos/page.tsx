@@ -6,13 +6,14 @@ import {
   EXTRA_AGENDA_PRICE,
   FUTURE_MONTHLY_PRICE,
   INCLUDED_AGENDAS,
+  TRIAL_WEEKS,
 } from '@/lib/pricing';
 
 export const metadata = { title: 'Términos de uso' };
 
 export default function TermsPage() {
   return (
-    <LegalPage title="Términos de uso" updated="14 de diciembre de 2026">
+    <LegalPage title="Términos de uso" updated="15 de diciembre de 2026">
       <p>
         Reservahoy es operado por {OPERATOR_NAME}, persona natural (en estos
         términos, &quot;Reservahoy&quot;). Al usar Reservahoy aceptas estos
@@ -34,9 +35,11 @@ export default function TermsPage() {
         {formatPrice(EXTRA_AGENDA_PRICE)} al mes más, con IVA incluido, por cada
         agenda adicional. Una agenda es cada profesional, cancha u otro recurso
         activo que recibe reservas en tu página; las personas que solo
-        administran el negocio o atienden la recepción no cuentan. Antes de
-        empezar a cobrar lo anunciaremos por correo a todos los negocios con al
-        menos 30 días de anticipación, y antes de esa fecha no se cobrará nada.
+        administran el negocio o atienden la recepción no cuentan. Al crear un
+        negocio tienes {TRIAL_WEEKS} semanas de prueba sin cobro; después se
+        cobra el precio mensual. A los negocios creados hasta el 15 de diciembre
+        de 2026 no se les cobrará nada hasta que se lo anunciemos por correo con
+        al menos 30 días de anticipación.
       </p>
 
       <h2>Cuentas de negocio</h2>

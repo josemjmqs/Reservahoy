@@ -8,6 +8,7 @@ import {
   EXTRA_AGENDA_PRICE,
   FUTURE_MONTHLY_PRICE,
   INCLUDED_AGENDAS,
+  TRIAL_WEEKS,
 } from "@/lib/pricing";
 
 // Sin display: `hidden` e `inline-flex` en la misma clase chocan
@@ -400,8 +401,8 @@ export default function Home() {
                 ))}
               </ul>
               <p className="mt-4 border-t border-gray-200 pt-3 text-sm leading-normal text-gray-600">
-                Antes de empezar a cobrar te avisaremos por correo con 30 días
-                de anticipación.{" "}
+                Al crear tu negocio tienes {TRIAL_WEEKS} semanas de prueba sin
+                cobro.{" "}
                 <Link href="/terminos#precio" className="underline hover:text-gray-900">
                   Ver los términos
                 </Link>
