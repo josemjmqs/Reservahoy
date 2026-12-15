@@ -42,8 +42,9 @@ export async function encodeCanvas(canvas: HTMLCanvasElement, fallback: string) 
 const EXT: Record<string, string> = { "image/webp": "webp", "image/png": "png" };
 const fileName = (blob: Blob, name: string) => `${name}.${EXT[blob.type] ?? "jpg"}`;
 
-// Foto de un servicio o un producto: las dos rutas responden igual
-type CatalogKind = "services" | "products";
+// Foto de un servicio, un producto o una cancha (members): las rutas
+// responden igual
+type CatalogKind = "services" | "products" | "members";
 
 export async function uploadCatalogImage<T>(
   kind: CatalogKind,

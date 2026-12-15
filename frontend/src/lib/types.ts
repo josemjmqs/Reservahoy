@@ -79,6 +79,9 @@ export interface PublicBusiness {
     id: string;
     displayName: string;
     services: { serviceId: string }[];
+    // Solo en un rubro que la usa (canchas); null sin foto. Opcional mientras
+    // responda un backend anterior
+    imageUrl?: string | null;
   }[];
 }
 
@@ -209,6 +212,9 @@ export interface TeamMember {
   bookable: boolean;
   active: boolean;
   services: { serviceId: string }[];
+  // Foto de quien atiende (en canchas, kindFeatures.memberPhotos). Opcional
+  // mientras responda un backend anterior
+  imageUrl?: string | null;
   // 'active': tiene cuenta; 'invited': invitación vigente; 'none': sin cuenta
   account: "active" | "invited" | "none";
   // Solo llega cuando quien pide es el dueño
