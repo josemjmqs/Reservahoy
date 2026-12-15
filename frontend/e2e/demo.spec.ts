@@ -165,6 +165,10 @@ test("la portada lleva a la página de ejemplo de cada rubro", async ({
   page,
 }) => {
   await page.goto("/");
+  // La lista de rubros de la portada incluye las canchas, que también tienen demo
+  await expect(
+    page.getByRole("listitem").filter({ hasText: /^Canchas deportivas$/ }),
+  ).toBeVisible();
   const button = page.getByRole("button", { name: "Ver una página de ejemplo" });
   await expect(button).toHaveAttribute("aria-expanded", "false");
   await button.click();
