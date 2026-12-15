@@ -5,17 +5,19 @@ import {
 } from '@aws-sdk/client-s3';
 
 // Borrar del bucket de fotos lo de un negocio que se cerró (docs/plan-borrado.md,
-// PR 1b): el logo, las fotos de servicios y las de productos. Sin Nest, para el
+// PR 1b): el logo y las fotos de servicios, productos y canchas. Sin Nest, para el
 // script del operador (prisma/delete-business.mts). Nunca lanza: lo que no se
 // pudo borrar se devuelve para repetirlo.
 
 // Todo lo que sube el panel de un negocio queda bajo estas carpetas
-// (business.service.ts, services.service.ts y products.service.ts)
+// (business.service.ts, services.service.ts, products.service.ts y
+// members.service.ts)
 export function businessImagePrefixes(businessId: string): string[] {
   return [
     `logos/${businessId}/`,
     `services/${businessId}/`,
     `products/${businessId}/`,
+    `members/${businessId}/`,
   ];
 }
 

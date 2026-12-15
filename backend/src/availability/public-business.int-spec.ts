@@ -172,6 +172,41 @@ describe('AvailabilityService.getBusiness (página pública)', () => {
     expect(page.members.map((m) => m.displayName)).toEqual(['Dueña']);
   });
 
+  it('muestra la foto de quien atiende solo en canchas, con su URL pública y nunca su ruta', async () => {
+    const owner = await prisma.member.findFirstOrThrow({
+      where: { businessId, displayName: 'Dueña' },
+    });
+    await prisma.member.update({
+      where: { id: owner.id },
+      data: { imageKey: `members/${run}/cancha.webp` },
+    });
+    const photo = async () =>
+      (await availability.getBusiness(slug)).members.map((m) => m.imageUrl);
+    try {
+      // Una que quedó de otro rubro no se muestra
+      expect(await photo()).toEqual([null]);
+      await prisma.business.update({
+        where: { slug },
+        data: { kind: 'COURTS' },
+      });
+      expect(await photo()).toEqual([
+        `https://img.test/members/${run}/cancha.webp`,
+      ]);
+      expect(
+        (await availability.getBusiness(slug)).members[0],
+      ).not.toHaveProperty('imageKey');
+    } finally {
+      await prisma.business.update({
+        where: { slug },
+        data: { kind: 'OTHER' },
+      });
+      await prisma.member.update({
+        where: { id: owner.id },
+        data: { imageKey: null },
+      });
+    }
+  });
+
   it('no expone datos internos del negocio, del equipo ni de las cuentas', async () => {
     const page = await availability.getBusiness(slug);
     expect(Object.keys(page).sort()).toEqual(
@@ -202,7 +237,7 @@ describe('AvailabilityService.getBusiness (página pública)', () => {
     // negocio (overnight.int-spec.ts prueba la madrugada)
     expect(page.today).toBe(DateTime.now().setZone(page.timezone).toISODate());
     expect(Object.keys(page.members[0]).sort()).toEqual(
-      ['displayName', 'id', 'services'].sort(),
+      ['displayName', 'id', 'imageUrl', 'services'].sort(),
     );
     // De un producto, lo que ve el cliente: sin la ruta del bucket ni el negocio
     const product = await prisma.product.create({

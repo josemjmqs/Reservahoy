@@ -16,6 +16,7 @@ import type {
   NotificationsService,
 } from '../notifications/notifications.service';
 import type { PrismaService } from '../prisma/prisma.service';
+import { noStorage } from '../storage/testing';
 import { INVITATION_TTL_MS, InvitationsService } from './invitations.service';
 
 // Invitar, reenviar, anular y aceptar contra PostgreSQL; el correo se simula
@@ -30,7 +31,7 @@ const notifications = {
 } as unknown as NotificationsService;
 const jwt = new JwtService({ secret: 'test-invitations' });
 const invitations = new InvitationsService(db, notifications, jwt);
-const members = new MembersService(db);
+const members = new MembersService(db, noStorage);
 const run = Date.now().toString(36);
 const mail = (x: string) => `invite-${x}-${run}@test.local`;
 

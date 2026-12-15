@@ -47,7 +47,7 @@ const hours = new WorkingHoursService(db);
 const blocks = new TimeBlocksService(db);
 const services = new ServicesService(db, storage);
 const products = new ProductsService(db, storage);
-const members = new MembersService(db);
+const members = new MembersService(db, storage);
 const settings = new SettingsService(db);
 const bookings = new BookingsService(
   db,
@@ -310,6 +310,11 @@ describe('lo que es solo del dueño', () => {
     );
     await forbidden(members.create(ritaUserId, { displayName: 'Intrusa' }));
     await forbidden(members.update(ritaUserId, anaId, { active: false }));
+    // La foto de una cancha, tampoco (403 antes que R2, aunque no esté)
+    await forbidden(
+      members.setImage(ritaUserId, anaId, { buffer: Buffer.from('x') }),
+    );
+    await forbidden(members.removeImage(ritaUserId, anaId));
   });
 
   // Que a nadie se le ocurra subirse de rol desde recepción

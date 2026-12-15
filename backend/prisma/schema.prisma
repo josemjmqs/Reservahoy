@@ -114,6 +114,10 @@ model Member {
   // dejan al dueño en ALL
   newBookingsScope  NotifyScope        @default(OWN)
   displayName       String
+  // Foto de quien atiende, solo en los rubros que la usan (kindFeatures
+  // memberPhotos: una cancha, nunca una persona). Ruta en el bucket; la URL
+  // pública se arma con R2_PUBLIC_URL
+  imageKey          String?
   userId            String?
   businessId        String
   user              User?              @relation(fields: [userId], references: [id])

@@ -11,6 +11,7 @@ import {
   WIDE_SECTION,
 } from "@/components/ServicePicker";
 import { ServiceThumb } from "@/components/ServiceThumb";
+import { MemberPicker } from "@/components/MemberPicker";
 import { DayStrip, todayISO } from "@/components/DayStrip";
 import { MAX_SERVICES_PER_BOOKING as MAX_SERVICES } from "@/lib/booking-limits";
 import { SlotGrid, useSlots } from "@/components/SlotPicker";
@@ -968,29 +969,14 @@ export default function PublicPage({
             {eligible.length > 1 && (
               <>
                 <SectionTitle>{v.member}</SectionTitle>
-                <div className="flex flex-wrap gap-2">
-                  {[
-                    { id: "", displayName: "Sin preferencia" },
-                    ...eligible,
-                  ].map((m) => (
-                    <button
-                      key={m.id || "any"}
-                      type="button"
-                      aria-pressed={memberId === m.id}
-                      onClick={() => {
-                        setMemberId(m.id);
-                        setStartsAt("");
-                      }}
-                      className={`min-h-10 rounded-control border px-3 text-sm transition ${
-                        memberId === m.id
-                          ? "border-brand bg-brand text-brand-fg"
-                          : "border-gray-200 bg-white hover:border-brand/40"
-                      }`}
-                    >
-                      {m.displayName}
-                    </button>
-                  ))}
-                </div>
+                <MemberPicker
+                  members={eligible}
+                  value={memberId}
+                  onChange={(id) => {
+                    setMemberId(id);
+                    setStartsAt("");
+                  }}
+                />
               </>
             )}
 

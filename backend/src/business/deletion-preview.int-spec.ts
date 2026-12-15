@@ -41,8 +41,14 @@ async function business(x: string, demo = false) {
       businessId: b.id,
     },
   });
+  // Con foto, como una cancha
   await prisma.member.create({
-    data: { role: 'STAFF', displayName: 'Profe', businessId: b.id },
+    data: {
+      role: 'STAFF',
+      displayName: 'Profe',
+      imageKey: 'members/whatever/cancha.webp',
+      businessId: b.id,
+    },
   });
   await prisma.service.create({
     data: {
@@ -135,7 +141,11 @@ describe('deletionPreview', () => {
         services: 1,
         products: 1,
       },
-      imageKeys: ['logos/whatever/l.webp', 'seed/cortes/degradado.webp'],
+      imageKeys: [
+        'logos/whatever/l.webp',
+        'seed/cortes/degradado.webp',
+        'members/whatever/cancha.webp',
+      ],
       pendingPayments: 0,
       mercadoPagoConnected: false,
     });

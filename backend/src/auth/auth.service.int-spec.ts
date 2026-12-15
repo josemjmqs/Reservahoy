@@ -11,6 +11,7 @@ import { createHash } from 'crypto';
 import type { NotificationsService } from '../notifications/notifications.service';
 import type { PrismaService } from '../prisma/prisma.service';
 import { MembersService } from '../members/members.service';
+import { noStorage } from '../storage/testing';
 import { ACCESS_REVOKED, AuthService } from './auth.service';
 
 // Registro, inicio de sesión y restablecer contraseña contra PostgreSQL;
@@ -328,7 +329,10 @@ describe('sesiones', () => {
 
 describe('acceso desactivado', () => {
   type Payload = { sub: string; email: string; sv?: number; iat: number };
-  const members = new MembersService(prisma as unknown as PrismaService);
+  const members = new MembersService(
+    prisma as unknown as PrismaService,
+    noStorage,
+  );
   const staffEmail = `auth-staff-${run}@test.local`;
   const staffLogin = (password = 'clave-staff-1') =>
     auth.login({ email: staffEmail, password });

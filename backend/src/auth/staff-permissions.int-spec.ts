@@ -44,7 +44,7 @@ const hours = new WorkingHoursService(db);
 const blocks = new TimeBlocksService(db);
 const services = new ServicesService(db, storage);
 const products = new ProductsService(db, storage);
-const members = new MembersService(db);
+const members = new MembersService(db, storage);
 const settings = new SettingsService(db);
 const bookings = new BookingsService(
   db,
@@ -387,6 +387,11 @@ describe('servicios y equipo para un profesional', () => {
     await forbidden(members.create(anaUserId, { displayName: 'Intrusa' }));
     await forbidden(members.update(anaUserId, betoId, { active: false }));
     await forbidden(members.update(anaUserId, anaId, { displayName: 'Ana 2' }));
+    // Ni su foto (403 antes que R2, aunque no esté)
+    await forbidden(
+      members.setImage(anaUserId, anaId, { buffer: Buffer.from('x') }),
+    );
+    await forbidden(members.removeImage(anaUserId, anaId));
     expect(await prisma.member.count({ where: { businessId } })).toBe(3);
   });
 

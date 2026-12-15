@@ -42,9 +42,14 @@ async function fullBusiness(x: string): Promise<Ids> {
   const staffMember = await prisma.member.create({
     data: { role: 'STAFF', displayName: 'Profe', userId: staff.id, businessId },
   });
-  // Sin cuenta, con una invitación pendiente
+  // Sin cuenta, con una invitación pendiente y una foto (como una cancha)
   const invited = await prisma.member.create({
-    data: { role: 'STAFF', displayName: 'Invitada', businessId },
+    data: {
+      role: 'STAFF',
+      displayName: 'Invitada',
+      imageKey: `members/${x}/cancha.webp`,
+      businessId,
+    },
   });
   await prisma.memberInvitation.create({
     data: {
@@ -262,6 +267,7 @@ describe('deleteBusiness', () => {
         'logos/a/logo-full.webp',
         'services/a/corte.webp',
         'products/a/cera.webp',
+        'members/a/cancha.webp',
       ],
     });
     const after = await remaining(deleted);

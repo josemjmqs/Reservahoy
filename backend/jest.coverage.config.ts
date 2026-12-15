@@ -23,6 +23,7 @@ const config: Config = {
     '!src/prisma/prisma.service.ts',
     // Ayuda para las pruebas de avisos push
     '!src/push/testing.ts',
+    '!src/storage/testing.ts',
   ],
   coverageDirectory: '<rootDir>/coverage',
   // La tabla por archivo (unas 90 líneas) solo en el CI, donde se lee el log
