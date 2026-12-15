@@ -677,7 +677,8 @@ function ServiceRow({
 
 // Círculo de la derecha de todo servicio: check si está elegido; si no, "+".
 // Atenuado, con el máximo ya elegido
-function CircleMark({
+// El "+" o el check de lo elegido; también lo usa MemberPicker
+export function CircleMark({
   selected,
   muted = false,
 }: {
