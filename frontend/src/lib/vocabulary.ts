@@ -34,6 +34,10 @@ export interface Vocabulary {
   nonBookableTitle: string;
   nonBookableIntro: string;
   nonBookableNamePlaceholder: string;
+  // Foto de quien atiende, en los rubros que la usan (kindFeatures
+  // memberPhotos): el texto de ayuda y el alt de la vista previa
+  memberPhotoHint: string;
+  memberPhotoAlt: string;
   // Horario de un miembro, visto por el dueño
   hoursTitle: string;
   hoursIntro: string;
@@ -121,6 +125,9 @@ export const DEFAULT_VOCABULARY: Vocabulary = {
   nonBookableIntro:
     "Tienen acceso al panel, pero no aparecen para reservar ni tienen horario.",
   nonBookableNamePlaceholder: "Nombre de la persona",
+  memberPhotoHint:
+    "Opcional. Aparece al elegir quién atiende en tu página. JPG, PNG o WebP; se ajusta de tamaño automáticamente",
+  memberPhotoAlt: "Foto del profesional",
   hoursTitle: "Horario de atención",
   hoursIntro:
     "Marca los días en que atiende y define su horario. El almuerzo corta el día: esa franja no se ofrece a los clientes.",
@@ -190,6 +197,9 @@ const COURTS: Partial<Vocabulary> = {
   memberServices: "Arriendos que ofrece",
   noMemberServices: "Sin arriendos: no recibe reservas",
   createServicesFirst: "Primero crea arriendos.",
+  memberPhotoHint:
+    "Opcional. Aparece al elegir la cancha en tu página. JPG, PNG o WebP; se ajusta de tamaño automáticamente",
+  memberPhotoAlt: "Foto de la cancha",
   team: "Canchas",
   teamIntro:
     "Agrega tus canchas, define qué arriendos ofrece cada una y su horario.",

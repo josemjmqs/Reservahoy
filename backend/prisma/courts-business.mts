@@ -51,8 +51,9 @@ const COURT_RENTALS: [string, string[]][] = [
   ['Cancha 11 (fútbol 9)', ['Fútbol 9']],
 ];
 
-// nombre, minutos y precio. Sin categorías: con tan pocos arriendos, la
-// página pública los muestra todos juntos, sin botones de categoría
+// nombre, minutos y precio. Todos en la categoría Canchas, que en la página
+// pública de la demo parte abierta, con Implementos (los productos) al lado
+const RENTALS_CATEGORY = 'Canchas';
 const RENTALS: [string, number, number][] = [
   ['Futbolito sintético', 60, 30000],
   ['Futbolito pasto', 60, 35000],
@@ -61,11 +62,16 @@ const RENTALS: [string, number, number][] = [
 
 // Lo que se lleva con la cancha (docs/plan-productos.md): se arrienda, pero es
 // un producto y no un arriendo, porque no ocupa una cancha. nombre, precio y
-// descripción. El panel los muestra; los clientes los sumarán a su reserva
-// cuando la página pública los ofrezca (PR 2e del plan)
+// descripción, todos en la categoría Implementos. El panel los muestra; la
+// página pública de una demo los muestra para ver, sin poder sumarlos, hasta
+// que los clientes puedan sumarlos a su reserva (PR 2e del plan)
+const EXTRAS_CATEGORY = 'Implementos';
 const EXTRAS: [string, number, string][] = [
   ['Arriendo de pelota', 2000, 'Se entrega al llegar y se devuelve al terminar'],
   ['Arriendo de petos', 3000, 'Juego de 7 petos'],
+  ['Arriendo de canilleras', 1500, 'Un par, en tallas de niño y adulto'],
+  ['Arriendo de guantes de arquero', 2000, 'Un par'],
+  ['Pelota de fútbol', 15000, 'Pelota nueva, número 5, para llevar'],
 ];
 
 export async function createCourtsBusiness(
@@ -93,6 +99,8 @@ export async function createCourtsBusiness(
       demo: spec.demo,
       phone: '+56 9 7654 3210',
       address: 'Av. Departamental 1200, La Florida',
+      // Usuario ficticio, para que la página muestre el enlace a Instagram
+      instagram: 'complejo.deportivo.demo',
       // Estilo Portada con una foto de una cancha de logo, que cubre la
       // pantalla con el nombre y el contacto encima. Las dos versiones (el recorte cuadrado del estilo clásico y el
       // original) están en frontend/public/seed/canchas y se ven como las
@@ -128,7 +136,14 @@ export async function createCourtsBusiness(
   const serviceIds = new Map<string, string>();
   for (const [position, [name, durationMin, price]] of RENTALS.entries()) {
     const { id } = await prisma.service.create({
-      data: { name, durationMin, price, position, businessId },
+      data: {
+        name,
+        durationMin,
+        price,
+        position,
+        category: RENTALS_CATEGORY,
+        businessId,
+      },
     });
     serviceIds.set(name, id);
   }
@@ -138,7 +153,7 @@ export async function createCourtsBusiness(
       name,
       price,
       description,
-      category: 'Implementos',
+      category: EXTRAS_CATEGORY,
       position,
       businessId,
     })),

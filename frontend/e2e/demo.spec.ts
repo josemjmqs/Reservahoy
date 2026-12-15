@@ -202,6 +202,10 @@ test("la portada lleva a la página de ejemplo de cada rubro", async ({
     page.getByRole("heading", { name: "Complejo Deportivo Demo" }),
   ).toBeVisible();
   await expect(page.getByText("Negocio de demostración.")).toBeVisible();
+  // Con un Instagram ficticio, para mostrar el enlace
+  await expect(
+    page.getByRole("link", { name: "Instagram @complejo.deportivo.demo" }),
+  ).toHaveAttribute("href", /instagram\.com\/complejo\.deportivo\.demo/);
   // La de canchas se muestra con el estilo Portada, que usa el tema de la
   // Vitrina (su logo, una foto de una cancha, solo se ve con R2_PUBLIC_URL:
   // en CI no, y sin logo la Portada se ve como la Vitrina)
@@ -209,15 +213,63 @@ test("la portada lleva a la página de ejemplo de cada rubro", async ({
     "data-public-style",
     "showcase",
   );
-  // Tres arriendos sin categorías, todos a la vista sin botones de categoría:
-  // futbolito en pasto sintético y en pasto natural, y fútbol 9
+  // Dos categorías: Canchas, que parte abierta, con los tres arriendos
+  // (futbolito en pasto sintético y en pasto natural, y fútbol 9), e
+  // Implementos, los productos, que en una demo se ven sin poder sumarlos
   const main = page.locator("main");
+  const courts = main.getByRole("button", { name: "Canchas", exact: true });
+  const extras = main.getByRole("button", { name: "Implementos", exact: true });
+  await expect(courts).toHaveAttribute("aria-expanded", "true");
+  await expect(extras).toHaveAttribute("aria-expanded", "false");
   for (const name of ["Futbolito sintético", "Futbolito pasto", "Fútbol 9"]) {
     await expect(main.getByText(name, { exact: true })).toBeVisible();
   }
-  await expect(main.getByRole("button", { name: /^Futbolito/ })).toHaveCount(0);
   await expect(main).not.toContainText("Fútbol 7");
   await expect(main).not.toContainText("1 hora y media");
+  await expect(main.getByText("Arriendo de pelota")).toHaveCount(0);
+
+  await extras.click();
+  await expect(courts).toHaveAttribute("aria-expanded", "false");
+  await expect(main.getByText("Futbolito sintético")).toHaveCount(0);
+  const panel = main.locator("#category--Implementos");
+  await expect(
+    panel.getByRole("heading", { name: "Implementos" }),
+  ).toBeVisible();
+  await expect(panel).toContainText("5 productos");
+  await expect(panel).toContainText(
+    "Todavía no se pueden sumar a la reserva en línea: pídelos al llegar.",
+  );
+  for (const name of [
+    "Arriendo de pelota",
+    "Arriendo de petos",
+    "Arriendo de canilleras",
+    "Arriendo de guantes de arquero",
+    "Pelota de fútbol",
+  ]) {
+    await expect(panel.getByText(name, { exact: true })).toBeVisible();
+  }
+  await expect(panel).toContainText("$2.000");
+  // Para ver: no se eligen
+  await expect(panel.getByRole("button")).toHaveCount(0);
+});
+
+test("un negocio que no es demo no muestra sus productos en la página pública", async ({
+  page,
+}) => {
+  // ejemplo-canchas (del seed, no es demo) tiene los mismos implementos: su
+  // página muestra solo los arriendos, sin botones de categoría
+  await page.goto("/ejemplo-canchas");
+  const main = page.locator("main");
+  await expect(
+    main.getByText("Futbolito sintético", { exact: true }),
+  ).toBeVisible();
+  await expect(
+    main.getByRole("button", { name: "Canchas", exact: true }),
+  ).toHaveCount(0);
+  await expect(
+    main.getByRole("button", { name: "Implementos", exact: true }),
+  ).toHaveCount(0);
+  await expect(main).not.toContainText("Arriendo de pelota");
 });
 
 test("la página pública de la demo deja probar la reserva sin guardarla", async ({

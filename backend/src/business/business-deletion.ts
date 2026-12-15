@@ -44,7 +44,10 @@ export async function deleteBusiness(
       if (!business) return null;
 
       const [members, services, products] = await Promise.all([
-        tx.member.findMany({ where: { businessId }, select: { userId: true } }),
+        tx.member.findMany({
+          where: { businessId },
+          select: { userId: true, imageKey: true },
+        }),
         tx.service.findMany({
           where: { businessId },
           select: { imageKey: true },
@@ -60,6 +63,7 @@ export async function deleteBusiness(
         business.logoFullKey,
         ...services.map((s) => s.imageKey),
         ...products.map((p) => p.imageKey),
+        ...members.map((m) => m.imageKey),
       ].filter((key): key is string => !!key);
 
       // Las reservas se llevan sus servicios, productos y pago

@@ -72,6 +72,7 @@ export async function deletionPreview(
     upcomingBookings,
     services,
     products,
+    memberImages,
     pendingPayments,
     owed,
   ] = await Promise.all([
@@ -86,6 +87,10 @@ export async function deletionPreview(
     }),
     prisma.product.findMany({
       where: { businessId },
+      select: { imageKey: true },
+    }),
+    prisma.member.findMany({
+      where: { businessId, imageKey: { not: null } },
       select: { imageKey: true },
     }),
     prisma.payment.count({ where: { businessId, status: 'PENDING' } }),
@@ -110,6 +115,7 @@ export async function deletionPreview(
     business.logoFullKey,
     ...services.map((s) => s.imageKey),
     ...products.map((p) => p.imageKey),
+    ...memberImages.map((m) => m.imageKey),
   ].filter((key): key is string => !!key);
 
   return {
