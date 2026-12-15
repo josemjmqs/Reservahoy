@@ -55,6 +55,12 @@ function useTotalDuration(): boolean {
   return kindFeatures(useMe().membership.business.kind).totalDuration;
 }
 
+// Si el servicio lleva foto (en canchas no: la foto es la de la cancha). Sin
+// ella, el formulario no la ofrece y la lista va sin la columna de la miniatura
+function useServicePhotos(): boolean {
+  return kindFeatures(useMe().membership.business.kind).servicePhotos;
+}
+
 // Campos de un servicio, iguales al crear y al editar
 function ServiceFields({
   value,
@@ -168,6 +174,7 @@ function ServiceFields({
 export default function ServicesPage() {
   const v = useVocabulary();
   const withTotal = useTotalDuration();
+  const withPhotos = useServicePhotos();
   const [services, setServices] = useState<Service[]>([]);
   const [form, setForm] = useState(empty);
   // El formulario de servicio nuevo abre con un botón: cerrado, la lista queda
@@ -341,13 +348,15 @@ export default function ServicesPage() {
     editingId === s.id ? (
       <li key={s.id} className="flex flex-col gap-3 bg-gray-50 p-4">
         <ServiceFields value={edit} onChange={setEdit} paths={paths} editing />
-        <PhotoPicker
-          alt={v.servicePhotoAlt}
-          imageUrl={s.imageUrl}
-          busy={photoBusyId === s.id}
-          onPick={(file) => changePhoto(s.id, file)}
-          onRemove={() => changePhoto(s.id, null)}
-        />
+        {withPhotos && (
+          <PhotoPicker
+            alt={v.servicePhotoAlt}
+            imageUrl={s.imageUrl}
+            busy={photoBusyId === s.id}
+            onPick={(file) => changePhoto(s.id, file)}
+            onRemove={() => changePhoto(s.id, null)}
+          />
+        )}
         <div className="flex gap-2">
           <Button className="px-3 py-1" onClick={() => saveEdit(s.id)}>
             Guardar
@@ -364,11 +373,17 @@ export default function ServicesPage() {
     ) : (
       <li
         key={s.id}
-        className="grid grid-cols-[3.5rem_minmax(0,1fr)] gap-x-3 gap-y-3 p-4 sm:grid-cols-[3.5rem_minmax(0,1fr)_auto] sm:items-center"
+        className={`grid gap-x-3 gap-y-3 p-4 sm:items-center ${
+          withPhotos
+            ? "grid-cols-[3.5rem_minmax(0,1fr)] sm:grid-cols-[3.5rem_minmax(0,1fr)_auto]"
+            : "grid-cols-[minmax(0,1fr)] sm:grid-cols-[minmax(0,1fr)_auto]"
+        }`}
       >
-        <div className={s.active ? "" : "opacity-50"}>
-          <ServiceThumb src={s.imageUrl} />
-        </div>
+        {withPhotos && (
+          <div className={s.active ? "" : "opacity-50"}>
+            <ServiceThumb src={s.imageUrl} />
+          </div>
+        )}
         <div className={s.active ? "" : "opacity-50"}>
           <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
             <p className="break-words font-medium">{s.name}</p>
@@ -392,7 +407,11 @@ export default function ServicesPage() {
           )}
         </div>
         {/* En celular los botones bajan a su propia fila, alineados con el texto */}
-        <div className="col-start-2 flex gap-2 sm:col-start-3 sm:row-start-1">
+        <div
+          className={`flex gap-2 sm:row-start-1 ${
+            withPhotos ? "col-start-2 sm:col-start-3" : "sm:col-start-2"
+          }`}
+        >
           <Button
             variant="secondary"
             className="px-3 py-1"
@@ -443,12 +462,14 @@ export default function ServicesPage() {
               {v.newService}
             </h2>
             <ServiceFields value={form} onChange={setForm} paths={paths} />
-            <PhotoPicker
-              alt={v.servicePhotoAlt}
-              imageUrl={newPhoto?.preview ?? null}
-              onPick={pickNewPhoto}
-              onRemove={clearNewPhoto}
-            />
+            {withPhotos && (
+              <PhotoPicker
+                alt={v.servicePhotoAlt}
+                imageUrl={newPhoto?.preview ?? null}
+                onPick={pickNewPhoto}
+                onRemove={clearNewPhoto}
+              />
+            )}
             <div className="flex gap-2">
               <Button>Agregar</Button>
               <Button type="button" variant="secondary" onClick={closeNew}>

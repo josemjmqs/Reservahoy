@@ -113,6 +113,15 @@ test("el panel de un negocio de canchas habla de canchas y arriendos", async ({
   await expect(page.getByLabel("Duración (min)")).toHaveValue("30");
   await expect(page.getByText(/Duración total/)).toHaveCount(0);
   await expect(page.getByText(/Tiempo de atención/)).toHaveCount(0);
+  // ni foto (kindFeatures.servicePhotos): la foto es la de la cancha. Tampoco
+  // al editar
+  await expect(page.getByRole("button", { name: "Subir foto" })).toHaveCount(0);
+  await expect(page.getByText("Sin foto")).toHaveCount(0);
+  await page.getByRole("button", { name: "Cancelar" }).click();
+  await page.getByRole("button", { name: "Editar" }).click();
+  await expect(page.getByLabel("Duración (min)")).toHaveValue("60");
+  await expect(page.getByRole("button", { name: "Subir foto" })).toHaveCount(0);
+  await expect(page.getByText("Sin foto")).toHaveCount(0);
 });
 
 test("la página pública usa los textos de canchas y Jugada no avisa al cliente", async ({
