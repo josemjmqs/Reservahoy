@@ -36,6 +36,7 @@ import {
 } from "@/lib/payments";
 import { savePaymentReturn } from "@/lib/payment-return";
 import { vocabularyFor, type Vocabulary } from "@/lib/vocabulary";
+import { kindFeatures } from "@/lib/business-kind";
 import { tintedStyle } from "@/lib/public-style";
 
 
@@ -816,6 +817,8 @@ export default function PublicPage({
           selectedIds={serviceIds}
           onToggle={toggleService}
           maxReached={serviceIds.length >= MAX_SERVICES}
+          // en canchas, tocar la tarjeta del arriendo lo elige
+          cardSelects={kindFeatures(business.kind).cardSelects}
           emptyText={v.noServicesAvailable}
           serviceNoun={v.serviceNoun}
           // Sin título visible: debajo del encabezado se entiende que son los

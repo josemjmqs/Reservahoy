@@ -33,6 +33,11 @@ export interface KindFeatures {
   // Foto de quien atiende: en canchas, la de cada cancha (en Canchas y al
   // elegirla en la página pública); en los demás no, sería de una persona
   memberPhotos: boolean;
+  // En la página pública, tocar cualquier parte de la tarjeta de un servicio
+  // lo elige (o lo quita), no solo el "+". En canchas sí: el arriendo se elige
+  // de un toque; la descripción se lee entera en la tarjeta (sin detalle que
+  // abrir)
+  cardSelects: boolean;
 }
 
 const DEFAULT_FEATURES: KindFeatures = {
@@ -41,6 +46,7 @@ const DEFAULT_FEATURES: KindFeatures = {
   totalDuration: true,
   copyHoursToNew: false,
   memberPhotos: false,
+  cardSelects: false,
 };
 
 const FEATURES_BY_KIND: Partial<Record<BusinessKind, Partial<KindFeatures>>> = {
@@ -50,6 +56,7 @@ const FEATURES_BY_KIND: Partial<Record<BusinessKind, Partial<KindFeatures>>> = {
     totalDuration: false,
     copyHoursToNew: true,
     memberPhotos: true,
+    cardSelects: true,
   },
 };
 

@@ -117,13 +117,18 @@ const focusRing =
 // tres por fila. Cada columna mide como mucho lo que la página en el celular.
 // Con una sola categoría no hay botones para ella: se ve su contenido directo.
 // `products` (solo en una demo) suma sus categorías como principales, para ver:
-// sin "+", con un aviso de que todavía no se pueden sumar
+// sin "+", con un aviso de que todavía no se pueden sumar.
+// Con `cardSelects` (según el rubro: kindFeatures, como en canchas) la tarjeta
+// entera es el botón que elige el servicio (o lo quita): no hay detalle que
+// abrir, la descripción se lee entera en la tarjeta y la foto queda en
+// miniatura
 export function ServicePicker({
   services,
   products = [],
   selectedIds,
   onToggle,
   maxReached = false,
+  cardSelects = false,
   title,
   emptyText,
   serviceNoun,
@@ -133,6 +138,7 @@ export function ServicePicker({
   selectedIds: string[];
   onToggle: (id: string) => void;
   maxReached?: boolean; // ya se eligió el máximo: no se pueden sumar más
+  cardSelects?: boolean; // tocar la tarjeta elige el servicio (kindFeatures)
   title: React.ReactNode; // el título de la sección, que se ensancha con la grilla
   emptyText: string; // sin servicios (según el rubro: lib/vocabulary.ts)
   serviceNoun: [string, string]; // "servicio(s)", "arriendo(s)": el conteo del panel
@@ -169,6 +175,7 @@ export function ServicePicker({
                 setOpenId((cur) => (o ? s.id : cur === s.id ? null : cur))
               }
               onToggle={onToggle}
+              cardSelects={cardSelects}
             />
           </li>
         ))}
@@ -541,6 +548,7 @@ function ServiceRow({
   open,
   onOpenChange,
   onToggle,
+  cardSelects,
 }: {
   service: PublicService;
   withThumb: boolean;
@@ -549,6 +557,7 @@ function ServiceRow({
   open: boolean;
   onOpenChange: (open: boolean) => void;
   onToggle: (id: string) => void;
+  cardSelects: boolean;
 }) {
   const rowRef = useRef<HTMLDivElement>(null);
   const headerRef = useRef<HTMLButtonElement>(null);
@@ -616,8 +625,9 @@ function ServiceRow({
   // Sin foto ni descripción no hay detalle que ver: la fila no hace nada al
   // tocarla y el servicio se elige solo con el "+" de la derecha (que pasa a
   // check, y el check lo quita). Con el máximo elegido el "+" se atenúa y
-  // tocarlo muestra por qué no se puede sumar
-  const hasDetail = Boolean(s.imageUrl || s.description);
+  // tocarlo muestra por qué no se puede sumar. Con `cardSelects` tampoco hay
+  // detalle: la tarjeta entera elige, y la descripción va entera en ella
+  const hasDetail = !cardSelects && Boolean(s.imageUrl || s.description);
   // se ve abierto solo si hay algo abajo (el detalle, o el aviso del máximo)
   const isOpen = open && (hasDetail || disabled);
 
@@ -625,7 +635,7 @@ function ServiceRow({
     <>
       {/* abierto, la foto se ve completa abajo: no se repite en miniatura
         (sin foto, el espacio vacío se queda: el texto no se corre) */}
-      {withThumb && !(s.imageUrl && open) && (
+      {withThumb && !(hasDetail && s.imageUrl && open) && (
         <ServiceThumb src={s.imageUrl} blank className="h-12 w-12" />
       )}
       {/* el precio va en la línea de la duración (alineado a la derecha, en
@@ -642,11 +652,19 @@ function ServiceRow({
           )}
         </span>
         {/* cerrado, la primera línea de la descripción dice que hay más que
-          ver (abierto se lee completa abajo) */}
-        {s.description && !open && (
-          <span className="block truncate text-sm text-gray-500">
+          ver (abierto se lee completa abajo). Sin detalle que abrir
+          (cardSelects), se lee entera aquí */}
+        {s.description && !hasDetail ? (
+          <span className="block whitespace-pre-line text-sm text-gray-500">
             {s.description}
           </span>
+        ) : (
+          s.description &&
+          !open && (
+            <span className="block truncate text-sm text-gray-500">
+              {s.description}
+            </span>
+          )
         )}
       </span>
     </>
@@ -669,7 +687,28 @@ function ServiceRow({
             : ""
       }
     >
-      {!hasDetail ? (
+      {cardSelects ? (
+        // la tarjeta entera es el botón: elige el servicio y, elegido, lo
+        // quita. Con el máximo elegido abre el aviso, como el "+"
+        <button
+          ref={headerRef}
+          type="button"
+          aria-label={`${selected ? "Desmarcar" : "Seleccionar"} ${s.name}`}
+          aria-expanded={disabled ? open : undefined}
+          aria-controls={disabled ? detailId : undefined}
+          onClick={() =>
+            !disabled ? onToggle(s.id) : open ? closeHere() : onOpenChange(true)
+          }
+          className={`flex w-full items-center gap-3 px-4 py-3 text-left transition ${focusRing} ${
+            disabled ? "cursor-not-allowed" : selected ? "" : "hover:bg-gray-50"
+          }`}
+        >
+          {info}
+          <span className="shrink-0">
+            <CircleMark selected={selected} muted={disabled} />
+          </span>
+        </button>
+      ) : !hasDetail ? (
         <div className="flex">
           <div className="flex min-w-0 flex-1 items-center gap-3 py-3 pl-4">
             {info}
@@ -757,7 +796,7 @@ function ServiceRow({
           }}
           className="flex cursor-pointer flex-col gap-3 px-4 pb-4"
         >
-          {s.imageUrl && (
+          {hasDetail && s.imageUrl && (
             // eslint-disable-next-line @next/next/no-img-element -- la foto ya viene reducida; no usamos el optimizador de Vercel
             <img
               src={s.imageUrl}
@@ -770,7 +809,7 @@ function ServiceRow({
               className="mx-auto h-auto max-h-[60vh] w-auto max-w-full rounded-media"
             />
           )}
-          {s.description && (
+          {hasDetail && s.description && (
             <p className="whitespace-pre-line text-sm text-gray-700">
               {s.description}
             </p>
