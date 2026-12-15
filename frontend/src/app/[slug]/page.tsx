@@ -738,8 +738,12 @@ export default function PublicPage({
   const showBar = selected.length > 0 && !startsAt;
   // Si alguno tiene foto, el detalle de la barra muestra miniaturas (como la lista)
   const withThumbs = business.services.some((s) => s.imageUrl);
+  // Productos para ver, solo en una demo: los clientes todavía no los suman a
+  // la reserva (docs/plan-productos.md, 2e), y en un negocio real el panel
+  // dice que no aparecen en la página
+  const showcase = business.demo ? (business.products ?? []) : [];
   // Columnas de categorías en una pantalla grande (0: sin grilla)
-  const columns = serviceColumns(business.services);
+  const columns = serviceColumns(business.services, showcase);
   // con grilla, el encabezado va de su ancho (salvo la Vitrina con logo, centrada)
   const wideHeader =
     columns > 0 && !(isShowcase(business) && business.logoUrl);
@@ -808,6 +812,7 @@ export default function PublicPage({
 
         <ServicePicker
           services={business.services}
+          products={showcase}
           selectedIds={serviceIds}
           onToggle={toggleService}
           maxReached={serviceIds.length >= MAX_SERVICES}
