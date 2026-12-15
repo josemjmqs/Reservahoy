@@ -38,6 +38,9 @@ export interface KindFeatures {
   // de un toque; la descripción se lee entera en la tarjeta (sin detalle que
   // abrir)
   cardSelects: boolean;
+  // Foto de cada servicio: en canchas no (la foto es la de la cancha), así
+  // que el formulario de los arriendos no la ofrece
+  servicePhotos: boolean;
 }
 
 const DEFAULT_FEATURES: KindFeatures = {
@@ -47,6 +50,7 @@ const DEFAULT_FEATURES: KindFeatures = {
   copyHoursToNew: false,
   memberPhotos: false,
   cardSelects: false,
+  servicePhotos: true,
 };
 
 const FEATURES_BY_KIND: Partial<Record<BusinessKind, Partial<KindFeatures>>> = {
@@ -57,6 +61,7 @@ const FEATURES_BY_KIND: Partial<Record<BusinessKind, Partial<KindFeatures>>> = {
     copyHoursToNew: true,
     memberPhotos: true,
     cardSelects: true,
+    servicePhotos: false,
   },
 };
 

@@ -472,6 +472,64 @@ describe('foto de servicios', () => {
   });
 });
 
+describe('foto de un arriendo en canchas', () => {
+  // En canchas el arriendo no lleva foto (kindFeatures.servicePhotos)
+  let serviceId: string;
+
+  beforeAll(async () => {
+    serviceId = (
+      await service.create(userId, { name: 'Futbolito', durationMin: 60 })
+    ).id;
+    await prisma.business.update({
+      where: { id: businessId },
+      data: { kind: 'COURTS' },
+    });
+  });
+
+  afterAll(async () => {
+    await prisma.business.update({
+      where: { id: businessId },
+      data: { kind: 'OTHER' },
+    });
+  });
+
+  it('subirla responde 400 y no guarda nada en el bucket', async () => {
+    const before = bucket.size;
+    await expect(
+      service.setImage(userId, serviceId, { buffer: JPG }),
+    ).rejects.toThrow(
+      new BadRequestException('En este rubro los servicios no llevan foto'),
+    );
+    expect(bucket.size).toBe(before);
+    expect(
+      (await prisma.service.findUniqueOrThrow({ where: { id: serviceId } }))
+        .imageKey,
+    ).toBeNull();
+  });
+
+  it('otro negocio sigue recibiendo 404, no el 400 del rubro', async () => {
+    await expect(
+      service.setImage(otherUserId, serviceId, { buffer: JPG }),
+    ).rejects.toBeInstanceOf(NotFoundException);
+  });
+
+  it('la que quedó de otro rubro se puede quitar', async () => {
+    await prisma.business.update({
+      where: { id: businessId },
+      data: { kind: 'OTHER' },
+    });
+    await service.setImage(userId, serviceId, { buffer: JPG });
+    await prisma.business.update({
+      where: { id: businessId },
+      data: { kind: 'COURTS' },
+    });
+    const before = bucket.size;
+    const s = await service.removeImage(userId, serviceId);
+    expect(s.imageUrl).toBeNull();
+    expect(bucket.size).toBe(before - 1);
+  });
+});
+
 describe('orden de los servicios', () => {
   const ids = async (user = userId) =>
     (await service.findAll(user)).map((s) => s.id);

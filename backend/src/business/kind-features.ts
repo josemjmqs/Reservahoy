@@ -30,6 +30,10 @@ export interface KindFeatures {
   // tablas sean iguales): tocar cualquier parte de la tarjeta de un servicio
   // lo elige, no solo el "+". En canchas sí: el arriendo se elige de un toque
   cardSelects: boolean;
+  // Foto de cada servicio. En canchas no: el arriendo se elige por la cancha
+  // (que sí tiene foto: memberPhotos), así que su formulario no la ofrece y
+  // subirla responde 400
+  servicePhotos: boolean;
 }
 
 const DEFAULTS: KindFeatures = {
@@ -39,6 +43,7 @@ const DEFAULTS: KindFeatures = {
   copyHoursToNew: false,
   memberPhotos: false,
   cardSelects: false,
+  servicePhotos: true,
 };
 
 const BY_KIND: Partial<Record<BusinessKind, Partial<KindFeatures>>> = {
@@ -49,6 +54,7 @@ const BY_KIND: Partial<Record<BusinessKind, Partial<KindFeatures>>> = {
     copyHoursToNew: true,
     memberPhotos: true,
     cardSelects: true,
+    servicePhotos: false,
   },
 };
 

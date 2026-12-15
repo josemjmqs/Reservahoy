@@ -172,6 +172,21 @@ describe('AvailabilityService.getBusiness (página pública)', () => {
     expect(page.members.map((m) => m.displayName)).toEqual(['Dueña']);
   });
 
+  it('en canchas no muestra la foto de un arriendo que quedó de otro rubro', async () => {
+    const photo = async () =>
+      (await availability.getBusiness(slug)).services.map((s) => s.imageUrl);
+    expect(await photo()).toEqual([`https://img.test/services/${run}.webp`]);
+    await prisma.business.update({ where: { slug }, data: { kind: 'COURTS' } });
+    try {
+      expect(await photo()).toEqual([null]);
+    } finally {
+      await prisma.business.update({
+        where: { slug },
+        data: { kind: 'OTHER' },
+      });
+    }
+  });
+
   it('muestra la foto de quien atiende solo en canchas, con su URL pública y nunca su ruta', async () => {
     const owner = await prisma.member.findFirstOrThrow({
       where: { businessId, displayName: 'Dueña' },

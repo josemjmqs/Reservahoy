@@ -202,11 +202,14 @@ export class AvailabilityService {
     ]);
     // Sin duración total en su rubro (canchas), el cliente ve solo la
     // duración, aunque haya quedado una de antes de cambiar de rubro
-    const { totalDuration, memberPhotos } = kindFeatures(business.kind);
+    const { totalDuration, memberPhotos, servicePhotos } = kindFeatures(
+      business.kind,
+    );
     const services = business.services.map(({ imageKey, ...s }) => ({
       ...s,
       ...(!totalDuration && { totalMin: null, totalMaxMin: null }),
-      imageUrl: this.storage.urlFor(imageKey),
+      // en canchas no, aunque haya quedado de otro rubro (servicePhotos)
+      imageUrl: servicePhotos ? this.storage.urlFor(imageKey) : null,
     }));
     const products = business.products.map(({ imageKey, ...p }) => ({
       ...p,
