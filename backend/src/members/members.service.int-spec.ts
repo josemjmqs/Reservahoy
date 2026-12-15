@@ -1,11 +1,33 @@
-import { BadRequestException, NotFoundException } from '@nestjs/common';
+import {
+  BadRequestException,
+  NotFoundException,
+  ServiceUnavailableException,
+} from '@nestjs/common';
 import { PrismaClient } from '@prisma/client';
 import type { PrismaService } from '../prisma/prisma.service';
+import type { StorageService } from '../storage/storage.service';
+import { noStorage } from '../storage/testing';
 import { MembersService } from './members.service';
 
-// Equipo del negocio contra PostgreSQL
+// Equipo del negocio contra PostgreSQL; R2 se reemplaza por un registro en
+// memoria (las fotos de las canchas)
 const prisma = new PrismaClient();
-const members = new MembersService(prisma as unknown as PrismaService);
+const bucket = new Map<string, string>(); // ruta -> content type
+const storage = {
+  enabled: true,
+  urlFor: (key: string | null) => (key ? `https://img.test/${key}` : null),
+  put: (key: string, _body: Buffer, contentType: string) => {
+    bucket.set(key, contentType);
+    return Promise.resolve();
+  },
+  remove: (key: string) => {
+    bucket.delete(key);
+    return Promise.resolve();
+  },
+} as unknown as StorageService;
+const members = new MembersService(prisma as unknown as PrismaService, storage);
+const JPG = Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0, 0x10]);
+const PNG = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0]);
 const run = Date.now().toString(36);
 
 let businessId: string;
@@ -384,5 +406,116 @@ describe('MembersService', () => {
     await expect(
       members.update(ownerUserId, 'no-existe', { displayName: 'X' }),
     ).rejects.toBeInstanceOf(NotFoundException);
+  });
+});
+
+describe('foto de una cancha', () => {
+  let courtId: string;
+  let personId: string;
+  const asCourts = (kind: 'COURTS' | 'OTHER') =>
+    prisma.business.update({ where: { id: businessId }, data: { kind } });
+
+  beforeAll(async () => {
+    courtId = (await members.create(ownerUserId, { displayName: 'Cancha 1' }))
+      .id;
+    personId = (
+      await members.create(ownerUserId, {
+        displayName: 'Encargada',
+        bookable: false,
+      })
+    ).id;
+    await asCourts('COURTS');
+  });
+
+  afterAll(() => asCourts('OTHER'));
+
+  it('guarda la foto con el tipo detectado por su contenido y el panel recibe la URL', async () => {
+    const res = await members.setImage(ownerUserId, courtId, { buffer: JPG });
+    expect(res.imageUrl).toMatch(
+      new RegExp(
+        `^https://img\\.test/members/${businessId}/${courtId}/[0-9a-f]{16}\\.jpg$`,
+      ),
+    );
+    expect([...bucket.values()]).toEqual(['image/jpeg']);
+    const listed = (await members.list(ownerUserId)).find(
+      (m) => m.id === courtId,
+    );
+    expect(listed?.imageUrl).toBe(res.imageUrl);
+    expect(listed).not.toHaveProperty('imageKey');
+  });
+
+  it('al reemplazarla borra la anterior del bucket', async () => {
+    const before = [...bucket.keys()];
+    const res = await members.setImage(ownerUserId, courtId, { buffer: PNG });
+    expect(res.imageUrl).toMatch(/\.png$/);
+    expect(bucket.size).toBe(1);
+    expect(bucket.has(before[0])).toBe(false);
+  });
+
+  it('rechaza lo que no es JPG, PNG ni WebP, y la falta de foto', async () => {
+    await expect(
+      members.setImage(ownerUserId, courtId, { buffer: Buffer.from('<svg/>') }),
+    ).rejects.toBeInstanceOf(BadRequestException);
+    await expect(members.setImage(ownerUserId, courtId)).rejects.toBeInstanceOf(
+      BadRequestException,
+    );
+  });
+
+  it('nunca a una persona con acceso, ni fuera de un rubro que la usa', async () => {
+    await expect(
+      members.setImage(ownerUserId, personId, { buffer: JPG }),
+    ).rejects.toBeInstanceOf(BadRequestException);
+    await asCourts('OTHER');
+    try {
+      await expect(
+        members.setImage(ownerUserId, courtId, { buffer: JPG }),
+      ).rejects.toBeInstanceOf(BadRequestException);
+    } finally {
+      await asCourts('COURTS');
+    }
+    expect(bucket.size).toBe(1);
+  });
+
+  it('uno de otro negocio o que no existe responde 404', async () => {
+    const foreign = await prisma.member.create({
+      data: {
+        role: 'STAFF',
+        displayName: 'Ajena',
+        businessId: otherBusinessId,
+      },
+    });
+    for (const id of [foreign.id, 'no-existe']) {
+      await expect(
+        members.setImage(ownerUserId, id, { buffer: JPG }),
+      ).rejects.toBeInstanceOf(NotFoundException);
+      await expect(members.removeImage(ownerUserId, id)).rejects.toBeInstanceOf(
+        NotFoundException,
+      );
+    }
+  });
+
+  it('sin R2 la subida responde 503', async () => {
+    const offline = new MembersService(
+      prisma as unknown as PrismaService,
+      noStorage,
+    );
+    await expect(
+      offline.setImage(ownerUserId, courtId, { buffer: JPG }),
+    ).rejects.toBeInstanceOf(ServiceUnavailableException);
+  });
+
+  it('quitarla la borra del bucket, también después de cambiar de rubro', async () => {
+    await asCourts('OTHER');
+    try {
+      const res = await members.removeImage(ownerUserId, courtId);
+      expect(res.imageUrl).toBeNull();
+      expect(bucket.size).toBe(0);
+      const listed = (await members.list(ownerUserId)).find(
+        (m) => m.id === courtId,
+      );
+      expect(listed?.imageUrl).toBeNull();
+    } finally {
+      await asCourts('COURTS');
+    }
   });
 });

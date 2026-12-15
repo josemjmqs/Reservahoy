@@ -386,6 +386,19 @@ const PANEL_ROUTES: Record<
     staff: 403,
     reception: 403,
   },
+  "POST /members/:id/image": {
+    // sin R2 configurado responde 503 antes de mirar el miembro; nunca 2xx
+    call: (c, a) => c.post(`/members/${a.member}/image`),
+    other: [404, 503],
+    staff: 403, // el rol se revisa antes que R2
+    reception: 403,
+  },
+  "DELETE /members/:id/image": {
+    call: (c, a) => c.delete(`/members/${a.member}/image`),
+    other: 404,
+    staff: 403,
+    reception: 403,
+  },
   "POST /members/:id/invitation": {
     // invitar a un miembro de A: solo su dueño puede (no sale ningún correo)
     call: (c, a) =>

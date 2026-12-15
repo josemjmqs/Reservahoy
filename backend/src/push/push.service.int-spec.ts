@@ -3,6 +3,7 @@ import type { ConfigService } from '@nestjs/config';
 import { PrismaClient } from '@prisma/client';
 import { MembersService } from '../members/members.service';
 import type { PrismaService } from '../prisma/prisma.service';
+import { noStorage } from '../storage/testing';
 import { PUSH_SUBSCRIPTION_TTL_MS, PushService } from './push.service';
 
 // Avisos push contra PostgreSQL, sin un servicio de push real: el envío se
@@ -263,7 +264,7 @@ describe('quitar el acceso', () => {
       endpoint: endpoint('f'),
       ...keys,
     });
-    const members = new MembersService(db);
+    const members = new MembersService(db, noStorage);
     await members.update(users.ana.userId, users.beto.memberId, {
       active: false,
     });
