@@ -37,6 +37,7 @@ const BUSINESS_TYPES = [
   "Talleres mecánicos",
   "Dentistas",
   "Tatuadores",
+  "Canchas deportivas",
 ];
 
 const FEATURES = [
