@@ -34,6 +34,10 @@ export interface KindFeatures {
   // (que sí tiene foto: memberPhotos), así que su formulario no la ofrece y
   // subirla responde 400
   servicePhotos: boolean;
+  // Si el dueño puede pasar a alguien entre quienes atienden y quienes no
+  // (bookable al editar). En canchas no: una cancha no se vuelve persona ni
+  // una persona cancha. El panel no ofrece la casilla y el PATCH responde 400
+  switchBookable: boolean;
 }
 
 const DEFAULTS: KindFeatures = {
@@ -44,6 +48,7 @@ const DEFAULTS: KindFeatures = {
   memberPhotos: false,
   cardSelects: false,
   servicePhotos: true,
+  switchBookable: true,
 };
 
 const BY_KIND: Partial<Record<BusinessKind, Partial<KindFeatures>>> = {
@@ -55,6 +60,7 @@ const BY_KIND: Partial<Record<BusinessKind, Partial<KindFeatures>>> = {
     memberPhotos: true,
     cardSelects: true,
     servicePhotos: false,
+    switchBookable: false,
   },
 };
 

@@ -11,10 +11,11 @@ describe('kindFeatures', () => {
       memberPhotos: false,
       cardSelects: false,
       servicePhotos: true,
+      switchBookable: true,
     });
   });
 
-  it('en canchas no se avisa al completar, no se invita a una cancha, el arriendo tiene una sola duración, una cancha nueva copia el horario, cada cancha puede tener foto, la tarjeta del arriendo lo elige y el arriendo no lleva foto', () => {
+  it('en canchas no se avisa al completar, no se invita a una cancha, el arriendo tiene una sola duración, una cancha nueva copia el horario, cada cancha puede tener foto, la tarjeta del arriendo lo elige, el arriendo no lleva foto y nadie pasa de cancha a persona ni al revés', () => {
     expect(kindFeatures('COURTS')).toEqual({
       completedEmail: false,
       inviteBookable: false,
@@ -23,6 +24,7 @@ describe('kindFeatures', () => {
       memberPhotos: true,
       cardSelects: true,
       servicePhotos: false,
+      switchBookable: false,
     });
   });
 
