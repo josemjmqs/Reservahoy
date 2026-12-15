@@ -93,6 +93,8 @@ export async function createCourtsBusiness(
       demo: spec.demo,
       phone: '+56 9 7654 3210',
       address: 'Av. Departamental 1200, La Florida',
+      // Usuario ficticio, para que la página muestre el enlace a Instagram
+      instagram: 'complejo.deportivo.demo',
       // Estilo Portada con una foto de una cancha de logo, que cubre la
       // pantalla con el nombre y el contacto encima. Las dos versiones (el recorte cuadrado del estilo clásico y el
       // original) están en frontend/public/seed/canchas y se ven como las
