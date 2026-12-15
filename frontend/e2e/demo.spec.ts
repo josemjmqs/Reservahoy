@@ -202,6 +202,10 @@ test("la portada lleva a la página de ejemplo de cada rubro", async ({
     page.getByRole("heading", { name: "Complejo Deportivo Demo" }),
   ).toBeVisible();
   await expect(page.getByText("Negocio de demostración.")).toBeVisible();
+  // Con un Instagram ficticio, para mostrar el enlace
+  await expect(
+    page.getByRole("link", { name: "Instagram @complejo.deportivo.demo" }),
+  ).toHaveAttribute("href", /instagram\.com\/complejo\.deportivo\.demo/);
   // La de canchas se muestra con el estilo Portada, que usa el tema de la
   // Vitrina (su logo, una foto de una cancha, solo se ve con R2_PUBLIC_URL:
   // en CI no, y sin logo la Portada se ve como la Vitrina)
