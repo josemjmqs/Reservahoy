@@ -253,6 +253,52 @@ test("la portada lleva a la página de ejemplo de cada rubro", async ({
   await expect(panel.getByRole("button")).toHaveCount(0);
 });
 
+test("una categoría de productos llamada igual que una de servicios va aparte", async ({
+  page,
+}) => {
+  // Los implementos de la demo de canchas, en una categoría "Canchas" como la
+  // de los arriendos: el árbol de la página (publicTree) los separa por su
+  // camino, así cada botón abre lo suyo
+  await page.route("**/api/public/demo-canchas", async (route) => {
+    const response = await route.fetch();
+    const business = await response.json();
+    await route.fulfill({
+      response,
+      json: {
+        ...business,
+        products: business.products.map((p: object) => ({
+          ...p,
+          category: "Canchas",
+        })),
+      },
+    });
+  });
+  const errors: string[] = [];
+  page.on("console", (m) => {
+    if (m.type() === "error") errors.push(m.text());
+  });
+  await page.goto("/demo-canchas");
+  const main = page.locator("main");
+  const buttons = main.getByRole("button", { name: "Canchas", exact: true });
+  await expect(buttons).toHaveCount(2);
+  // La primera, la de los arriendos, parte abierta
+  await expect(buttons.first()).toHaveAttribute("aria-expanded", "true");
+  await expect(
+    main.getByText("Futbolito sintético", { exact: true }),
+  ).toBeVisible();
+  await expect(main.getByText("Arriendo de pelota")).toHaveCount(0);
+
+  await buttons.last().click();
+  await expect(buttons.first()).toHaveAttribute("aria-expanded", "false");
+  await expect(buttons.last()).toHaveAttribute("aria-expanded", "true");
+  const panel = main.locator("#category--Canchas");
+  await expect(panel).toContainText("5 productos");
+  await expect(panel.getByText("Arriendo de pelota")).toBeVisible();
+  await expect(main.getByText("Futbolito sintético")).toHaveCount(0);
+  // Y sin errores en la consola
+  expect(errors).toEqual([]);
+});
+
 test("un negocio que no es demo no muestra sus productos en la página pública", async ({
   page,
 }) => {
