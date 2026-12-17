@@ -2,9 +2,8 @@ import { allServices, categoryTree, type CategoryNode } from "@/lib/services";
 import type { PublicBusiness } from "@/lib/types";
 
 // El árbol de categorías de la página pública y cuántas columnas ocupa: lo
-// arma ServicePicker. Sus hojas son servicios o productos (solo en una demo,
-// hasta el 2e-3 de docs/plan-productos.md); una categoría trae solo de una
-// clase
+// arma ServicePicker. Sus hojas son servicios o productos
+// (docs/plan-productos.md, 2e); una categoría trae solo de una clase
 
 export type PublicService = PublicBusiness["services"][number];
 export type PublicProduct = NonNullable<PublicBusiness["products"]>[number];

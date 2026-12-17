@@ -429,7 +429,7 @@ export default function PublicPage({
   // servicios elegidos, en el orden en que se marcaron (es el orden en que se hacen)
   const [serviceIds, setServiceIds] = useState<string[]>([]);
   // productos elegidos con su cantidad, en el orden en que se sumaron
-  // (docs/plan-productos.md, 2e; por ahora solo en una demo)
+  // (docs/plan-productos.md, 2e)
   const [productLines, setProductLines] = useState<
     { productId: string; quantity: number }[]
   >([]);
@@ -641,10 +641,9 @@ export default function PublicPage({
   const totalPrice = selected.every((s) => s.price !== null)
     ? selected.reduce((sum, s) => sum + (s.price ?? 0), 0)
     : null;
-  // Productos para elegir, por ahora solo en una demo: un negocio real todavía
-  // no los muestra (docs/plan-productos.md, 2e-3), y el panel dice que no
-  // aparecen en la página
-  const products = business.demo ? (business.products ?? []) : [];
+  // Los productos activos del negocio, para sumarlos a la reserva
+  // (docs/plan-productos.md, 2e). Un backend anterior no los manda
+  const products = business.products ?? [];
   const chosenProducts = productLines.flatMap((line) => {
     const product = products.find((p) => p.id === line.productId);
     return product ? [{ ...product, quantity: line.quantity }] : [];

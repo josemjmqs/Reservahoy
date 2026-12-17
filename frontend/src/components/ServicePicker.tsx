@@ -59,7 +59,7 @@ const focusRing =
 // columna angosta de la página y los servicios van uno al lado de otro, hasta
 // tres por fila. Cada columna mide como mucho lo que la página en el celular.
 // Con una sola categoría no hay botones para ella: se ve su contenido directo.
-// `products` (solo en una demo, hasta el 2e-3 de docs/plan-productos.md) suma
+// `products` (docs/plan-productos.md, 2e) suma
 // sus categorías como principales, después de las de servicios, armadas igual
 // (con sus subcategorías). Un producto termina en el mismo "+" y, elegido, en
 // su cantidad (− 1 +): ProductRow. El panel de una categoría de productos
