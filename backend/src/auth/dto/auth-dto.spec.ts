@@ -65,7 +65,7 @@ describe('RegisterDto', () => {
     .filter((d) => d.isDirectory() && !d.name.startsWith('['))
     .map((d) => d.name);
 
-  it.each([...routes, 'api', 'admin'])(
+  it.each([...routes, 'api', 'admin', 'pedidos', 'productos'])(
     'la ruta "%s" no se puede usar como slug',
     async (slug) => {
       expect(await registerErrors({ slug })).toEqual(['slug']);

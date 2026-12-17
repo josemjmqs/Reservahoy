@@ -25,6 +25,11 @@ const RESERVED_SLUGS = [
   'terminos',
   'invitacion',
   'pago',
+  // el enlace de un pedido (/pedido/[token]) y, por si se usan después, la
+  // lista de pedidos y de productos (docs/plan-productos.md, 3d)
+  'pedido',
+  'pedidos',
+  'productos',
   // las demos de cada rubro (prisma/demos.mts) se crean directo en la base
   ...Object.values(DEMO_SLUGS),
 ];

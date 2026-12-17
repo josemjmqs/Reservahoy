@@ -277,6 +277,21 @@ describe('PublicOrdersService.get', () => {
       where: { id },
       data: { status: 'READY', readyAt: new Date('2030-01-01T12:00:00Z') },
     });
+    // El horario de la dueña, que atiende: lunes a viernes y el sábado corto
+    const owner = await prisma.member.findFirstOrThrow({
+      where: { businessId },
+    });
+    await prisma.workingHours.createMany({
+      data: [
+        ...[1, 2, 3, 4, 5].map((weekday) => ({
+          weekday,
+          opensAt: '09:00',
+          closesAt: '18:00',
+          memberId: owner.id,
+        })),
+        { weekday: 6, opensAt: '10:00', closesAt: '14:00', memberId: owner.id },
+      ],
+    });
     try {
       const order = await orders.get(manageToken);
       expect(order).toEqual({
@@ -298,9 +313,14 @@ describe('PublicOrdersService.get', () => {
           phone: '+56 9 1111 2222',
           address: 'Av. Siempre Viva 742',
           kind: 'MECHANIC',
+          hours: [
+            { days: 'Lunes a viernes', from: '09:00', to: '18:00' },
+            { days: 'Sábado', from: '10:00', to: '14:00' },
+          ],
         },
       });
     } finally {
+      await prisma.workingHours.deleteMany({ where: { memberId: owner.id } });
       await prisma.product.update({
         where: { id: oilId },
         data: { price: 15000 },

@@ -1,4 +1,4 @@
-import { weeklyHours } from './weekly-hours';
+import { weeklyHourGroups, weeklyHours } from './weekly-hours';
 
 const h = (weekday: number, opensAt: string, closesAt: string) => ({
   weekday,
@@ -45,5 +45,26 @@ describe('weeklyHours', () => {
 
   it('sin horario, nada', () => {
     expect(weeklyHours([])).toEqual([]);
+  });
+});
+
+describe('weeklyHourGroups', () => {
+  it('los mismos grupos que el correo, con cada hora aparte para la página', () => {
+    const hours = [
+      ...[1, 2, 3].map((d) => h(d, '09:00', '18:00')),
+      h(5, '18:00', '01:00'),
+    ];
+    expect(weeklyHourGroups(hours)).toEqual([
+      { days: 'Lunes a miércoles', from: '09:00', to: '18:00' },
+      { days: 'Viernes', from: '18:00', to: '01:00' },
+    ]);
+    expect(weeklyHours(hours)).toEqual([
+      'Lunes a miércoles: 09:00 a 18:00',
+      'Viernes: 18:00 a 01:00',
+    ]);
+  });
+
+  it('sin horario, ningún grupo', () => {
+    expect(weeklyHourGroups([])).toEqual([]);
   });
 });

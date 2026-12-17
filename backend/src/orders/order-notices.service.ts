@@ -8,7 +8,7 @@ import { PrismaService } from '../prisma/prisma.service';
 import { newOrderPush } from '../push/push-message';
 import { PushService } from '../push/push.service';
 import { orderTotal } from './order-total';
-import { weeklyHours } from './weekly-hours';
+import { pickupHours, weeklyHours } from './weekly-hours';
 
 const ORDER_FOR_NOTICE = {
   id: true,
@@ -153,12 +153,7 @@ export class OrderNoticesService {
 
   // El horario de quienes atienden, como en la página pública
   private async hours(businessId: string) {
-    return weeklyHours(
-      await this.prisma.workingHours.findMany({
-        where: { member: { businessId, active: true, bookable: true } },
-        select: { weekday: true, opensAt: true, closesAt: true },
-      }),
-    );
+    return weeklyHours(await pickupHours(this.prisma, businessId));
   }
 
   private customerData(order: NoticeOrder) {

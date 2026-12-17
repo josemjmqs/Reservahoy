@@ -14,6 +14,7 @@ import { CreateOrderDto } from './dto/create-order.dto';
 import { OrderNoticesService } from './order-notices.service';
 import { OPEN_ORDER, orderMoveError } from './order-status';
 import { orderTotal } from './order-total';
+import { pickupHours, weeklyHourGroups } from './weekly-hours';
 
 // Pedidos con el mismo correo en una hora, como las reservas: más es abuso
 export const ORDERS_PER_EMAIL_PER_HOUR = 3;
@@ -134,6 +135,7 @@ export class PublicOrdersService {
         business: {
           // kind: los textos de la página según el rubro
           select: {
+            id: true,
             name: true,
             slug: true,
             timezone: true,
@@ -145,9 +147,22 @@ export class PublicOrdersService {
       },
     });
     if (!order) throw new NotFoundException('Pedido no encontrado');
-    const { items, ...rest } = order;
+    const {
+      items,
+      business: { id: businessId, ...business },
+      ...rest
+    } = order;
     const products = productLines(items);
-    return { ...rest, products, total: orderTotal(products) };
+    return {
+      ...rest,
+      // Dónde y cuándo retirarlo: el horario de la semana, como en el correo
+      business: {
+        ...business,
+        hours: weeklyHourGroups(await pickupHours(this.prisma, businessId)),
+      },
+      products,
+      total: orderTotal(products),
+    };
   }
 
   // Mientras no se haya retirado. Solo quien lo pasa a cancelado avisa a
