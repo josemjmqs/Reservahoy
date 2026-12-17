@@ -7,11 +7,15 @@ import { PrismaClient, type OrderStatus } from '@prisma/client';
 import { deleteBusiness } from '../business/business-deletion';
 import type { PrismaService } from '../prisma/prisma.service';
 import { CLOSED_ORDERS_LIMIT, OrdersService } from './orders.service';
+import { recordedOrderNotices } from './testing';
 
 // Pedidos de productos en el panel contra PostgreSQL (docs/plan-productos.md,
 // PR 3a-1). Todavía no hay cómo crear uno: se crean directo con Prisma
 const prisma = new PrismaClient();
-const orders = new OrdersService(prisma as unknown as PrismaService);
+// Los avisos se anotan: aquí se revisa cuál pide cada cambio (lo que dicen,
+// en order-notices.service.int-spec.ts)
+const { notices, calls } = recordedOrderNotices();
+const orders = new OrdersService(prisma as unknown as PrismaService, notices);
 const run = Date.now().toString(36);
 const mail = (x: string) => `orders-${x}-${run}@test.local`;
 
@@ -140,11 +144,12 @@ afterAll(async () => {
 });
 
 // Cada prueba parte sin pedidos, en los dos negocios
-beforeEach(() =>
-  prisma.order.deleteMany({
+beforeEach(async () => {
+  await prisma.order.deleteMany({
     where: { businessId: { in: [businessId, otherBusinessId] } },
-  }),
-);
+  });
+  calls.length = 0;
+});
 
 describe('OrdersService.list', () => {
   it('sin estado, los recibidos y listos del negocio, el más antiguo primero, con productos y total', async () => {
@@ -264,6 +269,8 @@ describe('OrdersService.updateStatus', () => {
       status: 'NEW',
     });
     expect(back).toMatchObject({ status: 'NEW', readyAt: null });
+    // Listo le avisa al cliente; volver a recibido, no
+    expect(calls).toEqual([['ready', o.id]]);
   });
 
   it('retirado, desde recibido o desde listo, guarda cuándo se cerró', async () => {
@@ -275,6 +282,8 @@ describe('OrdersService.updateStatus', () => {
       expect(picked.status).toBe('PICKED_UP');
       expect(picked.closedAt).toBeInstanceOf(Date);
     }
+    // Retirado no avisa a nadie
+    expect(calls).toEqual([]);
   });
 
   it('cancelado guarda el motivo sin espacios, o ninguno', async () => {
@@ -296,6 +305,11 @@ describe('OrdersService.updateStatus', () => {
         reason: '   ',
       }),
     ).toMatchObject({ status: 'CANCELLED', cancelReason: null });
+    // Cada cancelación le avisa al cliente
+    expect(calls).toEqual([
+      ['cancelledByBusiness', withReason.id],
+      ['cancelledByBusiness', blank.id],
+    ]);
   });
 
   it('el motivo se ignora si no se cancela', async () => {
@@ -335,6 +349,7 @@ describe('OrdersService.updateStatus', () => {
       ).rejects.toThrow(new ConflictException(message));
       expect(await statusOf(o.id)).toBe(from);
     }
+    expect(calls).toEqual([]);
   });
 
   it('si dos lo marcan listo a la vez, uno lo cambia y el otro recibe 409', async () => {
@@ -349,6 +364,8 @@ describe('OrdersService.updateStatus', () => {
     ]);
     const rejected = results.find((r) => r.status === 'rejected');
     expect(rejected?.reason).toBeInstanceOf(ConflictException);
+    // El cliente recibe un solo aviso de listo
+    expect(calls).toEqual([['ready', o.id]]);
   });
 
   it('recepción lo maneja', async () => {
@@ -367,6 +384,7 @@ describe('OrdersService.updateStatus', () => {
       orders.updateStatus(users.staff, 'no-existe', { status: 'READY' }),
     ).rejects.toThrow(ForbiddenException);
     expect(await statusOf(o.id)).toBe('NEW');
+    expect(calls).toEqual([]);
   });
 
   it('un pedido de otro negocio, o que no existe, responde 404', async () => {

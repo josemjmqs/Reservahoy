@@ -11,22 +11,22 @@ import { productLines } from '../bookings/booking-products';
 import { PrismaService } from '../prisma/prisma.service';
 import { resolveProductLines } from '../products/product-lines';
 import { CreateOrderDto } from './dto/create-order.dto';
+import { OrderNoticesService } from './order-notices.service';
 import { OPEN_ORDER, orderMoveError } from './order-status';
+import { orderTotal } from './order-total';
 
 // Pedidos con el mismo correo en una hora, como las reservas: más es abuso
 export const ORDERS_PER_EMAIL_PER_HOUR = 3;
 
-const total = (lines: { unitPrice: number; quantity: number }[]) =>
-  lines.reduce((sum, p) => sum + p.unitPrice * p.quantity, 0);
-
 // Pedidos desde la página pública (docs/plan-productos.md, PR 3a-2): crearlo,
-// verlo y cancelarlo con su enlace (`manageToken`, como una reserva). Sin
-// correos todavía (PR 3b) y sin cobro (PR 4): se paga en el local
+// verlo y cancelarlo con su enlace (`manageToken`, como una reserva), con sus
+// avisos (OrderNoticesService, PR 3b). Sin cobro (PR 4): se paga en el local
 @Injectable()
 export class PublicOrdersService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly availability: AvailabilityService,
+    private readonly notices: OrderNoticesService,
   ) {}
 
   async create(slug: string, dto: CreateOrderDto) {
@@ -101,13 +101,14 @@ export class PublicOrdersService {
         select: { id: true, status: true, manageToken: true, createdAt: true },
       });
     });
+    void this.notices.received(order.id);
     const lines = products.map((p) => ({
       name: p.name,
       quantity: p.quantity,
       unitPrice: p.price,
     }));
     // Para el comprobante de la página pública (PR 3e)
-    return { ...order, products: lines, total: total(lines) };
+    return { ...order, products: lines, total: orderTotal(lines) };
   }
 
   // Lo que ve el cliente con su enlace: el estado, lo que pidió y dónde
@@ -146,18 +147,21 @@ export class PublicOrdersService {
     if (!order) throw new NotFoundException('Pedido no encontrado');
     const { items, ...rest } = order;
     const products = productLines(items);
-    return { ...rest, products, total: total(products) };
+    return { ...rest, products, total: orderTotal(products) };
   }
 
-  // Mientras no se haya retirado. Solo quien lo pasa a cancelado sigue (update
-  // condicional): así el aviso a quienes manejan los pedidos (PR 3b) sale una
-  // vez aunque se cancele dos veces al mismo tiempo
+  // Mientras no se haya retirado. Solo quien lo pasa a cancelado avisa a
+  // quienes manejan los pedidos (update condicional): sale una vez aunque se
+  // cancele dos veces al mismo tiempo
   async cancel(token: string) {
     const { count } = await this.prisma.order.updateMany({
       where: { manageToken: token, status: { in: [...OPEN_ORDER] } },
       data: { status: 'CANCELLED', closedAt: new Date() },
     });
-    if (count === 1) return { status: 'CANCELLED' as const };
+    if (count === 1) {
+      void this.notices.cancelledByCustomer(token);
+      return { status: 'CANCELLED' as const };
+    }
     const order = await this.prisma.order.findUnique({
       where: { manageToken: token },
       select: { status: true },
