@@ -9,10 +9,10 @@ import {
 } from "@/lib/center-in-view";
 import { publicDuration } from "@/lib/format";
 import {
-  productGroups,
+  nodeKind,
   publicTree,
   serviceColumns,
-  type ProductGroup,
+  type PublicEntry,
   type PublicNode as Node,
   type PublicProduct,
   type PublicService,
@@ -88,9 +88,10 @@ export function ServicePicker({
   // vacío, así el texto queda alineado. Una lista sin fotos va sin ese espacio
   // (solo sería un margen). Cada servicio es su propia tarjeta, separada de las
   // demás; desde lg (con la sección ancha) van en una grilla y al abrirse una
-  // crece hacia abajo sin mover a las de al lado
-  const rows = (items: PublicService[]) => {
-    const withThumbs = items.some((s) => s.imageUrl);
+  // crece hacia abajo sin mover a las de al lado. Un producto (para ver) va en
+  // una tarjeta igual, sin "+" ni detalle: ProductRow
+  const rows = (items: PublicEntry[]) => {
+    const withThumbs = items.some((e) => e.item.imageUrl);
     return (
       <ul
         className={`flex flex-col gap-2 ${
@@ -99,69 +100,38 @@ export function ServicePicker({
             : ""
         }`}
       >
-        {items.map((s) => (
-          <li
-            key={s.id}
-            className="overflow-hidden rounded-card border border-gray-200 bg-white"
-          >
-            <ServiceRow
-              service={s}
-              withThumb={withThumbs}
-              selected={selectedIds.includes(s.id)}
-              disabled={maxReached && !selectedIds.includes(s.id)}
-              open={openId === s.id}
-              // cerrar solo cierra este: el cierre llega después de deslizar
-              // la página y en ese rato pudo abrirse otro
-              onOpenChange={(o) =>
-                setOpenId((cur) => (o ? s.id : cur === s.id ? null : cur))
-              }
-              onToggle={onToggle}
-              cardSelects={cardSelects}
-            />
-          </li>
-        ))}
-      </ul>
-    );
-  };
-
-  // Productos para ver: tarjetas como las de los servicios, sin "+" ni detalle
-  // (la descripción va completa). Con foto en alguno, los demás dejan el
-  // espacio, como en los servicios
-  const productRows = (items: PublicProduct[]) => {
-    const withThumbs = items.some((p) => p.imageUrl);
-    return (
-      <ul
-        className={`flex flex-col gap-2 ${
-          wide
-            ? "lg:grid lg:grid-cols-[repeat(var(--cols),minmax(0,1fr))] lg:items-start lg:gap-3"
-            : ""
-        }`}
-      >
-        {items.map((p) => (
-          <li
-            key={p.id}
-            className="flex items-center gap-3 rounded-card border border-gray-200 bg-white px-4 py-3"
-          >
-            {withThumbs && (
-              <ServiceThumb src={p.imageUrl} blank className="h-12 w-12" />
-            )}
-            <span className="min-w-0 flex-1">
-              <span className="flex items-baseline justify-between gap-3">
-                <span className="min-w-0 font-medium text-gray-900">
-                  {p.name}
-                </span>
-                <span className="shrink-0 font-semibold tabular-nums text-gray-900">
-                  ${p.price.toLocaleString("es-CL")}
-                </span>
-              </span>
-              {p.description && (
-                <span className="block text-sm text-gray-500">
-                  {p.description}
-                </span>
-              )}
-            </span>
-          </li>
-        ))}
+        {items.map((e) =>
+          e.kind === "product" ? (
+            <li
+              key={e.item.id}
+              className="flex items-center gap-3 rounded-card border border-gray-200 bg-white px-4 py-3"
+            >
+              <ProductRow product={e.item} withThumb={withThumbs} />
+            </li>
+          ) : (
+            <li
+              key={e.item.id}
+              className="overflow-hidden rounded-card border border-gray-200 bg-white"
+            >
+              <ServiceRow
+                service={e.item}
+                withThumb={withThumbs}
+                selected={selectedIds.includes(e.item.id)}
+                disabled={maxReached && !selectedIds.includes(e.item.id)}
+                open={openId === e.item.id}
+                // cerrar solo cierra este: el cierre llega después de deslizar
+                // la página y en ese rato pudo abrirse otro
+                onOpenChange={(o) =>
+                  setOpenId((cur) =>
+                    o ? e.item.id : cur === e.item.id ? null : cur,
+                  )
+                }
+                onToggle={onToggle}
+                cardSelects={cardSelects}
+              />
+            </li>
+          ),
+        )}
       </ul>
     );
   };
@@ -170,8 +140,8 @@ export function ServicePicker({
   // la foto, la descripción y el botón para elegirlo
   const [openId, setOpenId] = useState<string | null>(null);
 
-  const tree = publicTree(services);
-  const groups = productGroups(products);
+  // Las categorías de servicios y, después, las de productos
+  const tree = publicTree(services, products);
   const columns = serviceColumns(services, products);
   const wide = columns > 0;
   // La primera categoría parte abierta: al entrar ya se ven servicios, y los
@@ -180,7 +150,7 @@ export function ServicePicker({
   // una sola abierta: se guarda el camino de la abierta más adentro (ej.
   // ["Cortes", "Hombre"])
   const [openPath, setOpenPath] = useState<string[]>(() =>
-    tree.length + groups.length > 1 ? (tree[0] ?? groups[0]).path : [],
+    tree.length > 1 ? tree[0].path : [],
   );
   const isOpen = (path: string[]) =>
     path.every((name, i) => openPath[i] === name);
@@ -219,22 +189,22 @@ export function ServicePicker({
   // título: así los botones principales quedan afuera, separados de los de
   // las subcategorías. `path`: el camino de la categoría abierta; desde el
   // segundo nivel va sin la principal (ya es el título del panel) sobre los
-  // botones de sus subcategorías ("Cortes › Mujer"), así se lee dónde se está
+  // botones de sus subcategorías ("Cortes › Mujer"), así se lee dónde se está.
+  // Una categoría de productos (solo en una demo) va igual, con su conteo de
+  // productos y el aviso de que todavía no se pueden sumar
   const level = (
-    items: PublicService[],
+    items: PublicEntry[],
     children: Node[],
     depth: number,
     path: string[],
     inPanel: boolean, // dentro del panel de la principal abierta
-    // categorías de productos (solo en las principales: depth 0)
-    showcase: ProductGroup[] = [],
   ) => {
     const open = children.find((child) => isOpen(child.path));
-    const openGroup = showcase.find((g) => isOpen(g.path));
+    const ofProducts = open !== undefined && nodeKind(open) === "product";
     return (
       <div className="flex flex-col gap-3">
         {items.length > 0 && rows(items)}
-        {children.length + showcase.length > 0 && (
+        {children.length > 0 && (
           <div>
             {path.length > 1 && (
               <p className="mb-2 text-sm text-gray-500">
@@ -244,7 +214,9 @@ export function ServicePicker({
             <ChipRow className={inPanel ? PANEL_ROW : TOP_ROW}>
               {children.map((child) => (
                 <CategoryButton
-                  key={child.name}
+                  // el camino: una de productos puede llamarse igual que una
+                  // de servicios
+                  key={child.path.join("›")}
                   node={child}
                   sub={depth > 0}
                   open={isOpen(child.path)}
@@ -252,42 +224,7 @@ export function ServicePicker({
                   onToggle={() => toggle(child.path)}
                 />
               ))}
-              {showcase.map((g) => (
-                <CategoryButton
-                  key={g.path[0]}
-                  node={{
-                    name: g.name,
-                    path: g.path,
-                    services: [],
-                    children: [],
-                  }}
-                  sub={false}
-                  open={isOpen(g.path)}
-                  selectedIds={selectedIds}
-                  onToggle={() => toggle(g.path)}
-                />
-              ))}
             </ChipRow>
-            {openGroup && (
-              <div id={panelId(openGroup.path)} className={TOP_PANEL}>
-                <div className="mb-3 flex flex-wrap items-baseline justify-between gap-x-3">
-                  <h3 className="text-xl font-bold tracking-[-0.01em] text-gray-900 [font-stretch:80%]">
-                    {openGroup.name}
-                  </h3>
-                  <span className="text-sm text-gray-500">
-                    {countLabel(openGroup.products.length, [
-                      "producto",
-                      "productos",
-                    ])}
-                  </span>
-                </div>
-                <p className="mb-3 text-sm text-gray-600">
-                  Todavía no se pueden sumar a la reserva en línea: pídelos al
-                  llegar.
-                </p>
-                {productRows(openGroup.products)}
-              </div>
-            )}
             {open && (
               <div
                 id={panelId(open.path)}
@@ -299,16 +236,29 @@ export function ServicePicker({
                       {open.name}
                     </h3>
                     <span className="text-sm text-gray-500">
-                      {countLabel(allServices(open).length, serviceNoun)}
+                      {countLabel(
+                        allServices(open).length,
+                        ofProducts ? ["producto", "productos"] : serviceNoun,
+                      )}
                     </span>
                   </div>
                 )}
-                {level(
-                  open.services,
-                  open.children,
-                  depth + 1,
-                  open.path,
-                  inPanel || depth === 0,
+                {ofProducts ? (
+                  <>
+                    <p className="mb-3 text-sm text-gray-600">
+                      Todavía no se pueden sumar a la reserva en línea: pídelos
+                      al llegar.
+                    </p>
+                    {rows(open.services)}
+                  </>
+                ) : (
+                  level(
+                    open.services,
+                    open.children,
+                    depth + 1,
+                    open.path,
+                    inPanel || depth === 0,
+                  )
                 )}
               </div>
             )}
@@ -325,10 +275,39 @@ export function ServicePicker({
     >
       {title}
       {/* con una sola categoría no hace falta un botón para ella */}
-      {tree.length === 1 && groups.length === 0
+      {tree.length === 1
         ? level(tree[0].services, tree[0].children, 1, [], false)
-        : level([], tree, 0, [], false, groups)}
+        : level([], tree, 0, [], false)}
     </div>
+  );
+}
+
+// Un producto para ver (solo en una demo): foto, nombre, precio y descripción
+// completa, sin "+" ni detalle
+function ProductRow({
+  product: p,
+  withThumb,
+}: {
+  product: PublicProduct;
+  withThumb: boolean;
+}) {
+  return (
+    <>
+      {withThumb && (
+        <ServiceThumb src={p.imageUrl} blank className="h-12 w-12" />
+      )}
+      <span className="min-w-0 flex-1">
+        <span className="flex items-baseline justify-between gap-3">
+          <span className="min-w-0 font-medium text-gray-900">{p.name}</span>
+          <span className="shrink-0 font-semibold tabular-nums text-gray-900">
+            ${p.price.toLocaleString("es-CL")}
+          </span>
+        </span>
+        {p.description && (
+          <span className="block text-sm text-gray-500">{p.description}</span>
+        )}
+      </span>
+    </>
   );
 }
 
@@ -338,7 +317,6 @@ export function ServicePicker({
 // un poco de la columna, y desde lg, del ancho de la sección
 const TOP_PANEL =
   "-mx-6 mt-4 border-y border-brand/15 bg-brand/[0.07] px-6 py-5 sm:-mx-4 sm:rounded-sheet sm:border sm:px-4 lg:mx-0 lg:p-5";
-
 
 function ServiceRow({
   service: s,

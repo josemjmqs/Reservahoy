@@ -105,8 +105,9 @@ export function CategoryButton({
   selectedIds: string[];
   onToggle: () => void;
 }) {
-  const chosen = allServices(node).filter((s) =>
-    selectedIds.includes(s.id),
+  // lo elegido adentro, servicios o productos
+  const chosen = allServices(node).filter((e) =>
+    selectedIds.includes(e.item.id),
   ).length;
   const solid = open && !sub;
   return (
