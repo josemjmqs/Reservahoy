@@ -37,8 +37,16 @@ import {
 } from '../../frontend/src/lib/customers';
 import { ERASED_NAME, erasedEmail, isErasedEmail } from './customers/erased';
 import { MIN_PHONE_DIGITS, phoneKey } from './customers/phone';
-import { MAX_SERVICES_PER_BOOKING as PANEL_MAX_SERVICES } from '../../frontend/src/lib/booking-limits';
-import { MAX_SERVICES_PER_BOOKING } from './availability/booking-limits';
+import {
+  MAX_PRODUCT_LINES as PANEL_MAX_PRODUCT_LINES,
+  MAX_PRODUCT_QUANTITY as PANEL_MAX_PRODUCT_QUANTITY,
+  MAX_SERVICES_PER_BOOKING as PANEL_MAX_SERVICES,
+} from '../../frontend/src/lib/booking-limits';
+import {
+  MAX_PRODUCT_LINES,
+  MAX_PRODUCT_QUANTITY,
+  MAX_SERVICES_PER_BOOKING,
+} from './availability/booking-limits';
 import { whatsappUrl as frontendWhatsappUrl } from '../../frontend/src/lib/whatsapp';
 import { COMPLETABLE } from './agenda/agenda.service';
 import {
@@ -96,6 +104,13 @@ describe('reglas repetidas en el frontend', () => {
 
   it('la página pública y el panel permiten los mismos servicios por reserva que el backend', () => {
     expect(PANEL_MAX_SERVICES).toBe(MAX_SERVICES_PER_BOOKING);
+  });
+
+  it('la página pública permite los mismos productos por reserva que el backend', () => {
+    expect([PANEL_MAX_PRODUCT_LINES, PANEL_MAX_PRODUCT_QUANTITY]).toEqual([
+      MAX_PRODUCT_LINES,
+      MAX_PRODUCT_QUANTITY,
+    ]);
   });
 
   it('el panel calcula la clave de un teléfono igual que el backend', () => {

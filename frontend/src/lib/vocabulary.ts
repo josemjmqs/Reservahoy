@@ -96,6 +96,10 @@ export interface Vocabulary {
   noMemberForServices: string;
   noServicesAvailable: string;
   unpricedServicesNote: string;
+  // Productos en la página pública: arriba de una categoría de productos, y
+  // en el resumen de abajo si solo se eligieron productos
+  productsPublicNote: string;
+  productsNeedService: string;
   // Ajustes: correo y avisos de reservas nuevas
   allBookingsHint: string;
   ownBookings: string;
@@ -177,6 +181,8 @@ export const DEFAULT_VOCABULARY: Vocabulary = {
     "Ningún profesional hace todos estos servicios en una misma visita. Quita alguno o resérvalos por separado.",
   noServicesAvailable: "Sin servicios disponibles.",
   unpricedServicesNote: "Los servicios sin precio se pagan en el local.",
+  productsPublicNote: "Súmalos a tu reserva y los retiras en el local.",
+  productsNeedService: "Elige al menos un servicio para reservar.",
   allBookingsHint: "Las de cualquier profesional.",
   ownBookings: "Solo las que atiendo yo",
   bookingEmailDetails:
@@ -252,6 +258,8 @@ const COURTS: Partial<Vocabulary> = {
     "Ninguna cancha tiene todos estos arriendos seguidos. Quita alguno o resérvalos por separado.",
   noServicesAvailable: "Sin arriendos disponibles.",
   unpricedServicesNote: "Los arriendos sin precio se pagan en el recinto.",
+  productsPublicNote: "Súmalos a tu arriendo y los recibes en el recinto.",
+  productsNeedService: "Elige al menos un arriendo para reservar.",
   allBookingsHint: "Las de cualquier cancha.",
   bookingEmailDetails:
     "con el arriendo, la hora y los datos de contacto del cliente.",

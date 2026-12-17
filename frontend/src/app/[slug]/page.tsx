@@ -13,7 +13,12 @@ import { serviceColumns } from "@/lib/public-catalog";
 import { ServiceThumb } from "@/components/ServiceThumb";
 import { MemberPicker } from "@/components/MemberPicker";
 import { DayStrip, todayISO } from "@/components/DayStrip";
-import { MAX_SERVICES_PER_BOOKING as MAX_SERVICES } from "@/lib/booking-limits";
+import {
+  MAX_PRODUCT_LINES,
+  MAX_PRODUCT_QUANTITY,
+  MAX_SERVICES_PER_BOOKING as MAX_SERVICES,
+} from "@/lib/booking-limits";
+import { productLine } from "@/lib/booking-products";
 import { SlotGrid, useSlots } from "@/components/SlotPicker";
 import { InstagramIcon, MapPinIcon } from "@/components/icons";
 import { BookingReceipt } from "@/components/BookingReceipt";
@@ -422,6 +427,11 @@ export default function PublicPage({
   const [memberId, setMemberId] = useState("");
   // servicios elegidos, en el orden en que se marcaron (es el orden en que se hacen)
   const [serviceIds, setServiceIds] = useState<string[]>([]);
+  // productos elegidos con su cantidad, en el orden en que se sumaron
+  // (docs/plan-productos.md, 2e; por ahora solo en una demo)
+  const [productLines, setProductLines] = useState<
+    { productId: string; quantity: number }[]
+  >([]);
   const [date, setDate] = useState(todayISO());
   const [startsAt, setStartsAt] = useState("");
   const [form, setForm] = useState({ name: "", email: "", phone: "" });
@@ -655,6 +665,53 @@ export default function PublicPage({
   const unpriced = selected.some((s) => s.price === null);
   const policy = business.deposit?.policy.trim();
 
+  // Productos para elegir, por ahora solo en una demo: un negocio real todavía
+  // no los muestra (docs/plan-productos.md, 2e-3), y el panel dice que no
+  // aparecen en la página
+  const products = business.demo ? (business.products ?? []) : [];
+  const chosenProducts = productLines.flatMap((line) => {
+    const product = products.find((p) => p.id === line.productId);
+    return product ? [{ ...product, quantity: line.quantity }] : [];
+  });
+  const quantities = Object.fromEntries(
+    chosenProducts.map((p) => [p.id, p.quantity]),
+  );
+  const productsTotal = chosenProducts.reduce(
+    (sum, p) => sum + p.price * p.quantity,
+    0,
+  );
+  // Lo elegido, servicios y productos: "Corte + Pelota × 2"
+  const chosenNames = [
+    ...selected.map((s) => s.name),
+    ...chosenProducts.map(productLine),
+  ].join(" + ");
+  // La segunda línea de la barra de abajo: la duración de los servicios y el
+  // total con los productos (sin total si un servicio no tiene precio)
+  const barSummary = [
+    selected.length === 1
+      ? publicDuration(selected[0])
+      : `${selected.length} ${v.servicesInRow} · ${formatTotal(totalMin)}`,
+    totalPrice !== null && formatPrice(totalPrice + productsTotal),
+  ]
+    .filter(Boolean)
+    .join(" · ");
+
+  // Cambia la cantidad de un producto (0 lo quita). Uno nuevo va al final, si
+  // no se llegó al máximo de productos distintos. No cambia la hora: los
+  // productos no ocupan la agenda
+  function setQuantity(id: string, quantity: number) {
+    const n = Math.min(Math.max(quantity, 0), MAX_PRODUCT_QUANTITY);
+    setProductLines((lines) =>
+      n === 0
+        ? lines.filter((l) => l.productId !== id)
+        : lines.some((l) => l.productId === id)
+          ? lines.map((l) => (l.productId === id ? { ...l, quantity: n } : l))
+          : lines.length < MAX_PRODUCT_LINES
+            ? [...lines, { productId: id, quantity: n }]
+            : lines,
+    );
+  }
+
   function toggleService(id: string) {
     setServiceIds((ids) =>
       ids.includes(id)
@@ -736,15 +793,15 @@ export default function PublicPage({
 
   // La barra de abajo acompaña mientras se elige; con la hora elegida se
   // oculta para no tapar el formulario (que ya muestra el resumen)
-  const showBar = selected.length > 0 && !startsAt;
+  // (también con solo productos: dice que falta un servicio)
+  const showBar =
+    (selected.length > 0 || chosenProducts.length > 0) && !startsAt;
   // Si alguno tiene foto, el detalle de la barra muestra miniaturas (como la lista)
-  const withThumbs = business.services.some((s) => s.imageUrl);
-  // Productos para ver, solo en una demo: los clientes todavía no los suman a
-  // la reserva (docs/plan-productos.md, 2e), y en un negocio real el panel
-  // dice que no aparecen en la página
-  const showcase = business.demo ? (business.products ?? []) : [];
+  const withThumbs = [...business.services, ...products].some(
+    (s) => s.imageUrl,
+  );
   // Columnas de categorías en una pantalla grande (0: sin grilla)
-  const columns = serviceColumns(business.services, showcase);
+  const columns = serviceColumns(business.services, products);
   // con grilla, el encabezado va de su ancho (salvo la Vitrina con logo, centrada)
   const wideHeader =
     columns > 0 && !(isShowcase(business) && business.logoUrl);
@@ -813,9 +870,13 @@ export default function PublicPage({
 
         <ServicePicker
           services={business.services}
-          products={showcase}
+          products={products}
           selectedIds={serviceIds}
           onToggle={toggleService}
+          quantities={quantities}
+          onQuantity={setQuantity}
+          productLinesFull={productLines.length >= MAX_PRODUCT_LINES}
+          productsNote={v.productsPublicNote}
           maxReached={serviceIds.length >= MAX_SERVICES}
           // en canchas, tocar la tarjeta del arriendo lo elige
           cardSelects={kindFeatures(business.kind).cardSelects}
@@ -896,8 +957,48 @@ export default function PublicPage({
                           type="button"
                           aria-label={`Quitar ${s.name}`}
                           onClick={() => {
-                            if (selected.length === 1) setDetailsOpen(false);
+                            if (
+                              selected.length + chosenProducts.length ===
+                              1
+                            )
+                              setDetailsOpen(false);
                             toggleService(s.id);
+                          }}
+                          className="h-10 shrink-0 rounded-control border border-gray-300 bg-white px-3 text-sm font-medium text-gray-700 hover:bg-gray-50"
+                        >
+                          Quitar
+                        </button>
+                      </li>
+                    ))}
+                    {chosenProducts.map((p) => (
+                      <li key={p.id} className="flex items-start gap-3">
+                        {withThumbs && (
+                          <ServiceThumb
+                            src={p.imageUrl}
+                            blank
+                            className="h-10 w-10"
+                          />
+                        )}
+                        <div className="min-w-0 flex-1">
+                          <p className="text-sm font-medium text-gray-900">
+                            {productLine(p)}
+                          </p>
+                          <p className="text-sm tabular-nums text-gray-500">
+                            {p.quantity > 1
+                              ? `${p.quantity} × ${formatPrice(p.price)} = ${formatPrice(p.quantity * p.price)}`
+                              : formatPrice(p.price)}
+                          </p>
+                        </div>
+                        <button
+                          type="button"
+                          aria-label={`Quitar ${p.name}`}
+                          onClick={() => {
+                            if (
+                              selected.length + chosenProducts.length ===
+                              1
+                            )
+                              setDetailsOpen(false);
+                            setQuantity(p.id, 0);
                           }}
                           className="h-10 shrink-0 rounded-control border border-gray-300 bg-white px-3 text-sm font-medium text-gray-700 hover:bg-gray-50"
                         >
@@ -926,21 +1027,27 @@ export default function PublicPage({
                   aria-controls="booking-details"
                   // nombre propio: si empezara con el del servicio se confundiría
                   // con su fila de la lista
-                  aria-label={`Lo que estás reservando: ${selected.map((s) => s.name).join(" + ")}`}
+                  aria-label={`Lo que estás reservando: ${chosenNames}`}
                   onClick={() => setDetailsOpen(!detailsOpen)}
                   className="-m-1 flex min-w-0 flex-1 items-center gap-2 rounded-control p-1 text-left transition hover:bg-gray-50"
                 >
                   <span className="min-w-0 flex-1">
                     <span className="block truncate text-sm font-medium text-gray-900">
-                      {selected.map((s) => s.name).join(" + ")}
+                      {chosenNames}
                     </span>
-                    {noOneDoesAll ? (
+                    {selected.length === 0 ? (
+                      // solo productos: sin un servicio no hay reserva (y
+                      // los pedidos todavía no existen: docs/plan-productos.md)
+                      <span className="block text-sm text-amber-800">
+                        {v.productsNeedService}
+                      </span>
+                    ) : noOneDoesAll ? (
                       <span className="block text-sm text-amber-800">
                         {v.noMemberForServices}
                       </span>
                     ) : (
                       <span className="block text-sm text-gray-600">
-                        {summary}
+                        {barSummary}
                       </span>
                     )}
                   </span>
@@ -958,7 +1065,7 @@ export default function PublicPage({
                     />
                   </svg>
                 </button>
-                {!noOneDoesAll && (
+                {selected.length > 0 && !noOneDoesAll && (
                   <a
                     href="#dia-y-hora"
                     onClick={() => setDetailsOpen(false)}

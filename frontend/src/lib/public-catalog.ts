@@ -3,8 +3,8 @@ import type { PublicBusiness } from "@/lib/types";
 
 // El árbol de categorías de la página pública y cuántas columnas ocupa: lo
 // arma ServicePicker. Sus hojas son servicios o productos (solo en una demo,
-// para ver, hasta el 2e de docs/plan-productos.md); una categoría trae solo de
-// una clase
+// hasta el 2e-3 de docs/plan-productos.md); una categoría trae solo de una
+// clase
 
 export type PublicService = PublicBusiness["services"][number];
 export type PublicProduct = NonNullable<PublicBusiness["products"]>[number];
@@ -19,15 +19,19 @@ type Node = PublicNode;
 // cualquier nivel pasa lo mismo: si una categoría tiene servicios propios y
 // además subcategorías, los suyos van en una subcategoría "Otros", al final
 // de sus botones (así un nivel muestra servicios o botones, no las dos cosas).
-// Una que se llame "Otros" se junta con ella, como arriba
+// Una que se llame "Otros" se junta con ella, como arriba. Los productos se
+// arman igual, con los sin categoría en "Productos"
 const OTHERS = "Otros";
-type ServiceNode = CategoryNode<PublicService>;
-function serviceTree(services: PublicService[]): ServiceNode[] {
-  const fold = (node: ServiceNode): ServiceNode => {
+const PRODUCTS = "Productos";
+function catalogTree<T extends PublicService | PublicProduct>(
+  items: T[],
+  fallback: string,
+): CategoryNode<T>[] {
+  const fold = (node: CategoryNode<T>): CategoryNode<T> => {
     if (!node.services.length || !node.children.length)
       return { ...node, children: node.children.map(fold) };
     const own = node.children.find((c) => c.name === OTHERS);
-    const others: ServiceNode = own
+    const others: CategoryNode<T> = own
       ? { ...own, services: [...node.services, ...own.services] }
       : {
           name: OTHERS,
@@ -40,34 +44,26 @@ function serviceTree(services: PublicService[]): ServiceNode[] {
       : [...node.children, others];
     return { ...node, services: [], children: children.map(fold) };
   };
-  return categoryTree(services, OTHERS).map(fold);
+  return categoryTree(items, fallback).map(fold);
 }
 
-// Las hojas de un árbol de servicios, con su tipo
-const withServices = (node: ServiceNode): Node => ({
-  ...node,
-  services: node.services.map((item) => ({ kind: "service", item })),
-  children: node.children.map(withServices),
-});
-
-// Productos para ver (solo en una demo, mientras los clientes no puedan
-// sumarlos a la reserva: docs/plan-productos.md, 2e): una categoría principal
-// por cada categoría de los productos, después de las de servicios, sin
-// subcategorías (los sin categoría, en "Productos"). Su camino lleva una marca
-// para no juntarse con una categoría de servicios del mismo nombre
-const PRODUCTS = "Productos";
-function productNodes(products: PublicProduct[]): Node[] {
-  const groups = new Map<string, PublicProduct[]>();
-  for (const p of products) {
-    const name = p.category ?? PRODUCTS;
-    groups.set(name, [...(groups.get(name) ?? []), p]);
-  }
-  return [...groups].map(([name, items]) => ({
-    name,
-    path: [`\u0000${name}`],
-    services: items.map((item) => ({ kind: "product", item })),
-    children: [],
-  }));
+// Las hojas de un árbol, con su tipo. Los caminos de los productos llevan una
+// marca al comienzo, para no juntarse con una categoría de servicios del mismo
+// nombre (los botones y los paneles se identifican por su camino; el camino
+// que se muestra empieza en el segundo nivel, sin la marca)
+const PRODUCT_MARK = "\u0000";
+function tagged<T>(
+  node: CategoryNode<T>,
+  entry: (item: T) => PublicEntry,
+  mark = "",
+): Node {
+  const [first, ...rest] = node.path;
+  return {
+    name: node.name,
+    path: [`${mark}${first}`, ...rest],
+    services: node.services.map(entry),
+    children: node.children.map((c) => tagged(c, entry, mark)),
+  };
 }
 
 // Las categorías principales: las de servicios y después las de productos
@@ -76,8 +72,12 @@ export function publicTree(
   products: PublicProduct[] = [],
 ): Node[] {
   return [
-    ...serviceTree(services).map(withServices),
-    ...productNodes(products),
+    ...catalogTree(services, OTHERS).map((n) =>
+      tagged(n, (item) => ({ kind: "service", item })),
+    ),
+    ...catalogTree(products, PRODUCTS).map((n) =>
+      tagged(n, (item) => ({ kind: "product", item }), PRODUCT_MARK),
+    ),
   ];
 }
 
