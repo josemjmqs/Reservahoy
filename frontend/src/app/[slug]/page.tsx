@@ -7,9 +7,9 @@ import { Button, Field, Input } from "@/components/ui";
 import type { BookingResult, PublicBusiness } from "@/lib/types";
 import {
   ServicePicker,
-  serviceColumns,
   WIDE_SECTION,
 } from "@/components/ServicePicker";
+import { serviceColumns } from "@/lib/public-catalog";
 import { ServiceThumb } from "@/components/ServiceThumb";
 import { MemberPicker } from "@/components/MemberPicker";
 import { DayStrip, todayISO } from "@/components/DayStrip";

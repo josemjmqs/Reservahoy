@@ -8,83 +8,24 @@ import {
   smoothScrollBy,
 } from "@/lib/center-in-view";
 import { publicDuration } from "@/lib/format";
-import { allServices, categoryTree, type CategoryNode } from "@/lib/services";
-import type { PublicBusiness } from "@/lib/types";
+import {
+  productGroups,
+  publicTree,
+  serviceColumns,
+  type ProductGroup,
+  type PublicNode as Node,
+  type PublicProduct,
+  type PublicService,
+} from "@/lib/public-catalog";
+import { allServices } from "@/lib/services";
 import { countLabel } from "@/lib/vocabulary";
-
-type PublicService = PublicBusiness["services"][number];
-type PublicProduct = NonNullable<PublicBusiness["products"]>[number];
-type Node = CategoryNode<PublicService>;
-
-// Los servicios sin categoría van en "Otros", al final de las categorías. En
-// cualquier nivel pasa lo mismo: si una categoría tiene servicios propios y
-// además subcategorías, los suyos van en una subcategoría "Otros", al final
-// de sus botones (así un nivel muestra servicios o botones, no las dos cosas).
-// Una que se llame "Otros" se junta con ella, como arriba
-const OTHERS = "Otros";
-function publicTree(services: PublicService[]): Node[] {
-  const fold = (node: Node): Node => {
-    if (!node.services.length || !node.children.length)
-      return { ...node, children: node.children.map(fold) };
-    const own = node.children.find((c) => c.name === OTHERS);
-    const others: Node = own
-      ? { ...own, services: [...node.services, ...own.services] }
-      : {
-          name: OTHERS,
-          path: [...node.path, OTHERS],
-          services: node.services,
-          children: [],
-        };
-    const children = own
-      ? node.children.map((c) => (c === own ? others : c))
-      : [...node.children, others];
-    return { ...node, services: [], children: children.map(fold) };
-  };
-  return categoryTree(services, OTHERS).map(fold);
-}
-
-// Productos para ver (solo en una demo, mientras los clientes no puedan
-// sumarlos a la reserva: docs/plan-productos.md, 2e): una categoría principal
-// por cada categoría de los productos, después de las de servicios, sin
-// subcategorías (los sin categoría, en "Productos"). Su camino lleva una marca
-// para no juntarse con una categoría de servicios del mismo nombre
-const PRODUCTS = "Productos";
-type ProductGroup = { name: string; path: string[]; products: PublicProduct[] };
-function productGroups(products: PublicProduct[]): ProductGroup[] {
-  const groups = new Map<string, PublicProduct[]>();
-  for (const p of products) {
-    const name = p.category ?? PRODUCTS;
-    groups.set(name, [...(groups.get(name) ?? []), p]);
-  }
-  return [...groups].map(([name, items]) => ({
-    name,
-    path: [`\u0000${name}`],
-    products: items,
-  }));
-}
-
-// Columnas de los servicios en una pantalla grande: hasta tres, según la lista
-// más larga (como mínimo dos); 0 si no hay botones de categorías (una sola
-// categoría sin subcategorías, o ninguna): ahí va en la columna angosta
-export function serviceColumns(
-  services: PublicService[],
-  products: PublicProduct[] = [],
-) {
-  const tree = publicTree(services);
-  const groups = productGroups(products);
-  if (
-    tree.length + groups.length < 2 &&
-    !tree.some((node) => node.children.length > 0)
-  )
-    return 0;
-  const longest = (nodes: Node[]): number =>
-    Math.max(
-      0,
-      ...nodes.map((n) => Math.max(n.services.length, longest(n.children))),
-    );
-  const longestGroup = Math.max(0, ...groups.map((g) => g.products.length));
-  return Math.min(Math.max(longest(tree), longestGroup, 2), 3);
-}
+import {
+  CategoryButton,
+  ChipRow,
+  PANEL_ROW,
+  panelId,
+  TOP_ROW,
+} from "./CategoryChips";
 
 // Desde lg, lo que va con el ancho de la grilla de servicios (ella y lo que se
 // alinea con su borde) sale de la columna angosta de la página. Necesita
@@ -391,70 +332,6 @@ export function ServicePicker({
   );
 }
 
-// Fila de botones de categorías (en cualquier nivel). En una pantalla táctil es
-// una sola fila que se desliza de lado, así muchas categorías no ocupan media
-// pantalla: va de borde a borde (anula el relleno de lo que la contiene) y se
-// desvanece en el borde del lado donde hay más botones (`ChipRow`), lo que dice
-// que se puede deslizar aunque el borde caiga entre dos botones. No ensancha la
-// página: lo que no cabe se desliza dentro de ella. Con mouse se acomodan en
-// varias filas (deslizar de lado no se descubre). Va con `relative`: el texto
-// para lectores de pantalla de un botón (`sr-only`, absoluto) toma de
-// referencia la fila, así uno que queda fuera de la vista se recorta con ella;
-// si no, ensanchaba la página
-const ROW =
-  "relative flex flex-wrap gap-2 pointer-coarse:flex-nowrap pointer-coarse:overflow-x-auto pointer-coarse:[scrollbar-width:none] pointer-coarse:*:shrink-0 pointer-coarse:[&::-webkit-scrollbar]:hidden data-[fade=end]:[mask-image:linear-gradient(to_right,#000_calc(100%-3rem),transparent)] data-[fade=start]:[mask-image:linear-gradient(to_left,#000_calc(100%-3rem),transparent)] data-[fade=both]:[mask-image:linear-gradient(to_right,transparent,#000_3rem,#000_calc(100%-3rem),transparent)]";
-
-// Marca en `data-fade` de qué lado de la fila hay botones fuera de la vista
-// (start, end, both; nada si caben todos, como con mouse, que se acomodan en
-// varias filas). Escribe en el DOM, sin estado: cambia con cada deslizamiento
-function markFade(row: HTMLElement) {
-  const start = row.scrollLeft > 1;
-  const end = row.scrollLeft + row.clientWidth < row.scrollWidth - 1;
-  const fade = start && end ? "both" : start ? "start" : end ? "end" : "";
-  if (fade) row.dataset.fade = fade;
-  else delete row.dataset.fade;
-}
-
-function ChipRow({
-  className,
-  children,
-}: {
-  className: string;
-  children: React.ReactNode;
-}) {
-  const ref = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    const row = ref.current;
-    if (!row) return;
-    const update = () => markFade(row);
-    update();
-    row.addEventListener("scroll", update, { passive: true });
-    // al girar el teléfono o cargar la letra cambia lo que cabe
-    const resize = new ResizeObserver(update);
-    resize.observe(row);
-    // con la letra ya cargada los botones cambian de ancho
-    void document.fonts?.ready.then(update);
-    return () => {
-      row.removeEventListener("scroll", update);
-      resize.disconnect();
-    };
-  }, []);
-  // un botón cambia de ancho al elegir algo adentro (el número)
-  useEffect(() => {
-    if (ref.current) markFade(ref.current);
-  });
-  return (
-    <div ref={ref} className={className}>
-      {children}
-    </div>
-  );
-}
-// En el <main> (las principales, o las subcategorías de un negocio con una
-// sola categoría)
-const TOP_ROW = `${ROW} pointer-coarse:-mx-6 pointer-coarse:px-6`;
-// Dentro del panel de la principal abierta (TOP_PANEL), con su mismo relleno
-const PANEL_ROW = `${ROW} pointer-coarse:-mx-6 pointer-coarse:px-6 sm:pointer-coarse:-mx-4 sm:pointer-coarse:px-4 lg:pointer-coarse:-mx-5 lg:pointer-coarse:px-5`;
-
 // Panel con el contenido de la categoría principal abierta: en el celular, una
 // franja de borde a borde (como la del encabezado, anulando el relleno del
 // <main>), así los servicios no pierden ancho; desde sm, una tarjeta que se sale
@@ -462,83 +339,6 @@ const PANEL_ROW = `${ROW} pointer-coarse:-mx-6 pointer-coarse:px-6 sm:pointer-co
 const TOP_PANEL =
   "-mx-6 mt-4 border-y border-brand/15 bg-brand/[0.07] px-6 py-5 sm:-mx-4 sm:rounded-sheet sm:border sm:px-4 lg:mx-0 lg:p-5";
 
-// En la fila que se desliza, el botón tocado queda entero a la vista (con el
-// mismo aire que el borde de lo que la contiene: su relleno)
-function showInRow(button: HTMLElement) {
-  const row = button.parentElement;
-  if (!row || row.scrollWidth <= row.clientWidth) return;
-  const gap = parseFloat(getComputedStyle(row).paddingLeft) || 24;
-  const b = button.getBoundingClientRect();
-  const r = row.getBoundingClientRect();
-  const left =
-    b.left < r.left + gap
-      ? b.left - r.left - gap
-      : b.right > r.right - gap
-        ? b.right - r.right + gap
-        : 0;
-  if (left !== 0) row.scrollBy({ left, behavior: "smooth" });
-}
-
-const panelId = (path: string[]) =>
-  `category-${path.join("-").replace(/\W+/g, "-")}`;
-
-// Botón de una categoría: abre su contenido debajo de los botones. Abierto, el
-// de una categoría principal va relleno con el color del negocio y el de una
-// subcategoría (`sub`) con un tinte y el borde del color; con algo elegido
-// adentro muestra cuántos
-function CategoryButton({
-  node,
-  sub,
-  open,
-  selectedIds,
-  onToggle,
-}: {
-  node: Node;
-  sub: boolean;
-  open: boolean;
-  selectedIds: string[];
-  onToggle: () => void;
-}) {
-  const chosen = allServices(node).filter((s) =>
-    selectedIds.includes(s.id),
-  ).length;
-  const solid = open && !sub;
-  return (
-    <button
-      type="button"
-      aria-expanded={open}
-      aria-controls={panelId(node.path)}
-      onClick={(e) => {
-        showInRow(e.currentTarget);
-        onToggle();
-      }}
-      className={`inline-flex h-10 max-w-full min-w-0 items-center gap-2 rounded-control border px-4 font-bold tracking-[-0.01em] [font-stretch:80%] transition focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-ring ${
-        sub ? "text-[0.9375rem]" : "text-base"
-      } ${
-        solid
-          ? "border-brand bg-brand text-brand-fg"
-          : open
-            ? // --brand-ring directo: la variable del tema se resuelve en :root
-              "border-brand-ring bg-brand/10 text-gray-900 shadow-[inset_0_0_0_1px_var(--brand-ring,#4f39f6)]"
-            : "border-gray-200 bg-white text-gray-900 hover:border-gray-300 hover:bg-gray-50"
-      }`}
-    >
-      <span className="min-w-0 truncate">{node.name}</span>
-      {chosen > 0 && (
-        <span
-          className={`shrink-0 rounded-full px-1.5 py-0.5 text-xs font-semibold leading-none tabular-nums [font-stretch:100%] ${
-            solid ? "bg-brand-fg text-brand" : "bg-brand text-brand-fg"
-          }`}
-        >
-          {chosen}
-          <span className="sr-only">
-            {chosen === 1 ? " elegido" : " elegidos"}
-          </span>
-        </span>
-      )}
-    </button>
-  );
-}
 
 function ServiceRow({
   service: s,
