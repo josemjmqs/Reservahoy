@@ -1,0 +1,322 @@
+"use client";
+
+import { use, useEffect, useState } from "react";
+import { api } from "@/lib/api";
+import { PhoneLink } from "@/components/PhoneLink";
+import { CheckIcon, MapPinIcon } from "@/components/icons";
+import { Button, Card } from "@/components/ui";
+import { formatTime } from "@/lib/format";
+import { mapsUrl } from "@/lib/maps";
+import { productLine } from "@/lib/booking-products";
+import { formatPrice } from "@/lib/payments";
+import {
+  CUSTOMER_CANCELLABLE_ORDER,
+  OPEN_ORDER,
+  type PublicOrder,
+} from "@/lib/orders";
+
+// El enlace de un pedido de productos (docs/plan-productos.md, 3d), el que
+// llega en el correo: en qué va, qué pidió, dónde y cuándo retirarlo, y
+// cancelarlo mientras esté recibido (CUSTOMER_CANCELLABLE_ORDER; listo, ya lo
+// prepararon: se habla con el negocio). Como /reserva/[token]
+
+// Lo que el cliente espera: que pase de recibido a listo y que lo retire. Un
+// pedido cancelado no sigue estos pasos
+const STEPS = [
+  { status: "NEW", label: "Recibido" },
+  { status: "READY", label: "Listo" },
+  { status: "PICKED_UP", label: "Retirado" },
+] as const;
+
+// "jueves 17 de diciembre a las 14:30", en la zona del negocio
+function when(iso: string, timeZone: string) {
+  const day = new Date(iso)
+    .toLocaleDateString("es-CL", {
+      weekday: "long",
+      day: "numeric",
+      month: "long",
+      timeZone,
+    })
+    .replace(",", "");
+  return { day, time: formatTime(iso, timeZone) };
+}
+
+// start: al comienzo de una oración ("El jueves…")
+function At({
+  iso,
+  timeZone,
+  start = false,
+}: {
+  iso: string;
+  timeZone: string;
+  start?: boolean;
+}) {
+  const { day, time } = when(iso, timeZone);
+  return (
+    <>
+      {start ? "El" : "el"} {day} a las <span className="time">{time}</span>
+    </>
+  );
+}
+
+export default function ManageOrderPage({
+  params,
+}: {
+  params: Promise<{ token: string }>;
+}) {
+  const { token } = use(params);
+  const [order, setOrder] = useState<PublicOrder | null>(null);
+  const [notFound, setNotFound] = useState(false);
+  const [error, setError] = useState("");
+  const [cancelling, setCancelling] = useState(false);
+
+  useEffect(() => {
+    api<PublicOrder>(`/public/orders/${token}`)
+      .then(setOrder)
+      .catch(() => setNotFound(true));
+  }, [token]);
+
+  async function cancel() {
+    if (!confirm("¿Seguro que quieres cancelar este pedido?")) return;
+    setError("");
+    setCancelling(true);
+    try {
+      await api(`/public/orders/${token}/cancel`, { method: "POST" });
+    } catch (e) {
+      // Pudo haberlo retirado o cancelado el negocio mientras tanto
+      setError(e instanceof Error ? e.message : "Error inesperado");
+    }
+    const next = await api<PublicOrder>(`/public/orders/${token}`).catch(
+      () => null,
+    );
+    if (next) setOrder(next);
+    setCancelling(false);
+  }
+
+  if (notFound)
+    return (
+      <main className="mx-auto max-w-md px-6 py-12">
+        <Card className="p-6 text-center">
+          <p className="font-medium">Pedido no encontrado</p>
+          <p className="mt-1 text-sm text-gray-600">
+            Revisa que el enlace esté completo.
+          </p>
+        </Card>
+      </main>
+    );
+  if (!order) return <p className="p-6 text-gray-600">Cargando...</p>;
+
+  const { business } = order;
+  const open = OPEN_ORDER.includes(order.status);
+  const cancellable = CUSTOMER_CANCELLABLE_ORDER.includes(order.status);
+  const hours = business.hours ?? [];
+
+  return (
+    <main className="mx-auto max-w-md px-6 py-10">
+      <p className="text-sm font-medium text-indigo-600">{business.name}</p>
+      <h1 className="mt-1 text-2xl font-semibold tracking-tight">Tu pedido</h1>
+
+      <Card className="mt-5 p-5">
+        <Status order={order} />
+
+        <div className="mt-5 border-t border-gray-100 pt-4 text-sm">
+          <dl className="flex flex-col gap-1">
+            {order.products.map((p, i) => (
+              <div key={i} className="flex items-baseline justify-between gap-3">
+                <dt className="min-w-0 wrap-anywhere text-gray-900">
+                  {productLine(p)}
+                </dt>
+                <dd className="shrink-0 tabular-nums text-gray-700">
+                  {formatPrice(p.unitPrice * p.quantity)}
+                </dd>
+              </div>
+            ))}
+            <div className="mt-1 flex items-baseline justify-between gap-3 border-t border-gray-100 pt-2">
+              <dt className="font-medium text-gray-900">Total</dt>
+              <dd className="shrink-0 font-semibold tabular-nums text-gray-900">
+                {formatPrice(order.total)}
+              </dd>
+            </div>
+          </dl>
+          {open && <p className="mt-2 text-gray-600">Se paga al retirar.</p>}
+        </div>
+
+        {/* Dónde y cuándo: solo mientras falta retirarlo. El contacto, siempre */}
+        {open && (business.address || hours.length > 0) && (
+          <div className="mt-4 border-t border-gray-100 pt-4 text-sm">
+            <h2 className="font-medium text-gray-900">Dónde retirarlo</h2>
+            {business.address && (
+              <a
+                href={mapsUrl(business.address)}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="mt-1 inline-flex items-start gap-1 font-medium text-indigo-700 underline underline-offset-2 hover:text-indigo-900"
+              >
+                <MapPinIcon className="mt-px h-4 w-4 shrink-0 opacity-80" />
+                <span className="wrap-anywhere">{business.address}</span>
+              </a>
+            )}
+            {hours.length > 0 && (
+              <dl className="mt-2 flex flex-col gap-0.5">
+                {hours.map((h) => (
+                  <div
+                    key={h.days}
+                    className="flex flex-wrap items-baseline justify-between gap-x-3"
+                  >
+                    <dt className="text-gray-700">{h.days}</dt>
+                    <dd className="text-gray-900">
+                      <span className="time">{h.from}</span> a{" "}
+                      <span className="time">{h.to}</span>
+                    </dd>
+                  </div>
+                ))}
+              </dl>
+            )}
+          </div>
+        )}
+
+        {business.phone && (
+          <p className="mt-4 border-t border-gray-100 pt-4 text-sm text-gray-600">
+            Contacto:{" "}
+            <PhoneLink
+              phone={business.phone}
+              className="inline-flex items-center gap-1 align-bottom font-medium text-indigo-700 underline underline-offset-2 hover:text-indigo-900"
+            />
+          </p>
+        )}
+      </Card>
+
+      {error && <p className="mt-3 text-sm text-red-600">{error}</p>}
+
+      {open && !cancellable && !error && (
+        <p className="mt-3 text-sm text-gray-600">
+          Ya está listo: para cancelarlo, comunícate con el negocio.
+        </p>
+      )}
+
+      {cancellable && (
+        <Button
+          variant="danger"
+          onClick={cancel}
+          disabled={cancelling}
+          className="mt-4 h-10 w-full sm:h-auto"
+        >
+          {cancelling ? "Cancelando..." : "Cancelar pedido"}
+        </Button>
+      )}
+    </main>
+  );
+}
+
+// Lo primero que se busca: si ya se puede pasar a buscar. El estado como
+// frase, con cuándo pasó, y los pasos que faltan
+function Status({ order }: { order: PublicOrder }) {
+  const tz = order.business.timezone;
+  const { status } = order;
+
+  // Los mismos nombres que el seguimiento, el correo y el panel
+  const title = {
+    NEW: "Recibido",
+    READY: "Listo para retirar",
+    PICKED_UP: "Retirado",
+    CANCELLED: "Cancelado",
+  }[status];
+
+  return (
+    <div role="status">
+      <p
+        className={`text-3xl leading-tight font-semibold tracking-tight text-balance ${
+          status === "READY"
+            ? "text-green-800"
+            : status === "CANCELLED"
+              ? "text-gray-600"
+              : "text-ink"
+        }`}
+      >
+        {title}
+      </p>
+      <p className="mt-1.5 text-sm text-gray-600">
+        {status === "NEW" && (
+          <>
+            Lo pediste <At iso={order.createdAt} timeZone={tz} />. Te
+            avisaremos por correo cuando esté listo para retirar.
+          </>
+        )}
+        {status === "READY" && order.readyAt && (
+          <>
+            Desde <At iso={order.readyAt} timeZone={tz} />.
+          </>
+        )}
+        {(status === "PICKED_UP" || status === "CANCELLED") &&
+          order.closedAt && (
+            <>
+              <At iso={order.closedAt} timeZone={tz} start />.
+            </>
+          )}
+      </p>
+      {status === "CANCELLED" && order.cancelReason && (
+        <p className="mt-1 text-sm text-gray-600 wrap-anywhere">
+          Motivo: {order.cancelReason}
+        </p>
+      )}
+      {order.pickupAt && status !== "CANCELLED" && status !== "PICKED_UP" && (
+        <p className="mt-1 text-sm text-gray-600">
+          Lo retiras <At iso={order.pickupAt} timeZone={tz} />.
+        </p>
+      )}
+
+      {status !== "CANCELLED" && <Steps status={status} />}
+    </div>
+  );
+}
+
+// Recibido, Listo y Retirado: los que ya pasaron, marcados; el de ahora,
+// destacado
+function Steps({ status }: { status: PublicOrder["status"] }) {
+  const current = STEPS.findIndex((s) => s.status === status);
+  return (
+    <ol aria-label="Seguimiento del pedido" className="mt-5 grid grid-cols-3">
+      {STEPS.map((step, i) => {
+        const reached = i <= current;
+        return (
+          <li
+            key={step.status}
+            aria-current={i === current ? "step" : undefined}
+            className="relative flex flex-col items-center gap-1.5 text-center"
+          >
+            {/* La línea hacia el paso anterior y hacia el siguiente */}
+            {i > 0 && (
+              <span
+                aria-hidden="true"
+                className={`absolute top-[11px] left-0 h-0.5 w-1/2 ${reached ? "bg-accent" : "bg-line"}`}
+              />
+            )}
+            {i < STEPS.length - 1 && (
+              <span
+                aria-hidden="true"
+                className={`absolute top-[11px] right-0 h-0.5 w-1/2 ${i < current ? "bg-accent" : "bg-line"}`}
+              />
+            )}
+            <span
+              className={`relative grid size-6 place-items-center rounded-full ${
+                reached
+                  ? "bg-accent text-white"
+                  : "border-2 border-line bg-white"
+              } ${i === current ? "ring-4 ring-accent-soft" : ""}`}
+            >
+              {reached && <CheckIcon className="h-3.5 w-3.5" />}
+            </span>
+            <span
+              className={`text-xs ${
+                i === current ? "font-medium text-ink" : reached ? "text-gray-700" : "text-muted"
+              }`}
+            >
+              {step.label}
+              {!reached && <span className="sr-only"> (pendiente)</span>}
+            </span>
+          </li>
+        );
+      })}
+    </ol>
+  );
+}

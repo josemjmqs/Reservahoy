@@ -12,8 +12,9 @@ import { PrismaService } from '../prisma/prisma.service';
 import { resolveProductLines } from '../products/product-lines';
 import { CreateOrderDto } from './dto/create-order.dto';
 import { OrderNoticesService } from './order-notices.service';
-import { OPEN_ORDER, orderMoveError } from './order-status';
+import { CUSTOMER_CANCELLABLE_ORDER, orderMoveError } from './order-status';
 import { orderTotal } from './order-total';
+import { pickupHours, weeklyHourGroups } from './weekly-hours';
 
 // Pedidos con el mismo correo en una hora, como las reservas: más es abuso
 export const ORDERS_PER_EMAIL_PER_HOUR = 3;
@@ -134,6 +135,7 @@ export class PublicOrdersService {
         business: {
           // kind: los textos de la página según el rubro
           select: {
+            id: true,
             name: true,
             slug: true,
             timezone: true,
@@ -145,17 +147,33 @@ export class PublicOrdersService {
       },
     });
     if (!order) throw new NotFoundException('Pedido no encontrado');
-    const { items, ...rest } = order;
+    const {
+      items,
+      business: { id: businessId, ...business },
+      ...rest
+    } = order;
     const products = productLines(items);
-    return { ...rest, products, total: orderTotal(products) };
+    return {
+      ...rest,
+      // Dónde y cuándo retirarlo: el horario de la semana, como en el correo
+      business: {
+        ...business,
+        hours: weeklyHourGroups(await pickupHours(this.prisma, businessId)),
+      },
+      products,
+      total: orderTotal(products),
+    };
   }
 
-  // Mientras no se haya retirado. Solo quien lo pasa a cancelado avisa a
-  // quienes manejan los pedidos (update condicional): sale una vez aunque se
-  // cancele dos veces al mismo tiempo
+  // Solo mientras esté recibido (CUSTOMER_CANCELLABLE_ORDER). Solo quien lo
+  // pasa a cancelado avisa a quienes manejan los pedidos (update condicional):
+  // sale una vez aunque se cancele dos veces al mismo tiempo
   async cancel(token: string) {
     const { count } = await this.prisma.order.updateMany({
-      where: { manageToken: token, status: { in: [...OPEN_ORDER] } },
+      where: {
+        manageToken: token,
+        status: { in: [...CUSTOMER_CANCELLABLE_ORDER] },
+      },
       data: { status: 'CANCELLED', closedAt: new Date() },
     });
     if (count === 1) {
@@ -167,6 +185,11 @@ export class PublicOrdersService {
       select: { status: true },
     });
     if (!order) throw new NotFoundException('Pedido no encontrado');
+    if (order.status === 'READY') {
+      throw new ConflictException(
+        'El pedido ya está listo para retirar: para cancelarlo, comunícate con el negocio',
+      );
+    }
     throw new ConflictException(orderMoveError(order.status, 'CANCELLED'));
   }
 }

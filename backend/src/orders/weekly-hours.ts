@@ -1,3 +1,4 @@
+import type { PrismaService } from '../prisma/prisma.service';
 import { jornadaMinutes, minutesFromOpen } from '../working-hours/overnight';
 
 // El horario del local para los correos de un pedido (docs/plan-productos.md,
@@ -31,16 +32,20 @@ export interface WeekdayHours {
   closesAt: string;
 }
 
-// "09:00 a 18:00", o null si nadie atiende ese día. Un cierre del día
-// siguiente se cuenta después de la medianoche ("18:00 a 01:00")
-function dayRange(hours: WeekdayHours[], weekday: number): string | null {
+// Desde la primera apertura hasta el último cierre de ese día, o null si
+// nadie atiende. Un cierre del día siguiente se cuenta después de la
+// medianoche (de 18:00 a 01:00)
+function dayRange(
+  hours: WeekdayHours[],
+  weekday: number,
+): { from: string; to: string } | null {
   const day = hours.filter((h) => h.weekday === weekday);
   if (!day.length) return null;
   const start = Math.min(...day.map((h) => toMin(h.opensAt)));
   const end = Math.max(
     ...day.map((h) => toMin(h.opensAt) + jornadaMinutes(h.opensAt, h.closesAt)),
   );
-  return `${hhmm(start)} a ${hhmm(end)}`;
+  return { from: hhmm(start), to: hhmm(end) };
 }
 
 const daysLabel = (days: number[]) => {
@@ -50,17 +55,44 @@ const daysLabel = (days: number[]) => {
   return days.length === 2 ? `${first} y ${last}` : `${first} a ${last}`;
 };
 
-export function weeklyHours(hours: WeekdayHours[]): string[] {
-  const groups: { days: number[]; range: string }[] = [];
+// Los días seguidos con el mismo horario, juntos: la página del pedido
+// (/pedido/[token]) muestra cada hora con su estilo
+export interface HoursGroup {
+  days: string;
+  from: string;
+  to: string;
+}
+
+export function weeklyHourGroups(hours: WeekdayHours[]): HoursGroup[] {
+  const groups: { days: number[]; from: string; to: string }[] = [];
   let previous: string | null = null;
   for (const weekday of WEEK) {
     const range = dayRange(hours, weekday);
-    if (range && range === previous) {
+    const key = range && `${range.from}-${range.to}`;
+    if (range && key === previous) {
       groups[groups.length - 1].days.push(weekday);
     } else if (range) {
-      groups.push({ days: [weekday], range });
+      groups.push({ days: [weekday], ...range });
     }
-    previous = range;
+    previous = key;
   }
-  return groups.map((g) => `${daysLabel(g.days)}: ${g.range}`);
+  return groups.map((g) => ({
+    days: daysLabel(g.days),
+    from: g.from,
+    to: g.to,
+  }));
 }
+
+// Para los correos: "Lunes a viernes: 09:00 a 18:00"
+export const weeklyHours = (hours: WeekdayHours[]): string[] =>
+  weeklyHourGroups(hours).map((g) => `${g.days}: ${g.from} a ${g.to}`);
+
+// Los horarios de quienes atienden en el negocio, para armar el del local
+export const pickupHours = (
+  prisma: PrismaService,
+  businessId: string,
+): Promise<WeekdayHours[]> =>
+  prisma.workingHours.findMany({
+    where: { member: { businessId, active: true, bookable: true } },
+    select: { weekday: true, opensAt: true, closesAt: true },
+  });

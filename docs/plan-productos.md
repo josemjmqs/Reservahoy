@@ -1,6 +1,6 @@
 # Productos: sumados a una reserva y pedidos para retirar
 
-Estado: PR 1 hecho (1a backend del catálogo, 1b panel y 1c ordenar) y PR 2 completo (backend de la reserva con productos, su cobro, mostrarlos en la Agenda, `/reserva/[token]` y los correos, un solo árbol de servicios y productos en `ServicePicker`, y elegirlos con su cantidad y reservar con ellos en la página pública de todo negocio) y del PR 3 las partes 3a-1 (las tablas de pedidos, `GET /orders` y `PATCH /orders/:id/status`, el permiso `orders` y borrar un cliente o un negocio con sus pedidos) 3a-2 (crear, ver y cancelar un pedido por la API pública, sin pantallas todavía), 3b (los correos y la push de los pedidos) y 3c (el panel de pedidos, la franja de la Agenda y la planilla); el resto, sin implementar. Nace de un negocio real (un mecánico): vende productos (repuestos, neumáticos, filtros) que no necesitan tiempo de atención ni duración total, y el cliente los retira cuando quiere. A veces van junto a un servicio ("cambio de aceite" + "filtro") y a veces solos.
+Estado: PR 1 hecho (1a backend del catálogo, 1b panel y 1c ordenar) y PR 2 completo (backend de la reserva con productos, su cobro, mostrarlos en la Agenda, `/reserva/[token]` y los correos, un solo árbol de servicios y productos en `ServicePicker`, y elegirlos con su cantidad y reservar con ellos en la página pública de todo negocio) y del PR 3 las partes 3a-1 (las tablas de pedidos, `GET /orders` y `PATCH /orders/:id/status`, el permiso `orders` y borrar un cliente o un negocio con sus pedidos) 3a-2 (crear, ver y cancelar un pedido por la API pública, sin pantallas todavía), 3b (los correos y la push de los pedidos), 3c (el panel de pedidos, la franja de la Agenda y la planilla) y 3d (la página `/pedido/[token]` del cliente); el resto, sin implementar. Nace de un negocio real (un mecánico): vende productos (repuestos, neumáticos, filtros) que no necesitan tiempo de atención ni duración total, y el cliente los retira cuando quiere. A veces van junto a un servicio ("cambio de aceite" + "filtro") y a veces solos.
 
 ## Por qué no un servicio de 0 minutos
 
@@ -79,7 +79,7 @@ Un producto no se borra: se desactiva (lo referencian reservas y pedidos), igual
   - `NEW` o `READY` → `CANCELLED`, con `reason` opcional: le avisa al cliente, una vez.
   - `READY` → `NEW`: por si se marcó por error (sin correo).
   - Cualquier otro cambio responde 409.
-- El cliente ve su pedido en `/pedido/[token]` (`GET /public/orders/:token`) y lo cancela mientras esté `NEW` o `READY` (`POST /public/orders/:token/cancel`). Al cancelar se avisa por correo a quienes manejan los pedidos (como el pedido nuevo), una vez: a diferencia de una reserva, el negocio puede haber encargado el repuesto y no tiene una agenda donde verlo.
+- El cliente ve su pedido en `/pedido/[token]` (`GET /public/orders/:token`) y lo cancela mientras esté `NEW` (`POST /public/orders/:token/cancel`, `CUSTOMER_CANCELLABLE_ORDER`). Listo para retirar ya no: el negocio ya lo preparó o encargó lo que faltaba, así que el cliente habla con el negocio, que lo cancela desde el panel (se decidió al hacer la 3d; antes eran `NEW` y `READY`). Al cancelar se avisa por correo a quienes manejan los pedidos (como el pedido nuevo), una vez: a diferencia de una reserva, el negocio puede haber encargado el repuesto y no tiene una agenda donde verlo.
 - Un pedido `READY` que nadie retira no vence solo: queda en la lista con los días que lleva esperando.
 
 ### Permisos
@@ -174,7 +174,7 @@ Se guarda un dato nuevo de los clientes: qué productos suman a una reserva (des
      - el `Customer` por correo dentro del negocio, como al reservar;
      - el mismo límite por IP que reservar, `acceptsBookings`, y 403 `DEMO_READ_ONLY` en una demo.
 
-     `GET /public/orders/:token` y `POST /public/orders/:token/cancel` (mientras esté `NEW` o `READY`). Va aparte porque toca la creación de reservas, que ya se usa (como la 1c): corren también las pruebas de reservas con productos. Sin correos todavía (3b). La ruta ya se puede llamar, pero ninguna pantalla la usa hasta 3e.
+     `GET /public/orders/:token` y `POST /public/orders/:token/cancel` (mientras esté `NEW`; en la 3a-2 era también `READY`, y la 3d lo dejó solo en `NEW`). Va aparte porque toca la creación de reservas, que ya se usa (como la 1c): corren también las pruebas de reservas con productos. Sin correos todavía (3b). La ruta ya se puede llamar, pero ninguna pantalla la usa hasta 3e.
    - **3b, avisos**:
      - el pedido nuevo, por correo y push a quienes manejan los pedidos (`rolesWith('orders')`: dueños y recepción) con `newBookingsScope = ALL` (nunca a un profesional), con la push abriendo `/dashboard/orders`;
      - el correo al cliente al pedir: qué pidió, el total, la dirección y el horario del local, y el enlace a `/pedido/[token]`;
@@ -189,7 +189,7 @@ Se guarda un dato nuevo de los clientes: qué productos suman a una reserva (des
      - `GET /business/export/orders.csv` (solo dueños, como el resto de la descarga) y su enlace en "Descargar mis datos", que ya promete los datos de los clientes.
 
      e2e en `orders.spec.ts` y la pantalla en `mobile-viewports.spec.ts`.
-   - **3d, `/pedido/[token]`**: el estado (Recibido, Listo para retirar, Retirado o Cancelado), los productos, el total, la dirección (`mapsUrl`), el teléfono (`PhoneLink`) y "Cancelar pedido". `pedido`, `pedidos` y `productos` se suman a `RESERVED_SLUGS`. Hasta 3e solo se llega con el enlace de un pedido creado por la API. Es una pantalla para clientes: va con el skill `frontend-design:frontend-design`. e2e en `orders.spec.ts` y la pantalla en `mobile-viewports.spec.ts` (también en WebKit).
+   - **3d, `/pedido/[token]`**: el estado (Recibido, Listo para retirar, Retirado o Cancelado), los productos, el total, la dirección (`mapsUrl`), el teléfono (`PhoneLink`) y "Cancelar pedido" (solo uno recibido: listo para retirar, dice que se hable con el negocio, y el backend responde 409). `pedido`, `pedidos` y `productos` se suman a `RESERVED_SLUGS`. Hasta 3e solo se llega con el enlace de un pedido creado por la API. Es una pantalla para clientes: va con el skill `frontend-design:frontend-design`. e2e en `orders.spec.ts` y la pantalla en `mobile-viewports.spec.ts` (también en WebKit).
    - **3e, pedir solo productos en la página pública**:
      - con solo productos, la barra de abajo deja de decir `productsNeedService` y sigue sin profesional ni hora;
      - el formulario (nombre, correo, teléfono y notas, opcionales los dos últimos) con "Hacer pedido". Se paga en el local aunque el negocio cobre las reservas: el cobro de pedidos es el PR 4;

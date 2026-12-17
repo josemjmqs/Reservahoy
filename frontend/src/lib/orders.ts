@@ -33,6 +33,11 @@ export const ORDER_FROM: Record<OrderStatus, readonly OrderStatus[]> = {
 // Los que el negocio todavía tiene que entregar
 export const OPEN_ORDER: readonly OrderStatus[] = ["NEW", "READY"];
 
+// Lo que el cliente cancela con su enlace (/pedido/[token]): solo uno
+// recibido; listo para retirar, habla con el negocio. Igual que en el backend
+// (orders/order-status.ts), lo revisa backend/src/shared-rules.spec.ts
+export const CUSTOMER_CANCELLABLE_ORDER: readonly OrderStatus[] = ["NEW"];
+
 export const canMoveOrder = (from: OrderStatus, to: OrderStatus) =>
   ORDER_FROM[to].includes(from);
 
@@ -55,4 +60,27 @@ export function elapsed(from: string, now: Date): string {
   if (h < 24) return `hace ${h} h`;
   const d = Math.floor(h / 24);
   return d === 1 ? "hace 1 día" : `hace ${d} días`;
+}
+
+// GET /public/orders/:token: lo que ve el cliente con su enlace
+// (/pedido/[token]), sin sus datos ni las notas
+export interface PublicOrder {
+  status: OrderStatus;
+  createdAt: string;
+  readyAt: string | null;
+  closedAt: string | null;
+  cancelReason: string | null;
+  pickupAt: string | null;
+  products: BookingProductLine[];
+  total: number;
+  business: {
+    name: string;
+    slug: string;
+    timezone: string;
+    phone: string | null;
+    address: string | null;
+    // El horario de la semana ("Lunes a viernes", de 09:00 a 18:00).
+    // Opcional mientras responda un backend anterior
+    hours?: { days: string; from: string; to: string }[];
+  };
 }
