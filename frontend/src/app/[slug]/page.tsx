@@ -21,7 +21,7 @@ import {
 import { productLine } from "@/lib/booking-products";
 import { SlotGrid, useSlots } from "@/components/SlotPicker";
 import { InstagramIcon, MapPinIcon } from "@/components/icons";
-import { BookingReceipt } from "@/components/BookingReceipt";
+import { BookingReceipt, productRows } from "@/components/BookingReceipt";
 import { PhoneLink } from "@/components/PhoneLink";
 import { instagramUrl } from "@/lib/instagram";
 import { mapsUrl } from "@/lib/maps";
@@ -34,6 +34,7 @@ import {
 } from "@/lib/format";
 import { brandStyle } from "@/lib/brand";
 import {
+  bookingAmounts,
   depositFor,
   formatPrice,
   MIN_CHARGE,
@@ -526,6 +527,8 @@ export default function PublicPage({
         method: "POST",
         body: JSON.stringify({
           serviceIds,
+          // solo si hay: así la reserva de siempre no cambia
+          ...(productLines.length > 0 && { products: productLines }),
           startsAt,
           ...(memberId && { memberId }),
           name: form.name,
@@ -638,33 +641,6 @@ export default function PublicPage({
   const totalPrice = selected.every((s) => s.price !== null)
     ? selected.reduce((sum, s) => sum + (s.price ?? 0), 0)
     : null;
-  const summary = [
-    selected.length === 1
-      ? publicDuration(selected[0])
-      : `${selected.length} ${v.servicesInRow} · ${formatTotal(totalMin)}`,
-    totalPrice !== null && `$${totalPrice.toLocaleString("es-CL")}`,
-  ]
-    .filter(Boolean)
-    .join(" · ");
-  const member = eligible.find((m) => m.id === memberId);
-  // Lo que se paga al reservar, con la misma regla con que se cobra
-  // (depositFor); null si se paga todo en el local
-  const deposit =
-    business.deposit &&
-    depositFor(
-      selected.map((s) => s.price),
-      business.deposit.percent,
-    );
-  const charge = deposit && deposit.amount > 0 ? deposit : null;
-  const atBusiness = charge ? charge.total - charge.amount : 0;
-  // El porcentaje daba menos que el pago mínimo de Mercado Pago y subió a él
-  const atMinimum =
-    !!charge &&
-    !!business.deposit &&
-    Math.round((charge.total * business.deposit.percent) / 100) < MIN_CHARGE;
-  const unpriced = selected.some((s) => s.price === null);
-  const policy = business.deposit?.policy.trim();
-
   // Productos para elegir, por ahora solo en una demo: un negocio real todavía
   // no los muestra (docs/plan-productos.md, 2e-3), y el panel dice que no
   // aparecen en la página
@@ -685,9 +661,10 @@ export default function PublicPage({
     ...selected.map((s) => s.name),
     ...chosenProducts.map(productLine),
   ].join(" + ");
-  // La segunda línea de la barra de abajo: la duración de los servicios y el
-  // total con los productos (sin total si un servicio no tiene precio)
-  const barSummary = [
+  // La segunda línea de la barra de abajo y del resumen del formulario: la
+  // duración de los servicios y el total con los productos (sin total si un
+  // servicio no tiene precio)
+  const summary = [
     selected.length === 1
       ? publicDuration(selected[0])
       : `${selected.length} ${v.servicesInRow} · ${formatTotal(totalMin)}`,
@@ -695,6 +672,29 @@ export default function PublicPage({
   ]
     .filter(Boolean)
     .join(" · ");
+
+  const member = eligible.find((m) => m.id === memberId);
+  // Lo que se paga al reservar, con la misma regla con que se cobra
+  // (depositFor, con los productos por su cantidad: bookingAmounts); null si
+  // se paga todo en el local
+  const deposit =
+    business.deposit &&
+    depositFor(
+      bookingAmounts(
+        selected.map((s) => s.price),
+        chosenProducts,
+      ),
+      business.deposit.percent,
+    );
+  const charge = deposit && deposit.amount > 0 ? deposit : null;
+  const atBusiness = charge ? charge.total - charge.amount : 0;
+  // El porcentaje daba menos que el pago mínimo de Mercado Pago y subió a él
+  const atMinimum =
+    !!charge &&
+    !!business.deposit &&
+    Math.round((charge.total * business.deposit.percent) / 100) < MIN_CHARGE;
+  const unpriced = selected.some((s) => s.price === null);
+  const policy = business.deposit?.policy.trim();
 
   // Cambia la cantidad de un producto (0 lo quita). Uno nuevo va al final, si
   // no se llegó al máximo de productos distintos. No cambia la hora: los
@@ -741,6 +741,17 @@ export default function PublicPage({
                 label: v.serviceLabel[selected.length > 1 ? 1 : 0],
                 value: selected.map((s) => s.name).join(" + "),
               },
+              // con los precios de cuando se reservó (los trae la respuesta)
+              ...productRows(
+                done.products,
+                totalPrice === null
+                  ? null
+                  : totalPrice +
+                      (done.products ?? []).reduce(
+                        (sum, p) => sum + p.unitPrice * p.quantity,
+                        0,
+                      ),
+              ),
               ...(member ? [{ label: "Con", value: member.displayName }] : []),
               ...(business.address
                 ? [
@@ -1047,7 +1058,7 @@ export default function PublicPage({
                       </span>
                     ) : (
                       <span className="block text-sm text-gray-600">
-                        {barSummary}
+                        {summary}
                       </span>
                     )}
                   </span>
@@ -1130,9 +1141,7 @@ export default function PublicPage({
           <form onSubmit={submit}>
             <SectionTitle id="tus-datos">Tus datos</SectionTitle>
             <div className="mb-4 rounded-card border border-brand/20 bg-brand/5 p-3 text-sm">
-              <p className="font-medium text-gray-900">
-                {selected.map((s) => s.name).join(" + ")}
-              </p>
+              <p className="font-medium text-gray-900">{chosenNames}</p>
               <p className="mt-0.5 text-gray-700">
                 {capitalize(longDate(startsAt, tz))}, a las {fmt(startsAt)}
                 {member && ` · con ${member.displayName}`}
