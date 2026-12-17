@@ -15,7 +15,7 @@ async function download(page: Page, name: string) {
   return { filename: file.suggestedFilename(), csv };
 }
 
-test("el dueño descarga sus clientes y sus reservas en CSV", async ({
+test("el dueño descarga sus clientes, sus reservas y sus pedidos en CSV", async ({
   page,
 }) => {
   await loginAsDemo(page);
@@ -43,6 +43,16 @@ test("el dueño descarga sus clientes y sus reservas en CSV", async ({
     "Fecha,Inicio,Término,Servicios,Productos,Profesional,Estado,Cliente,Correo,Teléfono,Notas,Pago,Monto del pago,Total,Devuelto,Reservada el",
   );
   expect(bookings.csv).toContain("valentina@ejemplo.cl");
+
+  // La demo local vende productos: también la de pedidos
+  // (docs/plan-productos.md, 3c)
+  const orders = await download(page, "Pedidos (CSV)");
+  expect(orders.filename).toMatch(
+    new RegExp(`^pedidos-${DEMO.slug}-\\d{4}-\\d{2}-\\d{2}\\.csv$`),
+  );
+  expect(orders.csv.slice(1).split("\r\n")[0]).toBe(
+    "Pedido el,Productos,Total,Estado,Cliente,Correo,Teléfono,Notas,Listo el,Cerrado el,Motivo de cancelación",
+  );
 });
 
 test("el profesional no ve la descarga", async ({ page }) => {

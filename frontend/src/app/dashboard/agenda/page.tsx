@@ -1,6 +1,7 @@
 "use client";
 
 import { Suspense, useCallback, useEffect, useState } from "react";
+import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { api } from "@/lib/api";
 import { capitalize, formatTime } from "@/lib/format";
@@ -124,6 +125,9 @@ function AgendaContent() {
   // Pagos que llegaron sin reserva y nadie marcó como resueltos (solo los
   // dueños): se avisan arriba de la agenda hasta resolverlos
   const [unmatched, setUnmatched] = useState<UnmatchedPayment[]>([]);
+  // Pedidos de productos por retirar (docs/plan-productos.md, 3c): para quien
+  // los maneja, una franja que lleva a Pedidos
+  const [openOrders, setOpenOrders] = useState(0);
   // "Nueva reserva" abierta (docs/plan-reservas-panel.md, PR 3b): desde el
   // botón, vacía; desde una media hora libre de la grilla, con esa agenda y
   // esa hora
@@ -226,6 +230,21 @@ function AgendaContent() {
       stale = true;
     };
   }, [owner, updatedAt]);
+
+  // Como los pagos sin hora, con cada carga de la agenda
+  const handlesOrders = can(me, "orders");
+  useEffect(() => {
+    if (!handlesOrders) return;
+    let stale = false;
+    api<unknown[]>("/orders")
+      .then((list) => {
+        if (!stale) setOpenOrders(list.length);
+      })
+      .catch(() => {});
+    return () => {
+      stale = true;
+    };
+  }, [handlesOrders, updatedAt]);
 
   useEffect(() => {
     // al cambiar de día, ignora la respuesta del día anterior si llega tarde
@@ -496,6 +515,21 @@ function AgendaContent() {
         <p role="status" className="mb-3 text-sm text-green-700">
           {notice}
         </p>
+      )}
+
+      {/* Fijo arriba, el día que sea: no son de un día ni de una hora */}
+      {openOrders > 0 && (
+        <Link
+          href="/dashboard/orders"
+          className="mb-4 flex items-center justify-between gap-3 rounded-card border border-indigo-200 bg-indigo-50 px-4 py-3 text-sm text-indigo-900 transition-colors hover:bg-indigo-100"
+        >
+          <span className="font-medium">
+            {openOrders === 1
+              ? "1 pedido por retirar"
+              : `${openOrders} pedidos por retirar`}
+          </span>
+          <span className="shrink-0 whitespace-nowrap">Ver pedidos →</span>
+        </Link>
       )}
 
       {/* Fijo arriba, el día que sea: pagaron y se quedaron sin hora, y el

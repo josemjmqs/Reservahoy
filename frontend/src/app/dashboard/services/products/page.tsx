@@ -38,6 +38,11 @@ type ProductForm = typeof empty;
 
 const fetchProducts = () => api<Product[]>("/products");
 
+// Con el primer producto activo aparece la pestaña Pedidos, y sin ninguno se
+// va: el panel vuelve a leer /auth/me (DashboardShell)
+const productsChanged = () =>
+  window.dispatchEvent(new Event("business-updated"));
+
 const toForm = (p: Product): ProductForm => ({
   name: p.name,
   category: p.category ?? "",
@@ -195,6 +200,7 @@ export default function ProductsPage() {
     }
     setForm(empty);
     setAdding(false);
+    productsChanged();
     if (newPhoto) {
       try {
         await uploadCatalogImage("products", created.id, newPhoto.file);
@@ -255,6 +261,7 @@ export default function ProductsPage() {
         method: "PATCH",
         body: JSON.stringify({ active: !p.active }),
       });
+      productsChanged();
       await load();
     } catch (err) {
       setError(err instanceof Error ? err.message : "Error inesperado");

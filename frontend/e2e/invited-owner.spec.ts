@@ -76,6 +76,7 @@ test("entra como dueño, con todas las pestañas y el filtro de la agenda", asyn
   ).map((t) => t.trim());
   expect(tabs).toEqual([
     "Agenda",
+    "Pedidos", // la demo local vende productos
     "Servicios",
     "Equipo",
     "Horario",

@@ -9,7 +9,8 @@ import { bookFirstSlot, loginAsDemo, loginAsStaff, workdayFrom } from "./helpers
 // con scrollbar-gutter resta 15 px al ancho)
 test.use({ viewport: { width: 375, height: 812 }, isMobile: true, hasTouch: true });
 
-const OWNER_TABS = ["Agenda", "Servicios", "Equipo", "Horario", "Bloqueos", "Ajustes"];
+// Pedidos, porque la demo local vende productos (sellsProducts)
+const OWNER_TABS = ["Agenda", "Pedidos", "Servicios", "Equipo", "Horario", "Bloqueos", "Ajustes"];
 const STAFF_TABS = ["Agenda", "Horario", "Bloqueos", "Ajustes"];
 
 async function checkTabs(page: Page, names: string[]) {
@@ -61,7 +62,7 @@ async function checkTabs(page: Page, names: string[]) {
   }
 }
 
-test("el dueño ve sus 6 pestañas en la barra de abajo", async ({ page }) => {
+test("el dueño ve sus 7 pestañas en la barra de abajo", async ({ page }) => {
   await loginAsDemo(page);
   await checkTabs(page, OWNER_TABS);
 });

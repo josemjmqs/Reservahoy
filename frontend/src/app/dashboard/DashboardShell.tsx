@@ -6,6 +6,7 @@ import { usePathname, useRouter } from "next/navigation";
 import { api, ApiError } from "@/lib/api";
 import { Button } from "@/components/ui";
 import {
+  BagIcon,
   BanIcon,
   CalendarIcon,
   ClockIcon,
@@ -14,7 +15,8 @@ import {
   TagIcon,
   UsersIcon,
 } from "@/components/icons";
-import { isOwner, MeProvider } from "@/lib/me";
+import { can, isOwner, MeProvider } from "@/lib/me";
+import type { Permission } from "@/lib/permissions";
 import { vocabularyFor } from "@/lib/vocabulary";
 import { demoKindOf } from "@/lib/demos";
 import { DemoBanner } from "./DemoBanner";
@@ -27,21 +29,41 @@ import "@/lib/install";
 import type { Me } from "@/lib/types";
 
 // ownerOnly: pestañas que un profesional no ve (Servicios y Equipo son del
-// dueño; el backend igual responde 403 a sus cambios). Icon: solo en la barra
-// de abajo del celular. vocab: el nombre depende del rubro (lib/vocabulary.ts)
-const TABS = [
+// dueño; el backend igual responde 403 a sus cambios). permission: solo con
+// ese permiso (lib/permissions.ts). products: solo si el negocio vende o vendió
+// productos (sin ellos no hay pedidos, y la barra de abajo va llena). Icon:
+// solo en la barra de abajo del celular. vocab: el nombre depende del rubro
+// (lib/vocabulary.ts)
+type Tab = {
+  href: string;
+  label: string;
+  Icon: (p: { className?: string }) => React.ReactNode;
+  vocab?: "services" | "team";
+  ownerOnly?: boolean;
+  permission?: Permission;
+  products?: boolean;
+};
+
+const TABS: Tab[] = [
   { href: "/dashboard/agenda", label: "Agenda", Icon: CalendarIcon },
+  {
+    href: "/dashboard/orders",
+    label: "Pedidos",
+    Icon: BagIcon,
+    permission: "orders",
+    products: true,
+  },
   {
     href: "/dashboard/services",
     label: "Servicios",
-    vocab: "services" as const,
+    vocab: "services",
     Icon: TagIcon,
     ownerOnly: true,
   },
   {
     href: "/dashboard/team",
     label: "Equipo",
-    vocab: "team" as const,
+    vocab: "team",
     Icon: UsersIcon,
     ownerOnly: true,
   },
@@ -52,8 +74,13 @@ const TABS = [
 
 const SUPPORT_HREF = "/dashboard/support";
 
-const ownerOnly = (pathname: string) =>
-  TABS.some((t) => t.ownerOnly && pathname.startsWith(t.href));
+// Lo que su rol no puede abrir (Servicios y Equipo al profesional, Pedidos a
+// quien no tiene el permiso): esa dirección lo lleva a la Agenda
+const allowed = (me: Me, t: Tab) =>
+  (!t.ownerOnly || isOwner(me)) && (!t.permission || can(me, t.permission));
+
+const blocked = (me: Me, pathname: string) =>
+  TABS.some((t) => pathname.startsWith(t.href) && !allowed(me, t));
 
 function VerifyEmailBanner({ email }: { email: string }) {
   const [status, setStatus] = useState<"idle" | "sending" | "sent">("idle");
@@ -127,15 +154,16 @@ export function DashboardShell({
           }
         });
     loadMe();
-    // Ajustes avisa cuando cambia el nombre del negocio, para el encabezado
+    // Ajustes avisa cuando cambia el nombre del negocio, para el encabezado, y
+    // Productos cuando se activa o desactiva uno, para la pestaña Pedidos
     window.addEventListener("business-updated", loadMe);
     return () => window.removeEventListener("business-updated", loadMe);
   }, [router]);
 
-  // Servicios y Equipo son del dueño: un profesional que abre esas direcciones
-  // a mano va a su Agenda
+  // Servicios y Equipo son del dueño y Pedidos de quien los maneja: un
+  // profesional que abre esas direcciones a mano va a su Agenda
   useEffect(() => {
-    if (me && !isOwner(me) && ownerOnly(pathname)) {
+    if (me && blocked(me, pathname)) {
       router.replace("/dashboard/agenda");
     }
   }, [me, pathname, router]);
@@ -162,7 +190,12 @@ export function DashboardShell({
   const vocabulary = vocabularyFor(me.membership.business.kind);
   const { business } = me.membership;
   // Mientras se va a la Agenda no se muestra la pantalla del dueño
-  const redirecting = !owner && ownerOnly(pathname);
+  const redirecting = blocked(me, pathname);
+  // Pedidos sale solo si vende productos; su dirección se abre igual (la
+  // franja de la Agenda lleva ahí si quedan pedidos por retirar)
+  const tabs = TABS.filter(
+    (t) => allowed(me, t) && (!t.products || business.sellsProducts === true),
+  );
 
   return (
     <div className="min-h-screen">
@@ -221,7 +254,7 @@ export function DashboardShell({
             máximo (--safe-bottom-max) y `bottom` la baja lo que el sistema no
             tapa en ese momento */}
         <nav aria-label="Secciones del panel" className="fixed inset-x-0 bottom-[calc(env(safe-area-inset-bottom,0px)-var(--safe-bottom-max))] z-20 grid h-[calc(var(--tabbar-h)+var(--safe-bottom-max))] auto-cols-fr grid-flow-col border-t border-gray-200 bg-white pb-[var(--safe-bottom-max)] sm:static sm:mx-auto sm:flex sm:h-auto sm:max-w-3xl sm:gap-6 sm:border-0 sm:px-6 sm:pb-0">
-          {TABS.filter((t) => owner || !t.ownerOnly).map((t) => {
+          {tabs.map((t) => {
             // También en lo que va dentro de la pestaña (Productos en
             // Servicios, la vuelta de Mercado Pago en Ajustes)
             const active =
