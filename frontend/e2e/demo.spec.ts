@@ -519,3 +519,128 @@ test("la página pública de la demo deja probar la reserva sin guardarla", asyn
   ).toBeVisible();
   await expect(page.getByText("¡Reserva confirmada!")).toHaveCount(0);
 });
+
+test("en una demo la reserva lleva los productos: el abono, lo que se envía y el comprobante", async ({
+  page,
+}) => {
+  // La demo de canchas cobrando la mitad al reservar (no cobra: se simula)
+  await page.route("**/api/public/demo-canchas", async (route) => {
+    const response = await route.fetch();
+    const business = await response.json();
+    await route.fulfill({
+      response,
+      json: {
+        ...business,
+        deposit: {
+          percent: 50,
+          policy: "Si cancelas antes, te devolvemos el abono.",
+        },
+      },
+    });
+  });
+  // Una demo no guarda la reserva (403 DEMO_READ_ONLY): se simula la
+  // respuesta, sin cobro, para ver el comprobante, y se guarda lo enviado
+  let sent: { products?: { productId: string; quantity: number }[] } | null =
+    null;
+  await page.route("**/api/public/demo-canchas/bookings", async (route) => {
+    const body = route.request().postDataJSON();
+    sent = body;
+    const startsAt = new Date(body.startsAt);
+    await route.fulfill({
+      json: {
+        id: "e2e-demo-productos",
+        startsAt: startsAt.toISOString(),
+        endsAt: new Date(startsAt.getTime() + 60 * 60_000).toISOString(),
+        status: "CONFIRMED",
+        manageToken: "e2e-demo-productos",
+        products: [
+          { name: "Arriendo de pelota", quantity: 2, unitPrice: 2000 },
+        ],
+        payment: null,
+      },
+    });
+  });
+  await page.goto("/demo-canchas");
+  const main = page.locator("main");
+
+  // Dos pelotas y una cancha
+  await main.getByRole("button", { name: /^Implementos/ }).click();
+  await main
+    .getByRole("button", { name: "Seleccionar Arriendo de pelota" })
+    .click();
+  await main
+    .getByRole("button", { name: "Uno más de Arriendo de pelota" })
+    .click();
+  await main.getByRole("button", { name: "Canchas", exact: true }).click();
+  await main
+    .getByRole("button", { name: "Seleccionar Futbolito sintético" })
+    .click();
+
+  // Una fecha lejos de hoy, para que haya horas libres a cualquier hora del día
+  const date = new Date(Date.now() + 9 * 86_400_000);
+  await page.getByLabel("Otra fecha").fill(date.toLocaleDateString("en-CA"));
+  await page
+    .getByRole("button", { name: /^\d{1,2}:\d{2}/ })
+    .first()
+    .click();
+
+  // El resumen del formulario y el abono suman los productos: la mitad de
+  // $30.000 + 2 × $2.000
+  const form = page.locator("form");
+  await expect(form).toContainText(
+    "Futbolito sintético + Arriendo de pelota × 2",
+  );
+  await expect(form).toContainText("$34.000");
+  const now = form.locator("div", { hasText: /^Ahora, con Mercado Pago/ });
+  await expect(now).toContainText("$17.000");
+  const later = form.locator("div", { hasText: /^En el local/ });
+  await expect(later).toContainText("$17.000");
+
+  await page.getByLabel("Nombre").fill("Visita de prueba");
+  await page.getByLabel("Correo").fill("visita@ejemplo.cl");
+  await page.getByRole("button", { name: "Pagar $17.000 y reservar" }).click();
+
+  // La petición lleva los productos con su cantidad, y el comprobante los
+  // muestra con el total
+  await expect(page.getByText("¡Reserva confirmada!")).toBeVisible();
+  expect(sent!.products).toHaveLength(1);
+  expect(sent!.products![0].quantity).toBe(2);
+  const receipt = page.locator("main dl");
+  await expect(receipt).toContainText("Futbolito sintético");
+  await expect(receipt).toContainText("Arriendo de pelota × 2");
+  await expect(receipt).toContainText("$4.000");
+  await expect(receipt).toContainText("Total");
+  await expect(receipt).toContainText("$34.000");
+});
+
+test("una reserva sin productos se envía sin ellos", async ({ page }) => {
+  let sent: Record<string, unknown> | null = null;
+  await page.route("**/api/public/demo-canchas/bookings", async (route) => {
+    sent = route.request().postDataJSON();
+    await route.fulfill({
+      status: 403,
+      json: {
+        message: "Es un negocio de demostración: la reserva no se guarda",
+      },
+    });
+  });
+  await page.goto("/demo-canchas");
+  await page
+    .locator("main")
+    .getByRole("button", { name: "Seleccionar Futbolito sintético" })
+    .click();
+  const date = new Date(Date.now() + 9 * 86_400_000);
+  await page.getByLabel("Otra fecha").fill(date.toLocaleDateString("en-CA"));
+  await page
+    .getByRole("button", { name: /^\d{1,2}:\d{2}/ })
+    .first()
+    .click();
+  await page.getByLabel("Nombre").fill("Visita de prueba");
+  await page.getByLabel("Correo").fill("visita@ejemplo.cl");
+  await page.getByRole("button", { name: "Confirmar reserva" }).click();
+  await expect(
+    page.getByText(/Es un negocio de demostración: la reserva no se guarda/),
+  ).toBeVisible();
+  // un backend anterior al 2a rechazaría el campo
+  expect(sent).not.toHaveProperty("products");
+});

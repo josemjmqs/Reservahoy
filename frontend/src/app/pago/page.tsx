@@ -3,7 +3,11 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { api, ApiError } from "@/lib/api";
-import { BookingReceipt, type ReceiptState } from "@/components/BookingReceipt";
+import {
+  BookingReceipt,
+  productRows,
+  type ReceiptState,
+} from "@/components/BookingReceipt";
 import { PhoneLink } from "@/components/PhoneLink";
 import { buttonClass } from "@/components/ui";
 import { brandStyle } from "@/lib/brand";
@@ -189,6 +193,8 @@ export default function PaymentReturnPage() {
       ],
       value: booking.services.map((s) => s.name).join(" + "),
     },
+    // lo que sumó a la reserva y el total, como en la confirmación
+    ...productRows(booking.products, booking.total),
   ];
   if (payment && (paid || pending)) {
     rows.push({

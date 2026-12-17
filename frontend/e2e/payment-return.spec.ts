@@ -77,3 +77,31 @@ test("si la reserva ya no existe, la olvida y pide revisar el correo", async ({
   await expect(page.getByRole("heading", { name: MISSING })).toBeVisible();
   expect(await savedPaymentReturn(page)).toBeNull();
 });
+
+test("una reserva con productos los muestra con el total", async ({ page }) => {
+  // Corte de pelo ($12.000) y dos ceras de $2.000: el abono pagado es sobre
+  // los $16.000
+  await fakeBooking(page, {
+    ...paid.booking,
+    products: [{ name: "Cera para el pelo", quantity: 2, unitPrice: 2000 }],
+    total: 16000,
+  });
+  await savePaymentReturn(page);
+  await page.goto("/pago");
+  await expect(page.getByRole("heading", { name: paid.title })).toBeVisible();
+  const receipt = page.locator("main dl");
+  await expect(receipt).toContainText("Corte de pelo");
+  const line = receipt.locator("div", { hasText: "Cera para el pelo × 2" });
+  await expect(line).toContainText("$4.000");
+  const total = receipt.locator("div", { hasText: /^Total/ });
+  await expect(total).toContainText("$16.000");
+  await expect(receipt).toContainText("Pagaste");
+});
+
+test("una reserva sin productos no muestra el total", async ({ page }) => {
+  await fakeBooking(page, paid.booking);
+  await savePaymentReturn(page);
+  await page.goto("/pago");
+  await expect(page.getByRole("heading", { name: paid.title })).toBeVisible();
+  await expect(page.locator("main dl")).not.toContainText("Total");
+});

@@ -95,6 +95,10 @@ export interface BookingResult {
   endsAt: string;
   status: BookingStatus;
   manageToken: string;
+  // Los productos sumados, con el precio de cuando se reservó, para el
+  // comprobante. Opcional mientras responda un backend anterior
+  // (docs/plan-productos.md, PR 2c)
+  products?: BookingProductLine[];
   // Si se cobra al reservar: la reserva queda por pagar y el cliente sigue en
   // la página de pago de Mercado Pago
   payment?: { amount: number; total: number; checkoutUrl: string } | null;

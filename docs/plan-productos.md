@@ -1,6 +1,6 @@
 # Productos: sumados a una reserva y pedidos para retirar
 
-Estado: PR 1 hecho (1a backend del catálogo, 1b panel y 1c ordenar) y PR 2a, 2b, 2c, 2d y 2e-1 (backend de la reserva con productos, su cobro, mostrarlos en la Agenda, `/reserva/[token]` y los correos, un solo árbol de servicios y productos en `ServicePicker`, y elegirlos con su cantidad en la página pública, solo en una demo); el resto, sin implementar. Nace de un negocio real (un mecánico): vende productos (repuestos, neumáticos, filtros) que no necesitan tiempo de atención ni duración total, y el cliente los retira cuando quiere. A veces van junto a un servicio ("cambio de aceite" + "filtro") y a veces solos.
+Estado: PR 1 hecho (1a backend del catálogo, 1b panel y 1c ordenar) y PR 2a, 2b, 2c, 2d, 2e-1 y 2e-2 (backend de la reserva con productos, su cobro, mostrarlos en la Agenda, `/reserva/[token]` y los correos, un solo árbol de servicios y productos en `ServicePicker`, y elegirlos con su cantidad y reservar con ellos en la página pública, solo en una demo); el resto, sin implementar. Nace de un negocio real (un mecánico): vende productos (repuestos, neumáticos, filtros) que no necesitan tiempo de atención ni duración total, y el cliente los retira cuando quiere. A veces van junto a un servicio ("cambio de aceite" + "filtro") y a veces solos.
 
 ## Por qué no un servicio de 0 minutos
 
