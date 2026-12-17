@@ -63,6 +63,13 @@ import {
 import { mapsUrl, whatsappUrl } from './notifications/notifications.service';
 import { productLine } from './bookings/booking-products';
 import { productLine as panelProductLine } from '../../frontend/src/lib/booking-products';
+import {
+  CLOSED_ORDERS_LIMIT as PANEL_CLOSED_ORDERS_LIMIT,
+  OPEN_ORDER as PANEL_OPEN_ORDER,
+  ORDER_FROM as PANEL_ORDER_FROM,
+} from '../../frontend/src/lib/orders';
+import { OPEN_ORDER, ORDER_FROM } from './orders/order-status';
+import { CLOSED_ORDERS_LIMIT } from './orders/orders.service';
 
 // Reglas que están dos veces, en el backend y en el panel: el panel avisa antes
 // de enviar (o arma el mismo enlace) y el backend es quien decide. Si se cambia
@@ -130,6 +137,12 @@ describe('reglas repetidas en el frontend', () => {
       expect([phone, phoneKey(phone)]).toEqual([phone, key]);
       expect([phone, panelPhoneKey(phone)]).toEqual([phone, key]);
     }
+  });
+
+  it('los botones de un pedido en el panel siguen los cambios de estado del backend', () => {
+    expect(PANEL_ORDER_FROM).toEqual(ORDER_FROM);
+    expect(PANEL_OPEN_ORDER).toEqual(OPEN_ORDER);
+    expect(PANEL_CLOSED_ORDERS_LIMIT).toBe(CLOSED_ORDERS_LIMIT);
   });
 
   it('canComplete deja completar desde los mismos estados que COMPLETABLE', () => {

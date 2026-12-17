@@ -125,10 +125,23 @@ export class AuthService {
         displayName: true,
         bookable: true,
         business: {
-          select: { name: true, slug: true, demo: true, kind: true },
+          select: {
+            name: true,
+            slug: true,
+            demo: true,
+            kind: true,
+            // ¿Vende o vendió productos? Basta con uno de cada cosa
+            products: {
+              where: { active: true },
+              select: { id: true },
+              take: 1,
+            },
+            orders: { select: { id: true }, take: 1 },
+          },
         },
       },
     });
+    const { products, orders, ...business } = member.business;
     return {
       ...user,
       membership: {
@@ -138,7 +151,14 @@ export class AuthService {
         // Si atiende: quien no atiende (el dueño de unas canchas) elige en
         // Horario de quién es el horario
         bookable: member.bookable,
-        business: { id: m.businessId, ...member.business },
+        business: {
+          id: m.businessId,
+          ...business,
+          // Si vende productos (uno activo) o ya tiene pedidos: el panel
+          // muestra la pestaña Pedidos y su planilla solo entonces
+          // (docs/plan-productos.md, 3c)
+          sellsProducts: products.length > 0 || orders.length > 0,
+        },
       },
     };
   }

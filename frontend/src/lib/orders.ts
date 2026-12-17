@@ -1,0 +1,58 @@
+// Pedidos de productos en el panel (docs/plan-productos.md, 3c): lo que manda
+// GET /orders y las reglas de sus cambios de estado, iguales a las del backend
+// (orders/order-status.ts y orders.service.ts; shared-rules.spec.ts)
+import type { BookingProductLine } from "./booking-products";
+
+export type OrderStatus = "NEW" | "READY" | "PICKED_UP" | "CANCELLED";
+
+export interface PanelOrder {
+  id: string;
+  status: OrderStatus;
+  notes: string | null;
+  // Hora de retiro que eligió el cliente (pensado para la comida): ninguna
+  // pantalla la pide todavía
+  pickupAt: string | null;
+  createdAt: string;
+  readyAt: string | null;
+  closedAt: string | null;
+  cancelReason: string | null;
+  customer: { name: string; email: string | null; phone: string | null };
+  products: BookingProductLine[];
+  total: number;
+}
+
+// Desde qué estados se llega a cada uno: a listo solo desde recibido, de
+// vuelta a recibido desde listo, y retirado o cancelado desde uno abierto
+export const ORDER_FROM: Record<OrderStatus, readonly OrderStatus[]> = {
+  NEW: ["READY"],
+  READY: ["NEW"],
+  PICKED_UP: ["NEW", "READY"],
+  CANCELLED: ["NEW", "READY"],
+};
+
+// Los que el negocio todavía tiene que entregar
+export const OPEN_ORDER: readonly OrderStatus[] = ["NEW", "READY"];
+
+export const canMoveOrder = (from: OrderStatus, to: OrderStatus) =>
+  ORDER_FROM[to].includes(from);
+
+// Retirados o cancelados: GET /orders?status= trae solo los últimos
+export const CLOSED_ORDERS_LIMIT = 100;
+
+export const ORDER_LABELS: Record<OrderStatus, string> = {
+  NEW: "Recibido",
+  READY: "Listo para retirar",
+  PICKED_UP: "Retirado",
+  CANCELLED: "Cancelado",
+};
+
+// Cuánto pasó desde una fecha: "recién", "hace 25 min", "hace 2 h", "hace 3 días"
+export function elapsed(from: string, now: Date): string {
+  const min = Math.floor((now.getTime() - new Date(from).getTime()) / 60000);
+  if (min < 1) return "recién";
+  if (min < 60) return `hace ${min} min`;
+  const h = Math.floor(min / 60);
+  if (h < 24) return `hace ${h} h`;
+  const d = Math.floor(h / 24);
+  return d === 1 ? "hace 1 día" : `hace ${d} días`;
+}

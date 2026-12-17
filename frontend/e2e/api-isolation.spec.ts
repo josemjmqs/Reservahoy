@@ -607,6 +607,16 @@ const PANEL_ROUTES: Record<
     staff: 403,
     reception: 403,
   },
+  "GET /business/export/orders.csv": {
+    call: (c) => c.get("/business/export/orders.csv"),
+    other: async (res, a) => {
+      const csv = await res.text();
+      expect(csv).toContain("Pedido el,Productos,Total");
+      expect(csv).not.toContain(a.customerEmail);
+    },
+    staff: 403,
+    reception: 403,
+  },
   "POST /support": {
     // Cada miembro escribe por su cuenta (dueño o profesional): el negocio
     // sale de su membresía y no puede apuntar a otro
@@ -1041,4 +1051,10 @@ test("los datos del negocio A siguen intactos", async () => {
     /^attachment; filename="clientes-demo-peluqueria-\d{4}-\d{2}-\d{2}\.csv"$/,
   );
   expect(await exported.text()).toContain(a.customerEmail);
+  // Y su pedido en la de pedidos
+  const exportedOrders = await ownerA.get("/business/export/orders.csv");
+  expect(exportedOrders.headers()["content-disposition"]).toMatch(
+    /^attachment; filename="pedidos-demo-peluqueria-\d{4}-\d{2}-\d{2}\.csv"$/,
+  );
+  expect(await exportedOrders.text()).toContain(a.customerEmail);
 });

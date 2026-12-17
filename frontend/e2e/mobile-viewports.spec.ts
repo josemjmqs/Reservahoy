@@ -6,7 +6,7 @@ import {
   type Locator,
   type Page,
 } from "@playwright/test";
-import { closeDb, createInvitation, deleteMember } from "./db";
+import { closeDb, createInvitation, deleteMember, deleteOrders } from "./db";
 import {
   AUTH_FILE,
   DEMO,
@@ -56,6 +56,7 @@ const PUBLIC_PAGES = [
 ];
 const OWNER_PAGES = [
   "/dashboard/agenda",
+  "/dashboard/orders",
   "/dashboard/services",
   "/dashboard/services/products",
   "/dashboard/team",
@@ -71,6 +72,8 @@ const STAFF_PAGES = [
   "/dashboard/settings",
   "/dashboard/support",
 ];
+// Recepción también maneja los pedidos (la demo local vende productos)
+const RECEPTION_PAGES = [...STAFF_PAGES, "/dashboard/orders"];
 
 // Lo que se sale por la derecha de la pantalla (vacío si todo cabe). Nombra
 // los elementos más adentro que se salen, sin contar lo fijo (como la barra de
@@ -161,6 +164,9 @@ const run = Date.now().toString(36);
 const customer = `Celulares E2E ${run}`;
 let booking = { date: "", manageToken: "" };
 let invitee = { id: "", token: "" };
+// Un pedido abierto, para ver su tarjeta y abrir "Cancelar" sin cancelarlo
+const orderCustomer = `Pedido Celulares ${run}`;
+let orderId = "";
 let owner: APIRequestContext;
 
 test.beforeAll(async ({ playwright }, testInfo) => {
@@ -198,16 +204,39 @@ test.beforeAll(async ({ playwright }, testInfo) => {
   expect(member.status()).toBe(201);
   invitee.id = (await member.json()).id;
   invitee.token = await createInvitation(invitee.id, `e2e-celular-${run}@test.local`);
+
+  const product = business.products.find((p: { name: string }) => p.name === "Shampoo sin sulfatos");
+  const order = await owner.post(`/api/public/${DEMO.slug}/orders`, {
+    data: {
+      products: [{ productId: product.id, quantity: 2 }],
+      name: orderCustomer,
+      email: `e2e-celulares-pedido-${run}@ejemplo.cl`,
+      phone: "+56 9 1234 5678",
+      notes: "Pasa a buscarlo después del trabajo",
+    },
+  });
+  expect(order.status()).toBe(201);
+  orderId = (await order.json()).id;
 });
 
 // Deja el negocio demo sin el profesional de prueba
 test.afterAll(async () => {
   if (invitee.id) await deleteMember(invitee.id);
+  if (orderId) await deleteOrders([orderId]);
   await closeDb();
   await owner?.dispose();
   booking = { date: "", manageToken: "" };
   invitee = { id: "", token: "" };
 });
+
+// "Cancelar" de un pedido (docs/plan-productos.md, 3c): el diálogo con el
+// motivo cabe en la pantalla (Esc lo cierra sin cancelar)
+async function orderDialog(page: Page) {
+  await page.goto("/dashboard/orders");
+  const order = page.getByRole("listitem").filter({ has: page.getByText(orderCustomer, { exact: true }) });
+  await expect(order).toContainText("Recibido");
+  await checkDialog(page, order.getByRole("button", { name: "Cancelar" }), "Cancelar un pedido");
+}
 
 async function bookingForm(page: Page) {
   // El formulario con nombre, teléfono y correo aparece al elegir una hora
@@ -356,6 +385,7 @@ for (const width of WIDTHS) {
       await expect(page.getByRole("combobox", { name: /^Subcategoría/ })).toBeVisible();
       await check(page, "Nuevo producto");
       await agendaDialogs(page);
+      await orderDialog(page);
       await newBookingSheet(page, "Diego");
       await hoursDialog(page);
       await page.goto("/dashboard/settings");
@@ -428,7 +458,7 @@ for (const width of WIDTHS) {
     // selector de Horario y "Aplica a" en Bloqueos
     test("panel de recepción", async ({ page }) => {
       await loginAsReception(page);
-      for (const path of STAFF_PAGES) {
+      for (const path of RECEPTION_PAGES) {
         await page.goto(path);
         await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
         await check(page, `${path} (recepción)`);

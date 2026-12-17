@@ -253,6 +253,10 @@ export interface Me {
       // Rubro: elige los textos (useVocabulary). Opcional porque un backend
       // anterior no lo manda
       kind?: BusinessKind;
+      // Si vende productos (tiene uno activo) o ya tiene pedidos: la pestaña
+      // Pedidos y su planilla salen solo entonces. Opcional mientras responda
+      // un backend anterior: sin él, no
+      sellsProducts?: boolean;
     };
   };
 }

@@ -34,6 +34,8 @@ test("el profesional ve solo sus pestañas y las del dueño lo llevan a la Agend
     "/dashboard/team",
     "/dashboard/services",
     "/dashboard/services/products",
+    // Los pedidos son de dueños y recepción (permiso `orders`)
+    "/dashboard/orders",
   ]) {
     await page.goto(path);
     await expect(page).toHaveURL(/\/dashboard\/agenda$/);
@@ -45,6 +47,7 @@ test("el dueño ve todas las pestañas", async ({ page }) => {
   await loginAsDemo(page);
   expect(await tabNames(page)).toEqual([
     "Agenda",
+    "Pedidos", // la demo local vende productos
     "Servicios",
     "Equipo",
     "Horario",

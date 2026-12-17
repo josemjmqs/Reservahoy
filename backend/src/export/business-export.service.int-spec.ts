@@ -210,9 +210,63 @@ beforeAll(async () => {
     },
   });
 
+  // Pedidos: uno cancelado con motivo y otro de Luis (borró sus datos) que
+  // sigue abierto, pedido antes
+  await prisma.order.create({
+    data: {
+      status: 'CANCELLED',
+      notes: 'Lo retira\nsu hermano',
+      cancelReason: 'Sin stock',
+      manageToken: `export-order-a-${run}`,
+      businessId,
+      customerId: ana.id,
+      createdAt: new Date('2026-07-02T16:30:00Z'),
+      readyAt: new Date('2026-07-02T18:00:00Z'),
+      closedAt: new Date('2026-07-03T13:05:00Z'),
+      items: {
+        create: [
+          { productId: shampoo.id, position: 0, quantity: 3, unitPrice: 5000 },
+        ],
+      },
+    },
+  });
+  await prisma.order.create({
+    data: {
+      manageToken: `export-order-b-${run}`,
+      businessId,
+      customerId: luis.id,
+      createdAt: new Date('2026-06-05T12:00:00Z'),
+      items: {
+        create: [
+          { productId: shampoo.id, position: 0, quantity: 1, unitPrice: 4500 },
+        ],
+      },
+    },
+  });
+
   // Del otro negocio: nunca aparece
   const stranger = await prisma.customer.create({
     data: { name: 'Ajena', email: mail('ajena'), businessId: otherBusinessId },
+  });
+  const otherProduct = await prisma.product.create({
+    data: { name: 'Ajeno', price: 1000, businessId: otherBusinessId },
+  });
+  await prisma.order.create({
+    data: {
+      manageToken: `export-order-c-${run}`,
+      businessId: otherBusinessId,
+      customerId: stranger.id,
+      items: {
+        create: [
+          {
+            productId: otherProduct.id,
+            position: 0,
+            quantity: 1,
+            unitPrice: 1000,
+          },
+        ],
+      },
+    },
   });
   const otherCut = await prisma.service.create({
     data: { name: 'Ajeno', durationMin: 30, businessId: otherBusinessId },
@@ -366,6 +420,68 @@ describe('BusinessExportService.bookings', () => {
     const { rows } = table((await exports.bookings(users.other)).csv);
     expect(rows.map((r) => [r.Servicios, r.Cliente])).toEqual([
       ['Ajeno', 'Ajena'],
+    ]);
+  });
+});
+
+describe('BusinessExportService.orders', () => {
+  it('trae los pedidos del más antiguo al más nuevo, en la hora del negocio, con el precio de cuando se pidieron', async () => {
+    const { filename, csv } = await exports.orders(users.owner);
+    expect(filename).toBe(`pedidos-${slug}-${today}.csv`);
+    const { header, rows } = table(csv);
+    expect(header).toEqual([
+      'Pedido el',
+      'Productos',
+      'Total',
+      'Estado',
+      'Cliente',
+      'Correo',
+      'Teléfono',
+      'Notas',
+      'Listo el',
+      'Cerrado el',
+      'Motivo de cancelación',
+    ]);
+    expect(rows).toEqual([
+      {
+        'Pedido el': '2026-06-05 08:00',
+        Productos: '1 × Shampoo',
+        Total: '4500',
+        Estado: 'Recibido',
+        Cliente: ERASED_NAME,
+        Correo: '',
+        Teléfono: '',
+        Notas: '',
+        'Listo el': '',
+        'Cerrado el': '',
+        'Motivo de cancelación': '',
+      },
+      {
+        'Pedido el': '2026-07-02 12:30',
+        Productos: '3 × Shampoo',
+        Total: '15000',
+        Estado: 'Cancelado',
+        Cliente: 'Ana, la de "siempre"',
+        Correo: mail('ana'),
+        Teléfono: "'+56912345678",
+        Notas: 'Lo retira\nsu hermano',
+        'Listo el': '2026-07-02 14:00',
+        'Cerrado el': '2026-07-03 09:05',
+        'Motivo de cancelación': 'Sin stock',
+      },
+    ]);
+  });
+
+  it('solo un dueño la descarga', async () => {
+    for (const user of [users.staff, users.reception]) {
+      await expect(exports.orders(user)).rejects.toThrow(ForbiddenException);
+    }
+  });
+
+  it('el dueño de otro negocio solo ve lo suyo', async () => {
+    const { rows } = table((await exports.orders(users.other)).csv);
+    expect(rows.map((r) => [r.Productos, r.Cliente])).toEqual([
+      ['1 × Ajeno', 'Ajena'],
     ]);
   });
 });

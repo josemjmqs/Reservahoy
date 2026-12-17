@@ -1,15 +1,23 @@
 import { buttonClass } from "@/components/ui";
+import { useMe } from "@/lib/me";
 
-// Las dos planillas que el dueño descarga (docs/plan-borrado.md, PR 3): la
-// copia de sus datos antes de cerrar, o para responder a un cliente que pide
-// los suyos. Son enlaces al backend (la cookie de sesión va igual, por el
-// rewrite de /api), así que el navegador las descarga con su nombre
+// Las planillas que el dueño descarga (docs/plan-borrado.md, PR 3): la copia
+// de sus datos antes de cerrar, o para responder a un cliente que pide los
+// suyos. Son enlaces al backend (la cookie de sesión va igual, por el rewrite
+// de /api), así que el navegador las descarga con su nombre. La de pedidos
+// (docs/plan-productos.md, 3c), solo si vende o vendió productos
 const FILES = [
   { href: "/api/business/export/customers.csv", label: "Clientes" },
   { href: "/api/business/export/bookings.csv", label: "Reservas" },
+  {
+    href: "/api/business/export/orders.csv",
+    label: "Pedidos",
+    products: true,
+  },
 ];
 
 export function DataExportCard() {
+  const sellsProducts = useMe().membership.business.sellsProducts === true;
   return (
     <section aria-labelledby="data-export-title">
       <h2
@@ -20,11 +28,13 @@ export function DataExportCard() {
       </h2>
       <div className="rounded-card border border-line bg-white p-4">
         <p className="text-sm text-gray-600">
-          Una planilla con tus clientes y otra con todas tus reservas, con su
-          pago. Se abren con Excel o Google Sheets.
+          {sellsProducts
+            ? "Una planilla con tus clientes, otra con todas tus reservas, con su pago, y otra con tus pedidos."
+            : "Una planilla con tus clientes y otra con todas tus reservas, con su pago."}{" "}
+          Se abren con Excel o Google Sheets.
         </p>
         <div className="mt-3 flex flex-wrap gap-2">
-          {FILES.map((f) => (
+          {FILES.filter((f) => !f.products || sellsProducts).map((f) => (
             <a
               key={f.href}
               href={f.href}

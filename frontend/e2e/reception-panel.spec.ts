@@ -19,12 +19,15 @@ const tabNames = async (page: Page) =>
       .allTextContents()
   ).map((t) => t.trim());
 
-test("recepción ve Agenda, Horario, Bloqueos y Ajustes; lo del dueño la lleva a la Agenda", async ({
+test("recepción ve Agenda, Pedidos, Horario, Bloqueos y Ajustes; lo del dueño la lleva a la Agenda", async ({
   page,
 }) => {
   await loginAsReception(page);
+  // Pedidos: maneja los pedidos (permiso `orders`) y la demo local vende
+  // productos
   expect(await tabNames(page)).toEqual([
     "Agenda",
+    "Pedidos",
     "Horario",
     "Bloqueos",
     "Ajustes",
