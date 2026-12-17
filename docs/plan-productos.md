@@ -105,7 +105,7 @@ Públicas:
 
 ## Página pública
 
-- Los productos van en su propio bloque después de los servicios, titulado "Productos", con sus categorías armadas igual (`publicTree`, `CategoryButton`). Cada tarjeta lleva foto, nombre, precio y un selector de cantidad (− 1 +, botones de 40 px en el celular).
+- Las categorías de productos van como principales después de las de servicios, con sus botones armados igual (`publicTree`, `CategoryButton`; un solo árbol desde el 2d-2). Cada tarjeta lleva foto, nombre, precio y un selector de cantidad (− 1 +, botones de 40 px en el celular).
 - El resumen de lo elegido junta servicios y productos.
   - **Con al menos un servicio**: el flujo de siempre (profesional, día y hora); los productos se ven en el resumen, el formulario y el comprobante.
   - **Solo productos**: se salta profesional y hora y va directo a los datos. El botón dice "Hacer pedido" (o "Pagar $X y pedir" en el PR 4). La confirmación es un comprobante sin hora: "Pedido recibido", los productos y "Te avisaremos cuando esté listo para retirar".
