@@ -291,6 +291,8 @@ test("en una demo los productos se suman con su cantidad y sin un arriendo no se
   await expect(bar).toContainText("Arriendo de pelota × 2");
   await expect(bar).toContainText("Elige al menos un arriendo para reservar.");
   await expect(bar.getByRole("link", { name: "Ver horas" })).toHaveCount(0);
+  // En canchas los productos van con el arriendo: no se piden solos
+  await expect(bar.getByRole("button", { name: "Hacer pedido" })).toHaveCount(0);
   await expect(page.getByText("Día y hora")).toHaveCount(0);
 
   // Con un arriendo se sigue, y los productos quedan elegidos: el total los suma

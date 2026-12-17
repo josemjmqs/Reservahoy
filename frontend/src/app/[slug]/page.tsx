@@ -3,8 +3,9 @@
 import { use, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { api } from "@/lib/api";
-import { Button, Field, Input } from "@/components/ui";
+import { Button, Field, Input, Textarea } from "@/components/ui";
 import type { BookingResult, PublicBusiness } from "@/lib/types";
+import type { OrderResult } from "@/lib/orders";
 import {
   ServicePicker,
   WIDE_SECTION,
@@ -398,6 +399,47 @@ function BusinessHeader({
   );
 }
 
+// Bajo el corte del comprobante: el enlace para ver o cancelar la reserva o el
+// pedido, abrirlo y copiarlo
+function SaveLink({
+  href,
+  text,
+  open,
+}: {
+  href: string;
+  text: string;
+  open: string;
+}) {
+  const [copied, setCopied] = useState(false);
+  const link = `${window.location.origin}${href}`;
+  return (
+    <>
+      <p className="text-sm font-medium text-gray-800">{text}</p>
+      <p className="mt-1 break-all text-xs text-gray-500">{link}</p>
+      <div className="mt-3 flex flex-wrap gap-2">
+        <Link
+          href={href}
+          className="inline-flex min-h-10 items-center rounded-control bg-brand px-3 text-sm font-medium text-brand-fg hover:bg-brand-hover"
+        >
+          {open}
+        </Link>
+        <button
+          type="button"
+          onClick={() =>
+            navigator.clipboard
+              .writeText(link)
+              .then(() => setCopied(true))
+              .catch(() => {})
+          }
+          className="inline-flex min-h-10 items-center rounded-control border border-gray-300 bg-white px-3 text-sm font-medium text-gray-700 hover:bg-gray-50"
+        >
+          {copied ? "Copiado" : "Copiar enlace"}
+        </button>
+      </div>
+    </>
+  );
+}
+
 function SectionTitle({
   id,
   children,
@@ -439,7 +481,11 @@ export default function PublicPage({
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
   const [done, setDone] = useState<BookingResult | null>(null);
-  const [copied, setCopied] = useState(false);
+  // Pedido de solo productos (docs/plan-productos.md, 3e): "Hacer pedido" en
+  // la barra abre el formulario; sin hora ni profesional
+  const [ordering, setOrdering] = useState(false);
+  const [notes, setNotes] = useState("");
+  const [orderDone, setOrderDone] = useState<OrderResult | null>(null);
   // Detalle de lo elegido desplegado en la barra de abajo
   const [detailsOpen, setDetailsOpen] = useState(false);
   // Al tocar una hora, "Tus datos" aparece debajo de la grilla, a veces fuera
@@ -456,6 +502,20 @@ export default function PublicPage({
       block: "start",
     });
   }, [startsAt]);
+
+  // Igual al abrir el formulario del pedido
+  const scrollToOrder = useRef(false);
+  useEffect(() => {
+    if (!ordering || !scrollToOrder.current) return;
+    scrollToOrder.current = false;
+    const reduce = window.matchMedia(
+      "(prefers-reduced-motion: reduce)",
+    ).matches;
+    document.getElementById("tu-pedido")?.scrollIntoView({
+      behavior: reduce ? "auto" : "smooth",
+      block: "start",
+    });
+  }, [ordering]);
 
   // Escape lo cierra esté donde esté el foco (al quitar un servicio, su botón
   // desaparece y el foco queda en la página)
@@ -555,6 +615,32 @@ export default function PublicPage({
       setError(message);
     } finally {
       if (!leaving) setLoading(false);
+    }
+  }
+
+  // Un pedido de solo productos: se paga al retirar, aunque el negocio cobre
+  // las reservas (el cobro de pedidos es el PR 4)
+  async function submitOrder(e: React.FormEvent) {
+    e.preventDefault();
+    setError("");
+    setLoading(true);
+    try {
+      const result = await api<OrderResult>(`/public/${slug}/orders`, {
+        method: "POST",
+        body: JSON.stringify({
+          products: productLines,
+          name: form.name,
+          email: form.email,
+          ...(form.phone && { phone: form.phone }),
+          ...(notes.trim() && { notes: notes.trim() }),
+        }),
+      });
+      setOrderDone(result);
+      window.scrollTo({ top: 0 });
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Error inesperado");
+    } finally {
+      setLoading(false);
     }
   }
 
@@ -709,6 +795,10 @@ export default function PublicPage({
             ? [...lines, { productId: id, quantity: n }]
             : lines,
     );
+    // sin productos no hay pedido: "Hacer pedido" vuelve a abrir el formulario
+    if (n === 0 && productLines.every((l) => l.productId === id)) {
+      setOrdering(false);
+    }
   }
 
   function toggleService(id: string) {
@@ -721,10 +811,56 @@ export default function PublicPage({
     );
     setMemberId("");
     setStartsAt("");
+    // con un servicio ya es una reserva: el formulario del pedido se cierra
+    setOrdering(false);
   }
 
+  // Dónde: la dirección con su enlace a Google Maps, en los dos comprobantes
+  const whereRow = business.address
+    ? [
+        {
+          label: "Dónde",
+          value: (
+            <a
+              href={mapsUrl(business.address)}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="underline decoration-gray-300 underline-offset-4 hover:decoration-current"
+            >
+              {business.address}
+            </a>
+          ),
+        },
+      ]
+    : [];
+
+  if (orderDone)
+    return (
+      <PublicFrame business={business}>
+        <main className="mx-auto w-full max-w-md px-6 py-10">
+          <BookingReceipt
+            state="confirmed"
+            title="Pedido recibido"
+            note="Te avisaremos por correo cuando esté listo para retirar."
+            businessName={business.name}
+            rows={[
+              // con los precios de cuando se pidió (los trae la respuesta)
+              ...productRows(orderDone.products, orderDone.total),
+              { label: "Se paga", value: "Al retirar" },
+              ...whereRow,
+            ]}
+          >
+            <SaveLink
+              href={`/pedido/${orderDone.manageToken}`}
+              text="Guarda este enlace para ver o cancelar tu pedido"
+              open="Abrir mi pedido"
+            />
+          </BookingReceipt>
+        </main>
+      </PublicFrame>
+    );
+
   if (done) {
-    const link = `${window.location.origin}/reserva/${done.manageToken}`;
 
     return (
       <PublicFrame business={business}>
@@ -752,60 +888,39 @@ export default function PublicPage({
                       ),
               ),
               ...(member ? [{ label: "Con", value: member.displayName }] : []),
-              ...(business.address
-                ? [
-                    {
-                      label: "Dónde",
-                      value: (
-                        <a
-                          href={mapsUrl(business.address)}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          className="underline decoration-gray-300 underline-offset-4 hover:decoration-current"
-                        >
-                          {business.address}
-                        </a>
-                      ),
-                    },
-                  ]
-                : []),
+              ...whereRow,
             ]}
           >
-            <p className="text-sm font-medium text-gray-800">
-              Guarda este enlace para ver o cancelar tu reserva
-            </p>
-            <p className="mt-1 break-all text-xs text-gray-500">{link}</p>
-            <div className="mt-3 flex gap-2">
-              <Link
-                href={`/reserva/${done.manageToken}`}
-                className="inline-flex min-h-10 items-center rounded-control bg-brand px-3 text-sm font-medium text-brand-fg hover:bg-brand-hover"
-              >
-                Abrir mi reserva
-              </Link>
-              <button
-                type="button"
-                onClick={() =>
-                  navigator.clipboard
-                    .writeText(link)
-                    .then(() => setCopied(true))
-                    .catch(() => {})
-                }
-                className="inline-flex min-h-10 items-center rounded-control border border-gray-300 bg-white px-3 text-sm font-medium text-gray-700 hover:bg-gray-50"
-              >
-                {copied ? "Copiado" : "Copiar enlace"}
-              </button>
-            </div>
+            <SaveLink
+              href={`/reserva/${done.manageToken}`}
+              text="Guarda este enlace para ver o cancelar tu reserva"
+              open="Abrir mi reserva"
+            />
           </BookingReceipt>
         </main>
       </PublicFrame>
     );
   }
 
-  // La barra de abajo acompaña mientras se elige; con la hora elegida se
-  // oculta para no tapar el formulario (que ya muestra el resumen)
-  // (también con solo productos: dice que falta un servicio)
+  // Solo productos: un pedido para retirar, sin hora (docs/plan-productos.md,
+  // 3e). En canchas no (productOrders): van con un arriendo y la barra dice
+  // que falta uno
+  const orderOnly =
+    kindFeatures(business.kind).productOrders &&
+    selected.length === 0 &&
+    chosenProducts.length > 0;
+  const showOrderForm = orderOnly && ordering;
+  // La barra de abajo acompaña mientras se elige; con la hora elegida, o con
+  // el formulario del pedido abierto, se oculta para no tapar el formulario
+  // (que ya muestra el resumen)
   const showBar =
-    (selected.length > 0 || chosenProducts.length > 0) && !startsAt;
+    (selected.length > 0 || chosenProducts.length > 0) &&
+    !startsAt &&
+    !showOrderForm;
+  // Lo que se hace con lo elegido, en la barra y su detalle
+  const barTitle = orderOnly
+    ? "Lo que estás pidiendo"
+    : "Lo que estás reservando";
   // Si alguno tiene foto, el detalle de la barra muestra miniaturas (como la lista)
   const withThumbs = [...business.services, ...products].some(
     (s) => s.imageUrl,
@@ -931,7 +1046,7 @@ export default function PublicPage({
                   className="mb-3 max-h-[min(55vh,26rem)] overflow-y-auto border-b border-gray-200 pb-3"
                 >
                   <p className="text-sm font-semibold text-gray-900">
-                    Lo que estás reservando
+                    {barTitle}
                   </p>
                   <ul className="mt-2 flex flex-col gap-3">
                     {selected.map((s) => (
@@ -1037,7 +1152,7 @@ export default function PublicPage({
                   aria-controls="booking-details"
                   // nombre propio: si empezara con el del servicio se confundiría
                   // con su fila de la lista
-                  aria-label={`Lo que estás reservando: ${chosenNames}`}
+                  aria-label={`${barTitle}: ${chosenNames}`}
                   onClick={() => setDetailsOpen(!detailsOpen)}
                   className="-m-1 flex min-w-0 flex-1 items-center gap-2 rounded-control p-1 text-left transition hover:bg-gray-50"
                 >
@@ -1045,9 +1160,14 @@ export default function PublicPage({
                     <span className="block truncate text-sm font-medium text-gray-900">
                       {chosenNames}
                     </span>
-                    {selected.length === 0 ? (
-                      // solo productos: sin un servicio no hay reserva (y
-                      // los pedidos todavía no existen: docs/plan-productos.md)
+                    {orderOnly ? (
+                      // el total; "Hacer pedido" ya dice qué sigue
+                      <span className="block text-sm tabular-nums text-gray-600">
+                        {formatPrice(productsTotal)}
+                      </span>
+                    ) : selected.length === 0 ? (
+                      // solo productos en canchas: sin un arriendo no hay
+                      // reserva (productOrders)
                       <span className="block text-sm text-amber-800">
                         {v.productsNeedService}
                       </span>
@@ -1075,6 +1195,19 @@ export default function PublicPage({
                     />
                   </svg>
                 </button>
+                {orderOnly && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setDetailsOpen(false);
+                      scrollToOrder.current = true;
+                      setOrdering(true);
+                    }}
+                    className="inline-flex min-h-10 shrink-0 items-center rounded-control bg-brand px-3 text-sm font-medium text-brand-fg hover:bg-brand-hover"
+                  >
+                    Hacer pedido
+                  </button>
+                )}
                 {selected.length > 0 && !noOneDoesAll && (
                   <a
                     href="#dia-y-hora"
@@ -1241,7 +1374,94 @@ export default function PublicPage({
             </div>
           </form>
         )}
-        {!startsAt && error && (
+        {showOrderForm && (
+          <form onSubmit={submitOrder}>
+            <SectionTitle id="tu-pedido">Tu pedido</SectionTitle>
+            {/* Lo pedido con su precio y, tras el corte, lo que se paga y
+              cuándo: sin hora, se retira cuando esté listo */}
+            <div className="mb-4 rounded-card border border-brand/20 bg-brand/5 p-3 text-sm">
+              <dl className="flex flex-col gap-1">
+                {chosenProducts.map((p) => (
+                  <div
+                    key={p.id}
+                    className="flex items-baseline justify-between gap-3"
+                  >
+                    <dt className="min-w-0 wrap-anywhere text-gray-900">
+                      {productLine(p)}
+                    </dt>
+                    <dd className="shrink-0 tabular-nums text-gray-700">
+                      {formatPrice(p.price * p.quantity)}
+                    </dd>
+                  </div>
+                ))}
+                <div className="mt-2 flex items-baseline justify-between gap-3 border-t border-dashed border-brand/30 pt-3">
+                  <dt className="text-gray-700">Total, al retirar</dt>
+                  <dd className="shrink-0 font-semibold tabular-nums text-gray-900">
+                    {formatPrice(productsTotal)}
+                  </dd>
+                </div>
+              </dl>
+              <p className="mt-2 text-gray-600">
+                Lo pagas en el local cuando lo retires. Te avisaremos por
+                correo cuando esté listo.
+              </p>
+            </div>
+            <div className="flex flex-col gap-3">
+              <Field label="Nombre">
+                <Input
+                  autoComplete="name"
+                  value={form.name}
+                  onChange={(e) => setForm({ ...form, name: e.target.value })}
+                  required
+                />
+              </Field>
+              <Field label="Correo" hint="Te avisaremos cuando esté listo">
+                <Input
+                  type="email"
+                  autoComplete="email"
+                  value={form.email}
+                  onChange={(e) => setForm({ ...form, email: e.target.value })}
+                  required
+                />
+              </Field>
+              <Field label="Teléfono (opcional)">
+                <Input
+                  type="tel"
+                  autoComplete="tel"
+                  value={form.phone}
+                  onChange={(e) => setForm({ ...form, phone: e.target.value })}
+                />
+              </Field>
+              <Field
+                label="Notas (opcional)"
+                hint="Por ejemplo, cuándo pasarás a retirarlo"
+              >
+                <Textarea
+                  rows={3}
+                  maxLength={500}
+                  value={notes}
+                  onChange={(e) => setNotes(e.target.value)}
+                />
+              </Field>
+              {error && <p className="text-sm text-red-600">{error}</p>}
+              <Button
+                disabled={loading}
+                className="mt-1 h-11 w-full bg-brand text-brand-fg hover:bg-brand-hover"
+              >
+                {loading ? "Enviando pedido..." : "Hacer pedido"}
+              </Button>
+              <p className="text-xs text-gray-500">
+                Al hacer el pedido aceptas que {business.name} use tus datos
+                para gestionarlo. Más información en la{" "}
+                <Link href="/privacidad" target="_blank" className="underline">
+                  política de privacidad
+                </Link>
+                .
+              </p>
+            </div>
+          </form>
+        )}
+        {!startsAt && !showOrderForm && error && (
           <p className="mt-3 text-sm text-red-600">{error}</p>
         )}
       </main>

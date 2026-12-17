@@ -74,7 +74,7 @@ export default function TermsPage() {
         <li>
           <strong>Datos y personas:</strong> nombre, correo, teléfono, notas y
           reservas de tus clientes (con los productos que suman a ellas, su
-          cantidad y su precio), las fotos que adjuntes al avisar que un
+          cantidad y su precio), sus pedidos de productos, las fotos que adjuntes al avisar que un
           servicio está listo, el pago de cada reserva si cobras al reservar
           (monto, estado, devoluciones y la política de devolución que aceptó
           el cliente), y los datos de los miembros de tu equipo.
@@ -124,13 +124,15 @@ export default function TermsPage() {
         </li>
       </ul>
 
-      <h2>Reservas</h2>
+      <h2>Reservas y pedidos</h2>
       <p>
-        Las reservas son un acuerdo entre el cliente y el negocio. Reservahoy
-        no garantiza que el servicio se preste. Cada negocio define sus propias
+        Las reservas y los pedidos son un acuerdo entre el cliente y el
+        negocio. Reservahoy no garantiza que el servicio se preste. Cada negocio define sus propias
         políticas de atención y cancelación. Los productos que un cliente suma
-        a su reserva los entrega el negocio, que responde por ellos y por su
-        precio.
+        a su reserva o pide para retirar los entrega el negocio, que responde
+        por ellos y por su precio. Un pedido se paga en el local al retirarlo;
+        el cliente puede cancelarlo con su enlace mientras el negocio no lo
+        tenga listo.
       </p>
 
       <h2 id="pagos">Pagos al reservar</h2>

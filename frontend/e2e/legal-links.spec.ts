@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { openSlots, workdayFrom } from "./helpers";
+import { DEMO, openSlots, workdayFrom } from "./helpers";
 
 // Los términos y la privacidad se abren aparte desde un formulario: si no, quien
 // los lee pierde lo que escribió (y en la app instalada en iPhone no hay botón
@@ -47,6 +47,31 @@ test("a medio reservar, la privacidad se abre aparte sin perder la reserva", asy
 
   await expect(page.getByLabel("Nombre")).toHaveValue("Cliente Leyendo");
   await expect(page.getByRole("button", { name: "Confirmar reserva" })).toBeVisible();
+});
+
+test("a medio pedir, la privacidad se abre aparte sin perder el pedido", async ({
+  page,
+  context,
+}) => {
+  await page.goto(`/${DEMO.slug}`);
+  const main = page.locator("main");
+  await main.getByRole("button", { name: /^Peinado/ }).click();
+  await main.getByRole("button", { name: "Seleccionar Cera mate" }).click();
+  await page.locator("[data-fixed-bottom]").getByRole("button", { name: "Hacer pedido" }).click();
+  await page.getByLabel("Nombre").fill("Cliente Leyendo");
+
+  const opened = context.waitForEvent("page");
+  await page.getByRole("link", { name: "política de privacidad" }).click();
+  const legal = await opened;
+  await expect(legal).toHaveURL(/\/privacidad$/);
+  // Lo que se guarda de un pedido (docs/plan-productos.md, 3e)
+  await expect(legal.getByText(/^Clientes que piden productos:/)).toBeVisible();
+  await legal.close();
+
+  await expect(page.getByLabel("Nombre")).toHaveValue("Cliente Leyendo");
+  await expect(page.locator("form").getByRole("button", { name: "Hacer pedido" })).toBeVisible();
+  await page.goto("/terminos");
+  await expect(page.getByRole("heading", { name: "Reservas y pedidos" })).toBeVisible();
 });
 
 // El correo a los negocios por los cobros enlaza a esta sección (docs/plan-pagos.md)

@@ -169,6 +169,8 @@ let invitee = { id: "", token: "" };
 const orderCustomer = `Pedido Celulares ${run}`;
 let orderId = "";
 let orderToken = "";
+// Los pedidos que se hacen desde la página pública, para borrarlos al final
+const publicOrders: string[] = [];
 let owner: APIRequestContext;
 
 test.beforeAll(async ({ playwright }, testInfo) => {
@@ -225,6 +227,7 @@ test.beforeAll(async ({ playwright }, testInfo) => {
 test.afterAll(async () => {
   if (invitee.id) await deleteMember(invitee.id);
   if (orderId) await deleteOrders([orderId]);
+  await deleteOrders(publicOrders.splice(0));
   await closeDb();
   await owner?.dispose();
   booking = { date: "", manageToken: "" };
@@ -252,6 +255,31 @@ async function bookingForm(page: Page) {
   await page.getByRole("button", { name: /^\d{1,2}:\d{2}/ }).first().click();
   await expect(page.getByLabel("Nombre")).toBeVisible();
   await check(page, "formulario de reserva");
+}
+
+// Un pedido de solo productos (docs/plan-productos.md, 3e): la barra con
+// "Hacer pedido", el formulario y el comprobante "Pedido recibido"
+async function orderForm(page: Page, label: string) {
+  await page.goto(`/${DEMO.slug}`);
+  const main = page.locator("main");
+  await main.getByRole("button", { name: /^Peinado/ }).click();
+  await main.getByRole("button", { name: "Seleccionar Cera mate" }).click();
+  const bar = page.locator("[data-fixed-bottom]");
+  await expect(bar.getByRole("button", { name: "Hacer pedido" })).toBeVisible();
+  await check(page, "barra de un pedido");
+  await bar.getByRole("button", { name: "Hacer pedido" }).click();
+  const form = page.locator("form");
+  await expect(form.getByLabel("Notas (opcional)")).toBeVisible();
+  await check(page, "formulario del pedido");
+  await form.getByLabel("Nombre").fill(`Pedido Celular ${run}`);
+  await form.getByLabel("Correo").fill(`e2e-celular-pedido-${label}-${run}@ejemplo.cl`);
+  const created = page.waitForResponse((r) => r.url().endsWith("/orders") && r.request().method() === "POST");
+  await form.getByRole("button", { name: "Hacer pedido" }).click();
+  const response = await created;
+  expect(response.status()).toBe(201);
+  publicOrders.push((await response.json()).id);
+  await expect(page.getByRole("heading", { name: "Pedido recibido" })).toBeVisible();
+  await check(page, "comprobante del pedido");
 }
 
 // La Agenda en grilla (docs/plan-agenda-grilla.md): se desliza dentro de su
@@ -343,7 +371,7 @@ for (const width of WIDTHS) {
     // Recorre varias páginas en cada prueba
     test.setTimeout(120_000);
 
-    test("páginas públicas, formulario de reserva, enlace e invitación", async ({ page }) => {
+    test("páginas públicas, formulario de reserva y de pedido, enlaces e invitación", async ({ page }, testInfo) => {
       for (const path of PUBLIC_PAGES) {
         await page.goto(path);
         await check(page, path);
@@ -354,6 +382,7 @@ for (const width of WIDTHS) {
       await expect(page.getByRole("link", { name: "Canchas", exact: true })).toBeVisible();
       await check(page, "/ con las páginas de ejemplo");
       await bookingForm(page);
+      await orderForm(page, `${testInfo.project.name}-${width}`);
 
       await page.goto(`/reserva/${booking.manageToken}`);
       await expect(page.getByRole("heading", { name: "Tu reserva" })).toBeVisible();
@@ -481,10 +510,11 @@ test.describe("celular de lado", () => {
   test.use({ viewport: LANDSCAPE, isMobile: true, hasTouch: true });
   test.setTimeout(120_000);
 
-  test("página pública, reserva y panel", async ({ page }) => {
+  test("página pública, reserva, pedido y panel", async ({ page }, testInfo) => {
     await page.goto(`/${DEMO.slug}`);
     await check(page, "página pública");
     await bookingForm(page);
+    await orderForm(page, `${testInfo.project.name}-landscape`);
 
     await loginAsDemo(page);
     await agendaGrid(page);

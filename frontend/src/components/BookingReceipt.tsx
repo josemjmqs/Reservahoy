@@ -5,7 +5,8 @@ import { formatPrice } from "@/lib/payments";
 // El comprobante de una reserva en la página pública (la confirmación de
 // /[slug] y /pago): arriba el día y la hora en grande, lo que el cliente
 // necesita recordar; abajo el detalle y, tras el corte punteado, lo que puede
-// hacer. La franja de arriba dice en qué quedó:
+// hacer. Un pedido de productos (docs/plan-productos.md, 3e) no tiene hora: en
+// su lugar va `note`, lo que sigue ("Te avisaremos…"). La franja de arriba dice en qué quedó:
 // - confirmed: rellena con el color del negocio, la reserva es un hecho
 // - held: la hora está guardada pero falta pagar; sin rellenar, con el borde
 //   punteado del color del negocio, como un comprobante sin timbrar
@@ -36,6 +37,7 @@ export function BookingReceipt({
   title,
   date,
   time,
+  note,
   businessName,
   rows,
   children,
@@ -43,8 +45,10 @@ export function BookingReceipt({
   state: ReceiptState;
   title: string;
   // "Sábado, 9 de enero" y "10:30", ya en la zona del negocio
-  date: string;
-  time: string;
+  date?: string;
+  time?: string;
+  // Sin hora (un pedido): lo que viene, en lugar del día y la hora
+  note?: string;
   businessName: string;
   rows: { label: string; value: React.ReactNode }[];
   // Lo de abajo del corte
@@ -58,14 +62,24 @@ export function BookingReceipt({
           <Icon className="h-5 w-5 shrink-0" />
           {title}
         </h1>
-        <p className={`mt-5 ${SOFT[state]}`}>{date}</p>
-        <p
-          className={`mt-1 time text-6xl leading-none ${
-            state === "released" ? "line-through decoration-2" : ""
-          }`}
-        >
-          {time}
-        </p>
+        {time ? (
+          <>
+            <p className={`mt-5 ${SOFT[state]}`}>{date}</p>
+            <p
+              className={`mt-1 time text-6xl leading-none ${
+                state === "released" ? "line-through decoration-2" : ""
+              }`}
+            >
+              {time}
+            </p>
+          </>
+        ) : (
+          note && (
+            <p className="mt-4 text-xl leading-snug font-medium text-balance">
+              {note}
+            </p>
+          )
+        )}
         <p className={`mt-3 ${SOFT[state]}`}>En {businessName}</p>
       </div>
 

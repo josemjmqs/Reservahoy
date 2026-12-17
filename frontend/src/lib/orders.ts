@@ -84,3 +84,14 @@ export interface PublicOrder {
     hours?: { days: string; from: string; to: string }[];
   };
 }
+
+// POST /public/:slug/orders: el pedido recién hecho, para el comprobante de la
+// página pública ("Pedido recibido") con los precios de cuando se pidió
+export interface OrderResult {
+  id: string;
+  status: OrderStatus;
+  manageToken: string;
+  createdAt: string;
+  products: BookingProductLine[];
+  total: number;
+}
