@@ -9,6 +9,8 @@ import { can, getMembership } from '../auth/membership';
 import { productLines } from '../bookings/booking-products';
 import { PrismaService } from '../prisma/prisma.service';
 import { UpdateOrderStatusDto } from './dto/update-order-status.dto';
+import { OrderNoticesService } from './order-notices.service';
+import { orderTotal } from './order-total';
 import {
   canMoveOrder,
   OPEN_ORDER,
@@ -48,7 +50,7 @@ const toView = ({ items, ...order }: OrderRow) => {
   return {
     ...order,
     products,
-    total: products.reduce((sum, p) => sum + p.unitPrice * p.quantity, 0),
+    total: orderTotal(products),
   };
 };
 
@@ -57,7 +59,10 @@ const toView = ({ items, ...order }: OrderRow) => {
 // (dueños y recepción); el profesional recibe 403
 @Injectable()
 export class OrdersService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly notices: OrderNoticesService,
+  ) {}
 
   private async ordersBusinessId(userId: string): Promise<string> {
     const m = await getMembership(this.prisma, userId);
@@ -85,7 +90,8 @@ export class OrdersService {
 
   // Solo pasa si el pedido sigue en un estado desde el que se puede (update
   // condicional): si dos personas lo cambian a la vez, la segunda recibe 409.
-  // Así el aviso al cliente (PR 3b) lo podrá enviar solo quien lo cambió
+  // Así el aviso al cliente lo envía solo quien lo cambió: listo para retirar
+  // y cancelado le escriben; volver a recibido y retirado, no
   async updateStatus(
     userId: string,
     id: string,
@@ -120,6 +126,8 @@ export class OrdersService {
         'El pedido cambió mientras tanto. Recarga la página para ver su estado',
       );
     }
+    if (status === 'READY') void this.notices.ready(id);
+    if (status === 'CANCELLED') void this.notices.cancelledByBusiness(id);
     return toView(
       await this.prisma.order.findUniqueOrThrow({
         where: { id },

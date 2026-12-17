@@ -13,6 +13,7 @@ import type {
 } from '../notifications/notifications.service';
 import type { PrismaService } from '../prisma/prisma.service';
 import { OrdersService } from '../orders/orders.service';
+import { noOrderNotices } from '../orders/testing';
 import { noPush } from '../push/testing';
 import { ProductsService } from '../products/products.service';
 import { ServicesService } from '../services/services.service';
@@ -48,7 +49,7 @@ const hours = new WorkingHoursService(db);
 const blocks = new TimeBlocksService(db);
 const services = new ServicesService(db, storage);
 const products = new ProductsService(db, storage);
-const orders = new OrdersService(db);
+const orders = new OrdersService(db, noOrderNotices);
 const members = new MembersService(db, storage);
 const settings = new SettingsService(db);
 const bookings = new BookingsService(

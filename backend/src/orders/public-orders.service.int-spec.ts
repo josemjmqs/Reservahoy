@@ -15,16 +15,23 @@ import {
   ORDERS_PER_EMAIL_PER_HOUR,
   PublicOrdersService,
 } from './public-orders.service';
+import { recordedOrderNotices } from './testing';
 
 // Pedir, ver y cancelar un pedido desde la página pública, contra PostgreSQL
 // (docs/plan-productos.md, PR 3a-2)
 const prisma = new PrismaClient();
 const db = prisma as unknown as PrismaService;
 const storage = { urlFor: () => null } as unknown as StorageService;
+// Los avisos se anotan (lo que dicen, en order-notices.service.int-spec.ts)
+const { notices, calls } = recordedOrderNotices();
 const orders = new PublicOrdersService(
   db,
   new AvailabilityService(db, storage),
+  notices,
 );
+beforeEach(() => {
+  calls.length = 0;
+});
 const run = Date.now().toString(36);
 const mail = (x: string) => `public-orders-${x}-${run}@test.local`;
 const slug = (x: string) => `int-public-orders-${x}-${run}`;
@@ -153,6 +160,8 @@ describe('PublicOrdersService.create', () => {
       { productId: filterId, position: 0, quantity: 2, unitPrice: 8990 },
       { productId: oilId, position: 1, quantity: 1, unitPrice: 15000 },
     ]);
+    // Avisa al cliente y a quienes manejan los pedidos
+    expect(calls).toEqual([['received', created.id]]);
   });
 
   it('usa el mismo cliente que sus reservas (por correo) y actualiza su nombre y teléfono', async () => {
@@ -186,6 +195,7 @@ describe('PublicOrdersService.create', () => {
     expect(
       await prisma.customer.count({ where: { email: mail('not-found') } }),
     ).toBe(0);
+    expect(calls).toEqual([]);
   });
 
   it('un producto repetido responde 400', async () => {
@@ -222,6 +232,7 @@ describe('PublicOrdersService.create', () => {
       response: { code: 'DEMO_READ_ONLY' },
     });
     expect(await prisma.order.count({ where: { businessId: demoId } })).toBe(0);
+    expect(calls).toEqual([]);
   });
 
   it('un negocio sin dueño verificado no recibe pedidos (403)', async () => {
@@ -320,12 +331,13 @@ describe('PublicOrdersService.cancel', () => {
     }
   });
 
-  it('uno ya cancelado o retirado responde 409 y no cambia', async () => {
+  it('uno ya cancelado o retirado responde 409, no cambia y no avisa otra vez', async () => {
     const { id, manageToken } = await orders.create(
       slug('main'),
       dto('cancel-closed'),
     );
     await orders.cancel(manageToken);
+    calls.length = 0;
     await expect(orders.cancel(manageToken)).rejects.toThrow(
       new ConflictException('El pedido ya está cancelado'),
     );
@@ -341,6 +353,7 @@ describe('PublicOrdersService.cancel', () => {
     expect(
       (await prisma.order.findUniqueOrThrow({ where: { id } })).status,
     ).toBe('PICKED_UP');
+    expect(calls).toEqual([]);
   });
 
   it('si se cancela dos veces a la vez, una pasa y la otra recibe 409', async () => {
@@ -348,6 +361,7 @@ describe('PublicOrdersService.cancel', () => {
       slug('main'),
       dto('cancel-race'),
     );
+    calls.length = 0;
     const results = await Promise.allSettled([
       orders.cancel(manageToken),
       orders.cancel(manageToken),
@@ -356,6 +370,8 @@ describe('PublicOrdersService.cancel', () => {
       'fulfilled',
       'rejected',
     ]);
+    // Un solo aviso a quienes manejan los pedidos
+    expect(calls).toEqual([['cancelledByCustomer', manageToken]]);
   });
 
   it('un enlace que no existe responde 404', async () => {

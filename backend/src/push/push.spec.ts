@@ -1,5 +1,5 @@
 import { isPushEndpoint } from './push-endpoint';
-import { newBookingPush } from './push-message';
+import { newBookingPush, newOrderPush } from './push-message';
 
 describe('isPushEndpoint', () => {
   it.each([
@@ -84,5 +84,31 @@ describe('newBookingPush', () => {
     });
     expect(m.body).toBe('Corte + Barba · mañana, 00:30');
     expect(m.url).toBe('/dashboard/agenda?date=2026-12-02');
+  });
+});
+
+describe('newOrderPush', () => {
+  const product = (name: string, quantity = 1) => ({ name, quantity });
+
+  it('nombra los productos y abre la lista de pedidos, sin datos del cliente', () => {
+    expect(
+      newOrderPush({
+        orderId: 'o1',
+        products: [product('Filtro de aceite', 2), product('Aceite 5W-30')],
+      }),
+    ).toEqual({
+      title: 'Nuevo pedido',
+      body: 'Filtro de aceite × 2, Aceite 5W-30 × 1 · para retirar',
+      url: '/dashboard/orders',
+      tag: 'order-o1',
+    });
+  });
+
+  it('con más de tres productos, dice cuántos más', () => {
+    const body = newOrderPush({
+      orderId: 'o2',
+      products: ['A', 'B', 'C', 'D', 'E'].map((n) => product(n)),
+    }).body;
+    expect(body).toBe('A × 1, B × 1, C × 1 y 2 más · para retirar');
   });
 });

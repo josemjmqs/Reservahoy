@@ -940,3 +940,128 @@ describe('NotificationsService: productos de la reserva', () => {
     expect(calls[1].html).not.toContain('Incluye');
   });
 });
+
+describe('NotificationsService: pedidos de productos', () => {
+  const products = [
+    { name: 'Filtro <de> aceite', quantity: 2, unitPrice: 8990 },
+    { name: 'Aceite 5W-30', quantity: 1, unitPrice: 15000 },
+  ];
+  const customer = {
+    to: 'clienta@test.local',
+    customerName: 'Clienta',
+    businessName: 'Taller & Co',
+    businessPhone: '+56 9 1111 2222',
+    products,
+    total: 32980,
+  };
+  const pickup = {
+    ...customer,
+    manageToken: 'tok123',
+    businessAddress: 'Av. Siempre Viva 742',
+    hours: ['Lunes a viernes: 09:00 a 18:00', 'Sábado: 10:00 a 14:00'],
+  };
+  const staff = {
+    to: 'duena@test.local',
+    recipientName: 'Dueña',
+    businessName: 'Taller & Co',
+    customerName: 'Clienta',
+    customerEmail: 'clienta@test.local',
+    customerPhone: '+56912345678',
+    products,
+    total: 32980,
+    notes: 'Lo retira <mi> hermano',
+  };
+
+  it('pedido recibido: productos con su precio, total, dónde y cuándo retirarlo y el enlace', async () => {
+    const { service, calls } = setup([], {
+      FRONTEND_URL: 'https://reservahoy.cl',
+    });
+    await service.orderReceived(pickup);
+    expect(calls).toHaveLength(1);
+    const [email] = calls;
+    expect(email.to).toBe('clienta@test.local');
+    expect(email.subject).toBe('Recibimos tu pedido en Taller & Co');
+    expect(email.html).toContain(
+      '<li>Filtro &lt;de&gt; aceite × 2: $17.980</li>',
+    );
+    expect(email.html).toContain('<li>Aceite 5W-30 × 1: $15.000</li>');
+    expect(email.html).toContain('Total: <strong>$32.980</strong>');
+    expect(email.html).toContain('Se paga al retirar');
+    expect(email.html).toContain('cuando esté listo para retirar');
+    expect(email.html).toContain(
+      mapsUrl('Av. Siempre Viva 742').replace('&', '&amp;'),
+    );
+    expect(email.html).toContain('<li>Lunes a viernes: 09:00 a 18:00</li>');
+    expect(email.html).toContain('https://reservahoy.cl/pedido/tok123');
+    expect(email.html).toContain('https://wa.me/56911112222');
+  });
+
+  it('sin dirección ni horario no los menciona', async () => {
+    const { service, calls } = setup([]);
+    await service.orderReceived({
+      ...pickup,
+      businessAddress: null,
+      hours: [],
+    });
+    expect(calls[0].html).not.toContain('Dirección');
+    expect(calls[0].html).not.toContain('Horario');
+  });
+
+  it('listo para retirar', async () => {
+    const { service, calls } = setup([], {
+      FRONTEND_URL: 'https://reservahoy.cl',
+    });
+    await service.orderReady(pickup);
+    expect(calls[0].subject).toBe(
+      'Tu pedido en Taller & Co está listo para retirar',
+    );
+    expect(calls[0].html).toContain('Puedes pasar a retirarlo');
+    expect(calls[0].html).toContain('Total: <strong>$32.980</strong>');
+    expect(calls[0].html).toContain('<li>Sábado: 10:00 a 14:00</li>');
+    expect(calls[0].html).toContain('https://reservahoy.cl/pedido/tok123');
+  });
+
+  it('cancelado por el negocio, con y sin motivo', async () => {
+    const { service, calls } = setup([], {
+      FRONTEND_URL: 'https://reservahoy.cl',
+    });
+    const cancelled = {
+      ...customer,
+      businessSlug: 'taller',
+      reason: 'Sin <stock>',
+    };
+    await service.orderCancelledByBusiness(cancelled);
+    await service.orderCancelledByBusiness({ ...cancelled, reason: null });
+    expect(calls[0].subject).toBe('Tu pedido en Taller & Co fue cancelado');
+    expect(calls[0].html).toContain('<li>Filtro &lt;de&gt; aceite × 2</li>');
+    expect(calls[0].html).toContain('Motivo: Sin &lt;stock&gt;');
+    expect(calls[0].html).toContain('https://reservahoy.cl/taller');
+    expect(calls[1].html).not.toContain('Motivo');
+  });
+
+  it('pedido nuevo y cancelado por el cliente, a quienes manejan los pedidos', async () => {
+    const { service, calls } = setup([], {
+      FRONTEND_URL: 'https://reservahoy.cl',
+    });
+    await service.newOrderForStaff(staff);
+    await service.orderCancelledByCustomer({ ...staff, notes: null });
+    expect(calls[0].to).toBe('duena@test.local');
+    expect(calls[0].subject).toBe('Nuevo pedido: Clienta');
+    expect(calls[0].html).toContain('Total: <strong>$32.980</strong>');
+    expect(calls[0].html).toContain(
+      'Clienta · clienta@test.local · +56912345678',
+    );
+    expect(calls[0].html).toContain('Nota: Lo retira &lt;mi&gt; hermano');
+    expect(calls[0].html).toContain('https://reservahoy.cl/dashboard/orders');
+    expect(calls[0].html).toContain('https://reservahoy.cl/dashboard/settings');
+    expect(calls[1].subject).toBe('Pedido cancelado: Clienta');
+    expect(calls[1].html).toContain('Clienta canceló su pedido');
+    expect(calls[1].html).not.toContain('Nota:');
+  });
+
+  it('un cliente borrado no recibe nada', async () => {
+    const { service, calls } = setup([]);
+    await service.orderReady({ ...pickup, to: 'borrado-c1@invalid' });
+    expect(calls).toEqual([]);
+  });
+});

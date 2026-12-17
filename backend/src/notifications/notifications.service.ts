@@ -294,6 +294,73 @@ export interface NewBusinessEmailData {
 }
 
 // Cómo se nombra el rol de quien escribe a ayuda (los demás, profesional)
+// Pedidos de productos (docs/plan-productos.md, PR 3b). Cada producto con su
+// cantidad y el precio al pedir
+export interface OrderEmailLine {
+  name: string;
+  quantity: number;
+  unitPrice: number;
+}
+
+interface OrderCustomerEmailData {
+  // Un cliente borrado no recibe nada (send)
+  to: string | null;
+  customerName: string;
+  businessName: string;
+  businessPhone: string | null;
+  products: OrderEmailLine[];
+  total: number;
+}
+
+// Pedido recibido o listo para retirar: dónde y cuándo retirarlo, y su enlace
+export interface OrderPickupEmailData extends OrderCustomerEmailData {
+  manageToken: string;
+  businessAddress: string | null;
+  // weeklyHours (orders/weekly-hours.ts): "Lunes a viernes: 09:00 a 18:00"
+  hours: string[];
+}
+
+export interface OrderCancelledEmailData extends OrderCustomerEmailData {
+  businessSlug: string;
+  reason: string | null;
+}
+
+// A quienes manejan los pedidos (dueños y recepción): pedido nuevo o
+// cancelado por el cliente
+export interface OrderForStaffEmailData {
+  to: string;
+  recipientName: string;
+  businessName: string;
+  customerName: string;
+  customerEmail: string | null;
+  customerPhone: string | null;
+  products: OrderEmailLine[];
+  total: number;
+  notes: string | null;
+}
+
+// Cada producto con su cantidad y lo que suma, y el total. Hasta el cobro de
+// pedidos (PR 4) se paga en el local
+function orderLines(products: OrderEmailLine[], total: number) {
+  const items = products.map(
+    (p) =>
+      `<li>${escapeHtml(productLine(p))}: ${clp(p.unitPrice * p.quantity)}</li>`,
+  );
+  return `<ul>${items.join('')}</ul>
+    <p>Total: <strong>${clp(total)}</strong>. Se paga al retirar.</p>`;
+}
+
+// Dónde retirarlo: la dirección (con Google Maps) y el horario
+function pickupLines(address: string | null, hours: string[]) {
+  const where = address
+    ? `<p>Dirección: <a href="${escapeHtml(mapsUrl(address))}">${escapeHtml(address)}</a> (ver en Google Maps)</p>`
+    : '';
+  const when = hours.length
+    ? `<p>Horario:</p><ul>${hours.map((h) => `<li>${escapeHtml(h)}</li>`).join('')}</ul>`
+    : '';
+  return where + when;
+}
+
 const ROLE_LABEL: Record<string, string> = {
   OWNER: 'dueño',
   RECEPTION: 'recepción',
@@ -538,6 +605,109 @@ export class NotificationsService {
           Puedes desactivarlos en <a href="${settings}">Ajustes</a>.</p>
         `,
     });
+  }
+
+  // Pedido recibido, al cliente: qué pidió, el total, dónde y cuándo
+  // retirarlo y el enlace para verlo o cancelarlo. Nunca lanza
+  async orderReceived(data: OrderPickupEmailData): Promise<void> {
+    const link = `${this.frontendUrl}/pedido/${data.manageToken}`;
+    await this.send('pedido recibido', {
+      from: this.from,
+      to: data.to,
+      subject: `Recibimos tu pedido en ${data.businessName}`,
+      html: `
+          <p>Hola ${escapeHtml(data.customerName)},</p>
+          <p><strong>${escapeHtml(data.businessName)}</strong> recibió tu pedido:</p>
+          ${orderLines(data.products, data.total)}
+          <p>Te avisaremos por correo cuando esté listo para retirar.</p>
+          ${pickupLines(data.businessAddress, data.hours)}
+          <p>Si necesitas verlo o cancelarlo: <a href="${link}">ver mi pedido</a>.</p>
+          ${questionsLine(data.businessPhone)}
+        `,
+    });
+  }
+
+  // El negocio lo marcó listo para retirar. Nunca lanza
+  async orderReady(data: OrderPickupEmailData): Promise<void> {
+    const link = `${this.frontendUrl}/pedido/${data.manageToken}`;
+    await this.send('pedido listo', {
+      from: this.from,
+      to: data.to,
+      subject: `Tu pedido en ${data.businessName} está listo para retirar`,
+      html: `
+          <p>Hola ${escapeHtml(data.customerName)},</p>
+          <p>Tu pedido en <strong>${escapeHtml(data.businessName)}</strong> está
+          listo. Puedes pasar a retirarlo cuando quieras, dentro del horario.</p>
+          ${orderLines(data.products, data.total)}
+          ${pickupLines(data.businessAddress, data.hours)}
+          <p><a href="${link}">Ver mi pedido</a></p>
+          ${questionsLine(data.businessPhone)}
+        `,
+    });
+  }
+
+  // El negocio canceló el pedido desde el panel. Nunca lanza
+  async orderCancelledByBusiness(data: OrderCancelledEmailData): Promise<void> {
+    const page = `${this.frontendUrl}/${data.businessSlug}`;
+    await this.send('pedido cancelado por el negocio', {
+      from: this.from,
+      to: data.to,
+      subject: `Tu pedido en ${data.businessName} fue cancelado`,
+      html: `
+          <p>Hola ${escapeHtml(data.customerName)},</p>
+          <p><strong>${escapeHtml(data.businessName)}</strong> canceló tu pedido:</p>
+          <ul>${productItems(data.products)
+            .map((p) => `<li>${p}</li>`)
+            .join('')}</ul>
+          ${data.reason ? `<p>Motivo: ${escapeHtml(data.reason)}</p>` : ''}
+          <p><a href="${page}">Ver la página de ${escapeHtml(data.businessName)}</a></p>
+          ${questionsLine(data.businessPhone)}
+        `,
+    });
+  }
+
+  // Pedido nuevo, a quienes manejan los pedidos. Nunca lanza
+  async newOrderForStaff(data: OrderForStaffEmailData): Promise<void> {
+    await this.send('pedido nuevo al negocio', {
+      from: this.from,
+      to: data.to,
+      subject: `Nuevo pedido: ${data.customerName}`,
+      html: `
+          <p>Hola ${escapeHtml(data.recipientName)},</p>
+          <p>Tienes un pedido nuevo en <strong>${escapeHtml(data.businessName)}</strong>, para retirar en el local:</p>
+          ${this.orderForStaffBody(data)}
+          <p style="color:#6b7280;font-size:12px">Recibes este correo porque tienes activados los avisos de reservas nuevas.
+          Puedes desactivarlos en <a href="${this.frontendUrl}/dashboard/settings">Ajustes</a>.</p>
+        `,
+    });
+  }
+
+  // El cliente canceló su pedido con su enlace: el negocio puede haber
+  // encargado algo y no tiene una agenda donde verlo. Nunca lanza
+  async orderCancelledByCustomer(data: OrderForStaffEmailData): Promise<void> {
+    await this.send('pedido cancelado por el cliente', {
+      from: this.from,
+      to: data.to,
+      subject: `Pedido cancelado: ${data.customerName}`,
+      html: `
+          <p>Hola ${escapeHtml(data.recipientName)},</p>
+          <p>${escapeHtml(data.customerName)} canceló su pedido en <strong>${escapeHtml(data.businessName)}</strong>:</p>
+          ${this.orderForStaffBody(data)}
+        `,
+    });
+  }
+
+  private orderForStaffBody(data: OrderForStaffEmailData) {
+    const contact = [data.customerEmail, data.customerPhone]
+      .filter(Boolean)
+      .map((c) => escapeHtml(c!))
+      .join(' · ');
+    return `${orderLines(data.products, data.total)}
+      <ul>
+        <li>${escapeHtml(data.customerName)}${contact && ` · ${contact}`}</li>
+        ${data.notes ? `<li>Nota: ${escapeHtml(data.notes)}</li>` : ''}
+      </ul>
+      <p><a href="${this.frontendUrl}/dashboard/orders">Ver los pedidos</a></p>`;
   }
 
   async emailVerification(
