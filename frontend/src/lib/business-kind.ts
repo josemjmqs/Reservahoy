@@ -45,6 +45,10 @@ export interface KindFeatures {
   // casilla al editar). En canchas no: una cancha no se vuelve persona con
   // acceso ni al revés
   switchBookable: boolean;
+  // Pedir solo productos en la página pública ("Hacer pedido"), sin reserva.
+  // En canchas no: los productos se llevan con el arriendo (la barra sigue
+  // diciendo productsNeedService) y no hay pestaña Pedidos
+  productOrders: boolean;
 }
 
 const DEFAULT_FEATURES: KindFeatures = {
@@ -56,6 +60,7 @@ const DEFAULT_FEATURES: KindFeatures = {
   cardSelects: false,
   servicePhotos: true,
   switchBookable: true,
+  productOrders: true,
 };
 
 const FEATURES_BY_KIND: Partial<Record<BusinessKind, Partial<KindFeatures>>> = {
@@ -68,6 +73,7 @@ const FEATURES_BY_KIND: Partial<Record<BusinessKind, Partial<KindFeatures>>> = {
     cardSelects: true,
     servicePhotos: false,
     switchBookable: false,
+    productOrders: false,
   },
 };
 
