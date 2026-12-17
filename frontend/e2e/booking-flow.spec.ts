@@ -404,14 +404,17 @@ test.describe("en un teléfono", () => {
       ),
     ).toBeLessThanOrEqual(0);
 
-    await button("Maquillaje").click();
-    await expect(page.getByText("Servicio de Maquillaje")).toBeVisible();
+    // el último de la fila (después de los servicios van las categorías de
+    // productos del negocio)
+    const last = row.getByRole("button").last();
+    await last.click();
+    await expect(last).toHaveAttribute("aria-expanded", "true");
     // al final de la fila ya no hay más a la derecha: solo a la izquierda
     await expect(row).toHaveAttribute("data-fade", "start");
     // entera, con aire hasta el borde
     await expect
       .poll(async () => {
-        const box = (await button("Maquillaje").boundingBox())!;
+        const box = (await last.boundingBox())!;
         return box.x >= 16 && box.x + box.width <= 375 - 16;
       })
       .toBe(true);
