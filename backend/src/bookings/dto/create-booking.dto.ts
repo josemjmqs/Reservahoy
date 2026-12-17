@@ -3,34 +3,18 @@ import {
   IsArray,
   IsEmail,
   IsISO8601,
-  IsInt,
   IsOptional,
   IsString,
-  Max,
   MaxLength,
-  Min,
   MinLength,
   ValidateNested,
 } from 'class-validator';
 import { Transform, Type } from 'class-transformer';
 import {
   MAX_PRODUCT_LINES,
-  MAX_PRODUCT_QUANTITY,
   MAX_SERVICES_PER_BOOKING,
 } from '../../availability/booking-limits';
-
-// Un producto sumado a la reserva, con su cantidad
-export class BookingProductDto {
-  @IsString()
-  productId: string;
-
-  @IsInt({ message: 'La cantidad debe ser un número entero' })
-  @Min(1, { message: 'La cantidad debe ser al menos 1' })
-  @Max(MAX_PRODUCT_QUANTITY, {
-    message: `Puedes pedir hasta ${MAX_PRODUCT_QUANTITY} unidades de cada producto`,
-  })
-  quantity: number;
-}
+import { ProductLineDto } from '../../products/dto/product-line.dto';
 
 export class CreateBookingDto {
   // Uno o más servicios, en el orden en que se hacen (los hace un mismo profesional)
@@ -54,8 +38,8 @@ export class CreateBookingDto {
     message: `Puedes sumar hasta ${MAX_PRODUCT_LINES} productos distintos por reserva`,
   })
   @ValidateNested({ each: true })
-  @Type(() => BookingProductDto)
-  products?: BookingProductDto[];
+  @Type(() => ProductLineDto)
+  products?: ProductLineDto[];
 
   @IsOptional()
   @IsString()

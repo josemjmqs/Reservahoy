@@ -20,7 +20,8 @@ import {
 import { getMembership, rolesWith, scopeMemberId } from '../auth/membership';
 import { PrismaService } from '../prisma/prisma.service';
 import { BOOKING_PRODUCTS, productLines } from './booking-products';
-import { BookingProductDto, CreateBookingDto } from './dto/create-booking.dto';
+import { CreateBookingDto } from './dto/create-booking.dto';
+import { resolveProductLines } from '../products/product-lines';
 import { CreatePanelBookingDto } from './dto/create-panel-booking.dto';
 import { NotificationsService } from '../notifications/notifications.service';
 import { agendaDate } from '../agenda/agenda-day';
@@ -94,9 +95,12 @@ export class BookingsService {
       business.id,
       serviceIds,
     );
-    const products = await this.resolveProducts(
+    // No dependen del profesional ni cambian el bloque
+    const products = await resolveProductLines(
+      this.prisma,
       business.id,
       dto.products ?? [],
+      'Hay productos repetidos en la reserva',
     );
     const { durationMin, stepMin } = blockFor(services);
 
@@ -398,32 +402,6 @@ export class BookingsService {
       status: 'CONFIRMED' as const,
       memberId,
     };
-  }
-
-  // Productos sumados a la reserva, en el orden elegido, con el precio de
-  // ahora: activos y del negocio (si no, 404, como un servicio). No dependen
-  // del profesional ni cambian el bloque
-  private async resolveProducts(
-    businessId: string,
-    lines: BookingProductDto[],
-  ) {
-    if (!lines.length) return [];
-    const ids = lines.map((l) => l.productId);
-    if (new Set(ids).size !== ids.length) {
-      throw new BadRequestException('Hay productos repetidos en la reserva');
-    }
-    const found = await this.prisma.product.findMany({
-      where: { id: { in: ids }, businessId, active: true },
-      select: { id: true, name: true, price: true },
-    });
-    if (found.length !== ids.length) {
-      throw new NotFoundException('Producto no encontrado');
-    }
-    const byId = new Map(found.map((p) => [p.id, p]));
-    return lines.map((l) => ({
-      ...byId.get(l.productId)!,
-      quantity: l.quantity,
-    }));
   }
 
   // Correos de una reserva que se confirmó al pagarse (ChargesService): al
