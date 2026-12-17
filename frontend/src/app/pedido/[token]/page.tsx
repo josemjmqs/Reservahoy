@@ -9,11 +9,16 @@ import { formatTime } from "@/lib/format";
 import { mapsUrl } from "@/lib/maps";
 import { productLine } from "@/lib/booking-products";
 import { formatPrice } from "@/lib/payments";
-import { OPEN_ORDER, type PublicOrder } from "@/lib/orders";
+import {
+  CUSTOMER_CANCELLABLE_ORDER,
+  OPEN_ORDER,
+  type PublicOrder,
+} from "@/lib/orders";
 
 // El enlace de un pedido de productos (docs/plan-productos.md, 3d), el que
 // llega en el correo: en qué va, qué pidió, dónde y cuándo retirarlo, y
-// cancelarlo mientras no lo haya retirado. Como /reserva/[token]
+// cancelarlo mientras esté recibido (CUSTOMER_CANCELLABLE_ORDER; listo, ya lo
+// prepararon: se habla con el negocio). Como /reserva/[token]
 
 // Lo que el cliente espera: que pase de recibido a listo y que lo retire. Un
 // pedido cancelado no sigue estos pasos
@@ -103,6 +108,7 @@ export default function ManageOrderPage({
 
   const { business } = order;
   const open = OPEN_ORDER.includes(order.status);
+  const cancellable = CUSTOMER_CANCELLABLE_ORDER.includes(order.status);
   const hours = business.hours ?? [];
 
   return (
@@ -182,7 +188,13 @@ export default function ManageOrderPage({
 
       {error && <p className="mt-3 text-sm text-red-600">{error}</p>}
 
-      {open && (
+      {open && !cancellable && !error && (
+        <p className="mt-3 text-sm text-gray-600">
+          Ya está listo: para cancelarlo, comunícate con el negocio.
+        </p>
+      )}
+
+      {cancellable && (
         <Button
           variant="danger"
           onClick={cancel}

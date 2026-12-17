@@ -219,7 +219,9 @@ test("el cliente sigue su pedido con el enlace: recibido, listo y retirado", asy
   await expect(status).toContainText("Listo para retirar");
   await expect(status).toContainText(/Desde el \p{L}+ \d{1,2} de \p{L}+ a las \d{2}:\d{2}\./u);
   await expect(steps(page).locator('[aria-current="step"]')).toHaveText("Listo");
-  await expect(page.getByRole("button", { name: "Cancelar pedido" })).toBeVisible();
+  // Listo, ya lo prepararon: para cancelarlo se habla con el negocio
+  await expect(page.getByRole("button", { name: "Cancelar pedido" })).toHaveCount(0);
+  await expect(page.getByText("Ya está listo: para cancelarlo, comunícate con el negocio.")).toBeVisible();
 
   // Retirado: ya no hay dónde ir ni qué cancelar
   await move(id, "PICKED_UP");
@@ -230,6 +232,7 @@ test("el cliente sigue su pedido con el enlace: recibido, listo y retirado", asy
   await expect(page.getByText("Se paga al retirar.")).toHaveCount(0);
   await expect(page.getByRole("heading", { name: "Dónde retirarlo" })).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Cancelar pedido" })).toHaveCount(0);
+  await expect(page.getByText(/^Ya está listo/)).toHaveCount(0);
   await expect(page.getByText("$34.970")).toBeVisible();
 });
 
@@ -261,16 +264,18 @@ test("el cliente cancela su pedido con el enlace y el negocio lo ve cancelado", 
   await expect(card(page, `Pedido Fran ${run}`)).toContainText("Cancelado");
 });
 
-test("el enlace dice si el negocio lo entregó mientras tanto, o si no existe", async ({ page }) => {
+test("el enlace dice si el negocio lo dejó listo mientras tanto, o si no existe", async ({ page }) => {
   const { id, token } = await order(`Pedido Gabi ${run}`);
   await page.goto(`/pedido/${token}`);
   await expect(page.getByRole("status")).toContainText("Recibido");
-  await move(id, "PICKED_UP");
+  await move(id, "READY");
 
   page.once("dialog", (d) => void d.accept());
   await page.getByRole("button", { name: "Cancelar pedido" }).click();
-  await expect(page.getByText("El pedido está retirado: no se puede marcar como cancelado")).toBeVisible();
-  await expect(page.getByRole("status")).toContainText("Retirado");
+  await expect(
+    page.getByText("El pedido ya está listo para retirar: para cancelarlo, comunícate con el negocio"),
+  ).toBeVisible();
+  await expect(page.getByRole("status")).toContainText("Listo para retirar");
   await expect(page.getByRole("button", { name: "Cancelar pedido" })).toHaveCount(0);
 
   await page.goto("/pedido/no-existe");

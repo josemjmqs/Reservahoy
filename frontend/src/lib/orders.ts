@@ -33,6 +33,11 @@ export const ORDER_FROM: Record<OrderStatus, readonly OrderStatus[]> = {
 // Los que el negocio todavía tiene que entregar
 export const OPEN_ORDER: readonly OrderStatus[] = ["NEW", "READY"];
 
+// Lo que el cliente cancela con su enlace (/pedido/[token]): solo uno
+// recibido; listo para retirar, habla con el negocio. Igual que en el backend
+// (orders/order-status.ts), lo revisa backend/src/shared-rules.spec.ts
+export const CUSTOMER_CANCELLABLE_ORDER: readonly OrderStatus[] = ["NEW"];
+
 export const canMoveOrder = (from: OrderStatus, to: OrderStatus) =>
   ORDER_FROM[to].includes(from);
 

@@ -66,9 +66,14 @@ import { productLine as panelProductLine } from '../../frontend/src/lib/booking-
 import {
   CLOSED_ORDERS_LIMIT as PANEL_CLOSED_ORDERS_LIMIT,
   OPEN_ORDER as PANEL_OPEN_ORDER,
+  CUSTOMER_CANCELLABLE_ORDER as PANEL_CUSTOMER_CANCELLABLE_ORDER,
   ORDER_FROM as PANEL_ORDER_FROM,
 } from '../../frontend/src/lib/orders';
-import { OPEN_ORDER, ORDER_FROM } from './orders/order-status';
+import {
+  CUSTOMER_CANCELLABLE_ORDER,
+  OPEN_ORDER,
+  ORDER_FROM,
+} from './orders/order-status';
 import { CLOSED_ORDERS_LIMIT } from './orders/orders.service';
 
 // Reglas que están dos veces, en el backend y en el panel: el panel avisa antes
@@ -142,6 +147,8 @@ describe('reglas repetidas en el frontend', () => {
   it('los botones de un pedido en el panel siguen los cambios de estado del backend', () => {
     expect(PANEL_ORDER_FROM).toEqual(ORDER_FROM);
     expect(PANEL_OPEN_ORDER).toEqual(OPEN_ORDER);
+    // "Cancelar pedido" de /pedido/[token]
+    expect(PANEL_CUSTOMER_CANCELLABLE_ORDER).toEqual(CUSTOMER_CANCELLABLE_ORDER);
     expect(PANEL_CLOSED_ORDERS_LIMIT).toBe(CLOSED_ORDERS_LIMIT);
   });
 

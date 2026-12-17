@@ -336,19 +336,34 @@ describe('PublicOrdersService.get', () => {
 });
 
 describe('PublicOrdersService.cancel', () => {
-  it('cancela uno recibido o listo y guarda cuándo', async () => {
-    for (const status of ['NEW', 'READY'] as const) {
-      const { id, manageToken } = await orders.create(
-        slug('main'),
-        dto(`cancel-${status}`),
-      );
-      await prisma.order.update({ where: { id }, data: { status } });
-      expect(await orders.cancel(manageToken)).toEqual({ status: 'CANCELLED' });
-      const saved = await prisma.order.findUniqueOrThrow({ where: { id } });
-      expect(saved.status).toBe('CANCELLED');
-      expect(saved.closedAt).toBeInstanceOf(Date);
-      expect(saved.cancelReason).toBeNull();
-    }
+  it('cancela uno recibido y guarda cuándo', async () => {
+    const { id, manageToken } = await orders.create(
+      slug('main'),
+      dto('cancel-new'),
+    );
+    expect(await orders.cancel(manageToken)).toEqual({ status: 'CANCELLED' });
+    const saved = await prisma.order.findUniqueOrThrow({ where: { id } });
+    expect(saved.status).toBe('CANCELLED');
+    expect(saved.closedAt).toBeInstanceOf(Date);
+    expect(saved.cancelReason).toBeNull();
+  });
+
+  it('uno listo para retirar responde 409 y dice que hable con el negocio', async () => {
+    const { id, manageToken } = await orders.create(
+      slug('main'),
+      dto('cancel-ready'),
+    );
+    await prisma.order.update({ where: { id }, data: { status: 'READY' } });
+    calls.length = 0;
+    await expect(orders.cancel(manageToken)).rejects.toThrow(
+      new ConflictException(
+        'El pedido ya está listo para retirar: para cancelarlo, comunícate con el negocio',
+      ),
+    );
+    expect(
+      (await prisma.order.findUniqueOrThrow({ where: { id } })).status,
+    ).toBe('READY');
+    expect(calls).toEqual([]);
   });
 
   it('uno ya cancelado o retirado responde 409, no cambia y no avisa otra vez', async () => {

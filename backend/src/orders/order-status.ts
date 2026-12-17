@@ -16,6 +16,11 @@ export const ORDER_FROM: Record<OrderStatus, readonly OrderStatus[]> = {
 // impide borrar los datos del cliente
 export const OPEN_ORDER: readonly OrderStatus[] = ['NEW', 'READY'];
 
+// Lo que el cliente cancela con su enlace: solo uno recibido. Listo para
+// retirar, el negocio ya lo preparó (o encargó lo que faltaba): para cancelarlo
+// habla con el negocio, que lo cancela desde el panel
+export const CUSTOMER_CANCELLABLE_ORDER: readonly OrderStatus[] = ['NEW'];
+
 export const canMoveOrder = (from: OrderStatus, to: OrderStatus) =>
   ORDER_FROM[to].includes(from);
 
