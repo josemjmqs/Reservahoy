@@ -62,9 +62,8 @@ const RENTALS: [string, number, number][] = [
 
 // Lo que se lleva con la cancha (docs/plan-productos.md): se arrienda, pero es
 // un producto y no un arriendo, porque no ocupa una cancha. nombre, precio y
-// descripción, todos en la categoría Implementos. El panel los muestra; la
-// página pública los deja sumar al arriendo solo en una demo, hasta que se
-// abran a todos los negocios (PR 2e-3 del plan)
+// descripción, todos en la categoría Implementos. El panel los muestra y la
+// página pública los deja sumar al arriendo
 const EXTRAS_CATEGORY = 'Implementos';
 const EXTRAS: [string, number, string][] = [
   ['Arriendo de pelota', 2000, 'Se entrega al llegar y se devuelve al terminar'],
