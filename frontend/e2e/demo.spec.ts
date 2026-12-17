@@ -126,6 +126,9 @@ test("cambiar de cuenta en la demo de canchas se queda en canchas, con recepció
   await expect(
     page.getByText(/lo que arriendas o vendes junto con la cancha/),
   ).toBeVisible();
+  await expect(
+    page.getByText("Aparecen en tu página y tus clientes los suman a su arriendo."),
+  ).toBeVisible();
 });
 
 test("la franja pasa a la demo de otro rubro con la misma cuenta", async ({
@@ -470,25 +473,6 @@ test("una categoría de productos llamada igual que una de servicios va aparte",
   await expect(main.getByText("Futbolito sintético")).toHaveCount(0);
   // Y sin errores en la consola
   expect(errors).toEqual([]);
-});
-
-test("un negocio que no es demo no muestra sus productos en la página pública", async ({
-  page,
-}) => {
-  // ejemplo-canchas (del seed, no es demo) tiene los mismos implementos: su
-  // página muestra solo los arriendos, sin botones de categoría
-  await page.goto("/ejemplo-canchas");
-  const main = page.locator("main");
-  await expect(
-    main.getByText("Futbolito sintético", { exact: true }),
-  ).toBeVisible();
-  await expect(
-    main.getByRole("button", { name: "Canchas", exact: true }),
-  ).toHaveCount(0);
-  await expect(
-    main.getByRole("button", { name: "Implementos", exact: true }),
-  ).toHaveCount(0);
-  await expect(main).not.toContainText("Arriendo de pelota");
 });
 
 test("la página pública de la demo deja probar la reserva sin guardarla", async ({
