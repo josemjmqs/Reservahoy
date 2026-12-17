@@ -215,7 +215,7 @@ test("la portada lleva a la página de ejemplo de cada rubro", async ({
   );
   // Dos categorías: Canchas, que parte abierta, con los tres arriendos
   // (futbolito en pasto sintético y en pasto natural, y fútbol 9), e
-  // Implementos, los productos, que en una demo se ven sin poder sumarlos
+  // Implementos, los productos, que en una demo se suman al arriendo
   const main = page.locator("main");
   const courts = main.getByRole("button", { name: "Canchas", exact: true });
   const extras = main.getByRole("button", { name: "Implementos", exact: true });
@@ -237,7 +237,7 @@ test("la portada lleva a la página de ejemplo de cada rubro", async ({
   ).toBeVisible();
   await expect(panel).toContainText("5 productos");
   await expect(panel).toContainText(
-    "Todavía no se pueden sumar a la reserva en línea: pídelos al llegar.",
+    "Súmalos a tu arriendo y los recibes en el recinto.",
   );
   for (const name of [
     "Arriendo de pelota",
@@ -249,8 +249,179 @@ test("la portada lleva a la página de ejemplo de cada rubro", async ({
     await expect(panel.getByText(name, { exact: true })).toBeVisible();
   }
   await expect(panel).toContainText("$2.000");
-  // Para ver: no se eligen
-  await expect(panel.getByRole("button")).toHaveCount(0);
+  // Cada uno con su "+"
+  await expect(
+    panel.getByRole("button", { name: /^Seleccionar / }),
+  ).toHaveCount(5);
+});
+
+test("en una demo los productos se suman con su cantidad y sin un arriendo no se sigue", async ({
+  page,
+}) => {
+  await page.goto("/demo-canchas");
+  const main = page.locator("main");
+  const extras = main.getByRole("button", { name: /^Implementos/ });
+  await extras.click();
+  const panel = main.locator("#category--Implementos");
+
+  // El "+" lo elige y pasa a la cantidad, con el foco en su "+"
+  await panel
+    .getByRole("button", { name: "Seleccionar Arriendo de pelota" })
+    .click();
+  const quantity = panel.getByRole("group", {
+    name: "Cantidad de Arriendo de pelota",
+  });
+  await expect(quantity).toContainText("1");
+  const more = quantity.getByRole("button", {
+    name: "Uno más de Arriendo de pelota",
+  });
+  await expect(more).toBeFocused();
+  await more.click();
+  await expect(quantity).toContainText("2");
+  await expect(panel).toContainText("2 × $2.000 = $4.000");
+  // El botón de la categoría cuenta las unidades
+  await expect(extras).toContainText("2 elegidos");
+
+  // Solo productos: el resumen de abajo dice que falta un arriendo y no
+  // ofrece horas
+  const bar = page.locator("[data-fixed-bottom]");
+  await expect(bar).toContainText("Arriendo de pelota × 2");
+  await expect(bar).toContainText("Elige al menos un arriendo para reservar.");
+  await expect(bar.getByRole("link", { name: "Ver horas" })).toHaveCount(0);
+  await expect(page.getByText("Día y hora")).toHaveCount(0);
+
+  // Con un arriendo se sigue, y los productos quedan elegidos: el total los suma
+  await main.getByRole("button", { name: "Canchas", exact: true }).click();
+  await main
+    .getByRole("button", { name: "Seleccionar Futbolito sintético" })
+    .click();
+  await expect(bar).toContainText(
+    "Futbolito sintético + Arriendo de pelota × 2",
+  );
+  await expect(bar).toContainText("$34.000");
+  await expect(bar.getByRole("link", { name: "Ver horas" })).toBeVisible();
+
+  // Se quitan desde el detalle de la barra
+  await bar.getByRole("button", { name: /^Lo que estás reservando/ }).click();
+  const details = page.locator("#booking-details");
+  await expect(details).toContainText("2 × $2.000 = $4.000");
+  await details
+    .getByRole("button", { name: "Quitar Arriendo de pelota" })
+    .click();
+  await expect(bar).not.toContainText("Arriendo de pelota");
+  await expect(bar).toContainText("$30.000");
+  await expect(extras).not.toContainText("elegido");
+  await page.keyboard.press("Escape");
+  await expect(details).toHaveCount(0);
+
+  // En la tarjeta, el "−" con uno lo quita y el foco vuelve al "+"
+  await extras.click();
+  await panel
+    .getByRole("button", { name: "Seleccionar Arriendo de petos" })
+    .click();
+  await panel.getByRole("button", { name: "Quitar Arriendo de petos" }).click();
+  await expect(
+    panel.getByRole("button", { name: "Seleccionar Arriendo de petos" }),
+  ).toBeFocused();
+  await expect(bar).not.toContainText("Arriendo de petos");
+});
+
+test("en una demo los productos llegan a sus máximos y muestran sus subcategorías", async ({
+  page,
+}) => {
+  // Once productos distintos en la demo de canchas (el máximo por reserva es
+  // 10), en Implementos y en dos subcategorías de Bebidas, más uno de Bebidas
+  // sin subcategoría (va en "Otros", como un servicio)
+  await page.route("**/api/public/demo-canchas", async (route) => {
+    const response = await route.fetch();
+    const business = await response.json();
+    const extra = (i: number, category: string, subcategories: string[]) => ({
+      ...business.products[0],
+      id: `${business.products[0].id}-${i}`,
+      name: `Bebida ${i}`,
+      price: 1000,
+      description: null,
+      imageUrl: null,
+      category,
+      subcategories,
+    });
+    await route.fulfill({
+      response,
+      json: {
+        ...business,
+        products: [
+          ...business.products,
+          extra(1, "Bebidas", ["Frías"]),
+          extra(2, "Bebidas", ["Frías"]),
+          extra(3, "Bebidas", ["Calientes"]),
+          extra(4, "Bebidas", ["Calientes"]),
+          extra(5, "Bebidas", ["Calientes"]),
+          extra(6, "Bebidas", []),
+        ],
+      },
+    });
+  });
+  await page.goto("/demo-canchas");
+  const main = page.locator("main");
+
+  // Bebidas, con sus subcategorías como botones y el camino encima
+  const drinks = main.getByRole("button", { name: /^Bebidas/ });
+  await drinks.click();
+  const panel = main.locator("#category--Bebidas");
+  await expect(panel).toContainText("6 productos");
+  for (const name of ["Frías", "Calientes", "Otros"])
+    await expect(
+      panel.getByRole("button", { name, exact: true }),
+    ).toBeVisible();
+  await panel.getByRole("button", { name: "Calientes", exact: true }).click();
+  for (const i of [3, 4, 5])
+    await panel.getByRole("button", { name: `Seleccionar Bebida ${i}` }).click();
+  await expect(
+    panel.getByRole("button", { name: /^Calientes/ }),
+  ).toContainText("3 elegidos");
+  await expect(drinks).toContainText("3 elegidos");
+  await panel.getByRole("button", { name: /^Frías/ }).click();
+  for (const i of [1, 2])
+    await panel.getByRole("button", { name: `Seleccionar Bebida ${i}` }).click();
+  await panel.getByRole("button", { name: /^Otros/ }).click();
+  await panel.getByRole("button", { name: "Seleccionar Bebida 6" }).click();
+
+  // Cuatro de Implementos completan diez: el quinto no se suma y dice por qué
+  const extras = main.getByRole("button", { name: /^Implementos/ });
+  await extras.click();
+  const implementos = main.locator("#category--Implementos");
+  for (const name of [
+    "Arriendo de pelota",
+    "Arriendo de petos",
+    "Arriendo de canilleras",
+    "Arriendo de guantes de arquero",
+  ])
+    await implementos
+      .getByRole("button", { name: `Seleccionar ${name}` })
+      .click();
+  const last = implementos.getByRole("button", {
+    name: "Seleccionar Pelota de fútbol",
+  });
+  await last.click();
+  await expect(implementos).toContainText(
+    "Ya elegiste el máximo de productos distintos por reserva.",
+  );
+  await expect(
+    implementos.getByRole("group", { name: "Cantidad de Pelota de fútbol" }),
+  ).toHaveCount(0);
+
+  // Hasta 20 de cada uno: ahí el "+" ya no suma
+  const more = implementos.getByRole("button", {
+    name: "Uno más de Arriendo de pelota",
+  });
+  for (let i = 1; i < 21; i++) await more.click();
+  const quantity = implementos.getByRole("group", {
+    name: "Cantidad de Arriendo de pelota",
+  });
+  await expect(quantity).toContainText("20");
+  await expect(more).toHaveAttribute("aria-disabled", "true");
+  await expect(implementos).toContainText("Máximo 20 por reserva.");
+  await expect(implementos).toContainText("20 × $2.000 = $40.000");
 });
 
 test("una categoría de productos llamada igual que una de servicios va aparte", async ({
