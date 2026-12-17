@@ -7,7 +7,7 @@ export const metadata = { title: 'Política de privacidad' };
 export default function PrivacyPage() {
   const contact = <a href={`mailto:${CONTACT_EMAIL}`}>{CONTACT_EMAIL}</a>;
   return (
-    <LegalPage title="Política de privacidad" updated="15 de diciembre de 2026">
+    <LegalPage title="Política de privacidad" updated="17 de diciembre de 2026">
       <p>
         Reservahoy es una plataforma que permite a negocios recibir reservas
         online. Esta política explica qué datos personales se tratan, para qué,
@@ -42,7 +42,8 @@ export default function PrivacyPage() {
         <li>
           <strong>Clientes que reservan:</strong> nombre, correo, teléfono
           (opcional), notas que escribas al reservar (opcional) y los datos de
-          la reserva (servicios, profesional, día, hora y estado). Si el negocio
+          la reserva (servicios, productos que sumes con su cantidad y
+          precio, profesional, día, hora y estado). Si el negocio
           te avisa que tu servicio está listo, el correo puede incluir fotos que
           el negocio adjunta; esas fotos se envían y no se guardan en
           Reservahoy.
@@ -60,8 +61,8 @@ export default function PrivacyPage() {
           (guardada con un cifrado irreversible), el nombre con que cada
           profesional aparece en la página pública, sus horarios y bloqueos, y
           los datos del negocio: nombre, teléfono, dirección, usuario de
-          Instagram, color, logo, fotos de los servicios y, en un negocio de
-          canchas, fotos de las canchas. El logo y esas fotos son públicos,
+          Instagram, color, logo, fotos de los servicios y de los productos y,
+          en un negocio de canchas, fotos de las canchas. El logo y esas fotos son públicos,
           porque se muestran en la página del negocio.
         </li>
         <li>
@@ -147,7 +148,8 @@ export default function PrivacyPage() {
         </li>
         <li>
           Cloudflare: dominio, reenvío del correo de contacto, almacenamiento
-          del logo, las fotos de los servicios y de las canchas, y de los
+          del logo, las fotos de los servicios, de los productos y de las
+          canchas, y de los
           respaldos cifrados.
         </li>
         <li>
