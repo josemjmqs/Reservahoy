@@ -1,4 +1,6 @@
 import { BanIcon, CheckIcon, ClockIcon } from "@/components/icons";
+import { productLine, type BookingProductLine } from "@/lib/booking-products";
+import { formatPrice } from "@/lib/payments";
 
 // El comprobante de una reserva en la página pública (la confirmación de
 // /[slug] y /pago): arriba el día y la hora en grande, lo que el cliente
@@ -85,4 +87,33 @@ export function BookingReceipt({
       )}
     </div>
   );
+}
+
+// Las filas de los productos sumados a la reserva ("Arriendo de pelota × 2",
+// $4.000), con los precios de cuando se reservó, y el total de todo
+// (servicios y productos). Sin total (null) si un servicio no tiene precio:
+// no se sabe. Sin productos no hay filas: el comprobante queda como antes
+export function productRows(
+  products: BookingProductLine[] | undefined,
+  total: number | null | undefined,
+): { label: string; value: React.ReactNode }[] {
+  if (!products?.length) return [];
+  return [
+    ...products.map((p) => ({
+      label: productLine(p),
+      value: (
+        <span className="tabular-nums">
+          {formatPrice(p.unitPrice * p.quantity)}
+        </span>
+      ),
+    })),
+    ...(typeof total === "number"
+      ? [
+          {
+            label: "Total",
+            value: <span className="tabular-nums">{formatPrice(total)}</span>,
+          },
+        ]
+      : []),
+  ];
 }
