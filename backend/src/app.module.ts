@@ -41,10 +41,12 @@ import { ExportModule } from './export/export.module';
     AuthModule,
     ServicesModule,
     ProductsModule,
-    OrdersModule,
     WorkingHoursModule,
     AvailabilityModule,
     BookingsModule,
+    // Después de AvailabilityModule: GET /public/:slug/availability va antes
+    // que GET /public/orders/:token (un negocio con slug "orders")
+    OrdersModule,
     AgendaModule,
     MembersModule,
     TimeBlocksModule,
