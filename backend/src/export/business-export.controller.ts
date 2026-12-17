@@ -32,4 +32,9 @@ export class BusinessExportController {
   async bookings(@Request() req: AuthenticatedRequest) {
     return download(await this.exports.bookings(req.user.userId));
   }
+
+  @Get('orders.csv')
+  async orders(@Request() req: AuthenticatedRequest) {
+    return download(await this.exports.orders(req.user.userId));
+  }
 }

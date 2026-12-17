@@ -1,8 +1,9 @@
 import { Injectable } from '@nestjs/common';
-import { BookingStatus, PaymentStatus } from '@prisma/client';
+import { BookingStatus, OrderStatus, PaymentStatus } from '@prisma/client';
 import { DateTime } from 'luxon';
 import { assertOwner, getMembership } from '../auth/membership';
 import { isErasedEmail } from '../customers/erased';
+import { orderTotal } from '../orders/order-total';
 import { PrismaService } from '../prisma/prisma.service';
 import { toCsv } from './csv';
 
@@ -28,6 +29,13 @@ const PAYMENT_STATUS: Record<PaymentStatus, string> = {
   UNMATCHED: 'Pagado sin hora',
   REFUNDED: 'Devuelto',
   CHARGED_BACK: 'Contracargo',
+};
+
+const ORDER_STATUS: Record<OrderStatus, string> = {
+  NEW: 'Recibido',
+  READY: 'Listo para retirar',
+  PICKED_UP: 'Retirado',
+  CANCELLED: 'Cancelado',
 };
 
 export type CsvFile = { filename: string; csv: string };
@@ -162,6 +170,70 @@ export class BusinessExportService {
     );
     return {
       filename: this.filename('reservas', business.slug, business.timezone),
+      csv,
+    };
+  }
+
+  // Los pedidos de productos (docs/plan-productos.md, 3c), del más antiguo al
+  // más nuevo, con el precio de cuando se pidieron
+  async orders(userId: string): Promise<CsvFile> {
+    const business = await this.business(userId);
+    const stamp = (d: Date | null) =>
+      d &&
+      DateTime.fromJSDate(d)
+        .setZone(business.timezone)
+        .toFormat('yyyy-MM-dd HH:mm');
+    const orders = await this.prisma.order.findMany({
+      where: { businessId: business.id },
+      orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+      select: {
+        status: true,
+        notes: true,
+        createdAt: true,
+        readyAt: true,
+        closedAt: true,
+        cancelReason: true,
+        customer: { select: { name: true, email: true, phone: true } },
+        items: {
+          orderBy: { position: 'asc' },
+          select: {
+            quantity: true,
+            unitPrice: true,
+            product: { select: { name: true } },
+          },
+        },
+      },
+    });
+    const csv = toCsv(
+      [
+        'Pedido el',
+        'Productos',
+        'Total',
+        'Estado',
+        'Cliente',
+        'Correo',
+        'Teléfono',
+        'Notas',
+        'Listo el',
+        'Cerrado el',
+        'Motivo de cancelación',
+      ],
+      orders.map((o) => [
+        stamp(o.createdAt),
+        o.items.map((l) => `${l.quantity} × ${l.product.name}`).join(' + '),
+        orderTotal(o.items),
+        ORDER_STATUS[o.status],
+        o.customer.name,
+        isErasedEmail(o.customer.email) ? null : o.customer.email,
+        o.customer.phone,
+        o.notes,
+        stamp(o.readyAt),
+        stamp(o.closedAt),
+        o.cancelReason,
+      ]),
+    );
+    return {
+      filename: this.filename('pedidos', business.slug, business.timezone),
       csv,
     };
   }
