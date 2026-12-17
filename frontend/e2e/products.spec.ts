@@ -78,8 +78,10 @@ test("Productos va dentro de Servicios y muestra el catálogo del seed por categ
   await expect(
     page.getByRole("link", { name: "Servicios", exact: true }).first(),
   ).toHaveAttribute("aria-current", "page");
-  // Avisa que todavía no se ven en la página pública
-  await expect(page.getByText("Por ahora no aparecen en tu página")).toBeVisible();
+  // Avisa que se ven en la página pública y se suman a una reserva
+  await expect(
+    page.getByText("Aparecen en tu página y tus clientes los suman a su reserva."),
+  ).toBeVisible();
 
   // Del seed: agrupados con su camino y cuántos trae cada grupo
   const pelo = page.locator("section").filter({

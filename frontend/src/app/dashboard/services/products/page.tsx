@@ -366,15 +366,12 @@ export default function ProductsPage() {
         )}
       </div>
 
-      {/* Hasta el PR 2 del plan los clientes no los ven: se avisa para que
-          nadie los cargue esperando venderlos ya */}
+      {/* Qué son y cómo los piden tus clientes: sumados a una reserva (los
+          pedidos de solo productos son el PR 3 de docs/plan-productos.md) */}
       {!ordering && (
         <p className="mb-4 rounded-card border border-accent/20 bg-accent-soft p-3 text-sm text-ink">
           {v.productsIntro}{" "}
-          <strong className="font-semibold">
-            Por ahora no aparecen en tu página:
-          </strong>{" "}
-          muy pronto tus clientes podrán pedirlos.
+          <strong className="font-semibold">{v.productsInBooking}</strong>
         </p>
       )}
 

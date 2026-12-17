@@ -51,7 +51,7 @@ const prisma = new PrismaClient();
 
 // Productos para probar el catálogo (docs/plan-productos.md). Solo en este
 // negocio local: no van en demo-business.mts, que también arma la demo de
-// producción, hasta que los clientes puedan pedirlos
+// producción
 const PRODUCTS = [
   {
     name: 'Shampoo sin sulfatos',

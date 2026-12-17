@@ -596,7 +596,7 @@ test("el pago mínimo de Mercado Pago: sube el abono, o se paga en el local si c
 });
 
 // docs/plan-productos.md, PR 2b: los productos de una reserva suman al total y
-// al abono (la página pública todavía no deja elegirlos: se reserva por la API)
+// al abono (por la API; en la página pública, la prueba que sigue)
 test("con productos: el total y el abono los suman por su cantidad", async () => {
   test.skip(!charging, "el negocio no quedó cobrando (primera prueba)");
   const product = await owner.post("/products", {
@@ -625,4 +625,36 @@ test("con productos: el total y el abono los suman por su cantidad", async () =>
   const checkout = await (await fetch(payment.checkoutUrl)).text();
   expect(checkout).toContain("Total: <strong>$11.394</strong>");
   expect(checkout).not.toContain("Filtro");
+});
+
+// docs/plan-productos.md, 2e-3: en la página pública el cliente suma el
+// producto de la prueba anterior, ve el abono con él, paga y /pago lo muestra
+test("en la página pública con productos: el abono los suma y /pago los muestra", async ({
+  page,
+}) => {
+  test.skip(!charging, "el negocio no quedó cobrando (primera prueba)");
+  await openSlots(page, { slug, category: [], service: "Corte", date });
+  // El filtro (sin categoría) va en "Productos", después de los servicios
+  await page.getByRole("button", { name: /^Productos/ }).click();
+  await page.getByRole("button", { name: "Seleccionar Filtro" }).click();
+  await page.getByRole("button", { name: "Uno más de Filtro" }).click();
+  await slotButtons(page).first().click();
+
+  // Corte $20.000 + 2 × $8.990 = $37.980; el 30 % = $11.394
+  const summary = page.locator("form dl");
+  await expect(summary).toContainText("Ahora, con Mercado Pago$11.394");
+  await expect(summary).toContainText("En el local$26.586");
+  await page.getByLabel("Nombre").fill("Clienta Productos");
+  await page.getByLabel("Correo").fill(`productos-web-${run}@test.local`);
+  await page.getByRole("button", { name: "Pagar $11.394 y reservar" }).click();
+
+  await page.waitForURL(`${FAKE_MP}/checkout/**`);
+  await page.getByRole("button", { name: "Pagar", exact: true }).click();
+  await expect(
+    page.getByRole("heading", { name: "¡Reserva confirmada!" }),
+  ).toBeVisible();
+  const receipt = page.locator("main dl");
+  await expect(receipt).toContainText("Filtro × 2$17.980");
+  await expect(receipt).toContainText("Total$37.980");
+  await expect(receipt).toContainText("Pagaste$11.394");
 });

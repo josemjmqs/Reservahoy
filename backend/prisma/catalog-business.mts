@@ -281,6 +281,38 @@ const GROUPS: { path: string[]; services: Row[] }[] = [
 
 // Fotos de los cortes del seed (frontend/public/seed/cortes, créditos en
 // demo-business.mts): se ven en local con R2_PUBLIC_URL=http://localhost:3001
+// Productos (docs/plan-productos.md, 2e-3) que los clientes suman a su
+// reserva: después de las categorías de servicios, con subcategorías a dos
+// niveles, uno con servicios propios y subcategorías a la vez (en la página
+// pública van en "Otros") y uno sin categoría (en "Productos"). camino,
+// nombre, precio y descripción (opcional)
+const PRODUCTS: [string[], string, number, string?][] = [
+  [
+    ['Cuidado en casa', 'Rostro'],
+    'Limpiador facial',
+    14990,
+    '150 ml. Piel mixta a grasa',
+  ],
+  [['Cuidado en casa', 'Rostro'], 'Sérum de vitamina C', 24990, '30 ml'],
+  [['Cuidado en casa', 'Rostro'], 'Protector solar FPS 50', 18990],
+  [['Cuidado en casa', 'Cuerpo'], 'Crema reafirmante', 21990, '200 ml'],
+  [['Cuidado en casa', 'Cuerpo', 'Exfoliantes'], 'Exfoliante de café', 12990],
+  [['Cuidado en casa'], 'Neceser de viaje', 9990, 'Con frascos de 50 ml'],
+  [
+    ['Cuidado de uñas'],
+    'Esmalte semipermanente',
+    7990,
+    'Colores de temporada',
+  ],
+  [['Cuidado de uñas'], 'Aceite de cutículas', 5990],
+  [
+    [],
+    'Tarjeta de regalo',
+    20000,
+    'Para cualquier servicio del centro',
+  ],
+];
+
 const PHOTOS: Record<string, string> = {
   'Corte bob': 'bob',
   'Corte en capas': 'capas',
@@ -351,6 +383,21 @@ export async function createCatalogBusiness(prisma: PrismaClient) {
       });
     }
   }
+
+  await prisma.product.createMany({
+    data: PRODUCTS.map(([path, name, price, description], i) => {
+      const [category = null, ...subcategories] = path;
+      return {
+        name,
+        price,
+        description,
+        category,
+        subcategories,
+        businessId,
+        position: i,
+      };
+    }),
+  });
 
   // Lunes a sábado 10:00–19:00 con almuerzo de 14:00 a 15:00
   for (const memberId of memberIds) {

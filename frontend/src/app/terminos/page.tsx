@@ -13,7 +13,7 @@ export const metadata = { title: 'Términos de uso' };
 
 export default function TermsPage() {
   return (
-    <LegalPage title="Términos de uso" updated="15 de diciembre de 2026">
+    <LegalPage title="Términos de uso" updated="17 de diciembre de 2026">
       <p>
         Reservahoy es operado por {OPERATOR_NAME}, persona natural (en estos
         términos, &quot;Reservahoy&quot;). Al usar Reservahoy aceptas estos
@@ -73,7 +73,8 @@ export default function TermsPage() {
         </li>
         <li>
           <strong>Datos y personas:</strong> nombre, correo, teléfono, notas y
-          reservas de tus clientes, las fotos que adjuntes al avisar que un
+          reservas de tus clientes (con los productos que suman a ellas, su
+          cantidad y su precio), las fotos que adjuntes al avisar que un
           servicio está listo, el pago de cada reserva si cobras al reservar
           (monto, estado, devoluciones y la política de devolución que aceptó
           el cliente), y los datos de los miembros de tu equipo.
@@ -127,13 +128,16 @@ export default function TermsPage() {
       <p>
         Las reservas son un acuerdo entre el cliente y el negocio. Reservahoy
         no garantiza que el servicio se preste. Cada negocio define sus propias
-        políticas de atención y cancelación.
+        políticas de atención y cancelación. Los productos que un cliente suma
+        a su reserva los entrega el negocio, que responde por ellos y por su
+        precio.
       </p>
 
       <h2 id="pagos">Pagos al reservar</h2>
       <p>
         Un negocio puede conectar su propia cuenta de Mercado Pago para que sus
-        clientes paguen un abono o el total al reservar. En ese caso:
+        clientes paguen un abono o el total al reservar, calculado sobre los
+        servicios y los productos de la reserva. En ese caso:
       </p>
       <ul>
         <li>
