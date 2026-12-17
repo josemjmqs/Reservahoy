@@ -2,6 +2,8 @@ import { readdirSync, readFileSync } from "fs";
 import { join } from "path";
 import {
   closeDb,
+  createOrder,
+  deleteOrders,
   deleteProduct,
   deletePushSubscriptionsByEmail,
   deleteSupportRequestsByEmail,
@@ -54,6 +56,7 @@ interface Ids {
   member: string;
   service: string;
   product: string;
+  order: string; // un pedido recibido (NEW), con `product`
   booking: string;
   bookingDate: string; // el día de `booking`, en la zona del negocio
   block: string; // bloqueo de todo el negocio
@@ -353,6 +356,28 @@ const PANEL_ROUTES: Record<
     other: 404,
     staff: 403,
     reception: 403,
+  },
+  "GET /orders": {
+    call: (c) => c.get("/orders"),
+    other: async (res, a) => {
+      const ids = (await res.json()).map((o: { id: string }) => o.id);
+      expect(ids).not.toContain(a.order);
+    },
+    staff: 403, // los pedidos no son de ningún profesional
+    reception: async (res, a) => {
+      const ids = (await res.json()).map((o: { id: string }) => o.id);
+      expect(ids).toContain(a.order);
+    },
+  },
+  "PATCH /orders/:id/status": {
+    call: (c, a) =>
+      c.patch(`/orders/${a.order}/status`, { data: { status: "READY" } }),
+    other: 404,
+    staff: 403,
+    // El pedido propio de la prueba (forReception.order)
+    reception: async (res, a) => {
+      expect(await res.json()).toMatchObject({ id: a.order, status: "READY" });
+    },
   },
   "GET /members": {
     call: (c) => c.get("/members"),
@@ -829,6 +854,10 @@ test.beforeAll(async () => {
   a.customerEmail =
     forReception.customerEmail = `e2e-recepcion-${run}@test.local`;
   a.customerPhone = forReception.customerPhone = customerPhone;
+  // Pedidos de ese cliente: uno que nadie más que la dueña puede cambiar y
+  // otro para recepción
+  a.order = await createOrder(a.product, a.customer);
+  forReception.order = await createOrder(a.product, a.customer);
   forReception.block = (
     await (
       await ownerA.post("/time-blocks", {
@@ -859,6 +888,7 @@ test.afterAll(async () => {
       }
     }
   }
+  await deleteOrders([a.order, forReception.order].filter(Boolean));
   if (a.product) await deleteProduct(a.product);
   // PATCH /settings del profesional cambió sus propios avisos: se restauran
   await staffA?.patch("/settings", { data: { newBookings: "OWN" } });
@@ -902,6 +932,7 @@ for (const [route, { call }] of Object.entries(PANEL_ROUTES)) {
       member: "x",
       service: "x",
       product: "x",
+      order: "x",
       booking: "x",
       bookingDate: "2032-01-01",
       block: "x",
@@ -965,6 +996,12 @@ test("los datos del negocio A siguen intactos", async () => {
   expect(
     products.find((p: { id: string }) => p.id === a.product),
   ).toMatchObject({ name: `Producto e2e ${run}`, active: true, price: 8990 });
+  // Ni el otro negocio ni el profesional cambiaron su pedido
+  const orders = await (await ownerA.get("/orders")).json();
+  expect(orders.find((o: { id: string }) => o.id === a.order)).toMatchObject({
+    status: "NEW",
+    total: 8990,
+  });
   const members = await (await ownerA.get("/members")).json();
   expect(members.find((m: { id: string }) => m.id === a.member).active).toBe(
     true,

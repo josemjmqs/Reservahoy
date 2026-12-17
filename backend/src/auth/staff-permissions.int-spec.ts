@@ -9,6 +9,7 @@ import type {
   NotificationsService,
 } from '../notifications/notifications.service';
 import type { PrismaService } from '../prisma/prisma.service';
+import { OrdersService } from '../orders/orders.service';
 import { noPush } from '../push/testing';
 import { ProductsService } from '../products/products.service';
 import { ServicesService } from '../services/services.service';
@@ -44,6 +45,7 @@ const hours = new WorkingHoursService(db);
 const blocks = new TimeBlocksService(db);
 const services = new ServicesService(db, storage);
 const products = new ProductsService(db, storage);
+const orders = new OrdersService(db);
 const members = new MembersService(db, storage);
 const settings = new SettingsService(db);
 const bookings = new BookingsService(
@@ -167,6 +169,7 @@ beforeAll(async () => {
 
 afterAll(async () => {
   await prisma.booking.deleteMany({ where: { businessId } });
+  await prisma.order.deleteMany({ where: { businessId } });
   await prisma.customer.deleteMany({ where: { businessId } });
   await prisma.timeBlock.deleteMany({ where: { businessId } });
   await prisma.workingHours.deleteMany({ where: { member: { businessId } } });
@@ -433,6 +436,43 @@ describe('productos para un profesional', () => {
       price: 15000,
     });
     expect(created.businessId).toBe(businessId);
+  });
+});
+
+// Los pedidos no son de ningún profesional (docs/plan-productos.md): los
+// manejan dueños y recepción
+describe('pedidos para un profesional', () => {
+  let orderId: string;
+  beforeAll(async () => {
+    const customer = await prisma.customer.findFirstOrThrow({
+      where: { businessId },
+    });
+    orderId = (
+      await prisma.order.create({
+        data: {
+          businessId,
+          customerId: customer.id,
+          items: {
+            create: [{ productId, position: 0, quantity: 1, unitPrice: 8990 }],
+          },
+        },
+      })
+    ).id;
+  });
+
+  it('no los ve ni los cambia (403), y nada se guarda', async () => {
+    await forbidden(orders.list(anaUserId));
+    await forbidden(orders.list(anaUserId, 'PICKED_UP'));
+    for (const status of ['READY', 'PICKED_UP', 'CANCELLED'] as const) {
+      await forbidden(orders.updateStatus(anaUserId, orderId, { status }));
+    }
+    expect(
+      await prisma.order.findUniqueOrThrow({ where: { id: orderId } }),
+    ).toMatchObject({ status: 'NEW', readyAt: null, closedAt: null });
+  });
+
+  it('el dueño sí los ve', async () => {
+    expect(ids(await orders.list(ownerUserId))).toEqual([orderId]);
   });
 });
 

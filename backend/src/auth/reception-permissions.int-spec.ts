@@ -12,6 +12,7 @@ import type {
   NotificationsService,
 } from '../notifications/notifications.service';
 import type { PrismaService } from '../prisma/prisma.service';
+import { OrdersService } from '../orders/orders.service';
 import { noPush } from '../push/testing';
 import { ProductsService } from '../products/products.service';
 import { ServicesService } from '../services/services.service';
@@ -47,6 +48,7 @@ const hours = new WorkingHoursService(db);
 const blocks = new TimeBlocksService(db);
 const services = new ServicesService(db, storage);
 const products = new ProductsService(db, storage);
+const orders = new OrdersService(db);
 const members = new MembersService(db, storage);
 const settings = new SettingsService(db);
 const bookings = new BookingsService(
@@ -179,6 +181,7 @@ beforeAll(async () => {
 
 afterAll(async () => {
   await prisma.booking.deleteMany({ where: { businessId } });
+  await prisma.order.deleteMany({ where: { businessId } });
   await prisma.customer.deleteMany({ where: { businessId } });
   await prisma.timeBlock.deleteMany({ where: { businessId } });
   await prisma.workingHours.deleteMany({ where: { member: { businessId } } });
@@ -293,6 +296,39 @@ describe('ajustes de recepción', () => {
     expect((await settings.get(ritaUserId)).newBookings).toBe('ALL');
     await settings.update(ritaUserId, 'NONE');
     expect((await settings.get(ritaUserId)).newBookings).toBe('NONE');
+  });
+});
+
+// Los pedidos los atiende el mostrador (docs/plan-productos.md): permiso
+// `orders`
+describe('pedidos de recepción', () => {
+  let orderId: string;
+  beforeAll(async () => {
+    const customer = await prisma.customer.findFirstOrThrow({
+      where: { businessId },
+    });
+    orderId = (
+      await prisma.order.create({
+        data: {
+          businessId,
+          customerId: customer.id,
+          items: {
+            create: [{ productId, position: 0, quantity: 2, unitPrice: 1000 }],
+          },
+        },
+      })
+    ).id;
+  });
+
+  it('ve los pedidos del negocio y los lleva hasta retirado', async () => {
+    expect(ids(await orders.list(ritaUserId))).toEqual([orderId]);
+    for (const status of ['READY', 'NEW', 'READY', 'PICKED_UP'] as const) {
+      expect(
+        await orders.updateStatus(ritaUserId, orderId, { status }),
+      ).toMatchObject({ id: orderId, status });
+    }
+    expect(ids(await orders.list(ritaUserId, 'PICKED_UP'))).toEqual([orderId]);
+    expect(await orders.list(ritaUserId)).toEqual([]);
   });
 });
 

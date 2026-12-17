@@ -5,6 +5,7 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { assertOwner, getMembership } from '../auth/membership';
+import { OPEN_ORDER } from '../orders/order-status';
 import { PrismaService } from '../prisma/prisma.service';
 import { ERASED_NAME, erasedEmail, isErasedEmail } from './erased';
 import { MIN_PHONE_DIGITS, phoneKey } from './phone';
@@ -112,9 +113,10 @@ export class CustomersService {
     }));
   }
 
-  // Borra los datos del cliente y conserva sus reservas y pagos sin ellos: el
-  // nombre queda ERASED_NAME, el correo uno que no recibe (erasedEmail), sin
-  // teléfono, y se borran las notas de sus reservas. Con reservas por venir
+  // Borra los datos del cliente y conserva sus reservas, pedidos y pagos sin
+  // ellos: el nombre queda ERASED_NAME, el correo uno que no recibe
+  // (erasedEmail), sin teléfono, y se borran las notas de sus reservas y
+  // pedidos. Con reservas por venir o pedidos sin retirar (NEW o READY)
   // responde 409: primero se cancelan, así se le avisa. Repetirlo no cambia
   // nada. Si vuelve a reservar con su correo, queda como un cliente nuevo
   async erase(userId: string, customerId: string) {
@@ -146,6 +148,15 @@ export class CustomersService {
           'Tiene reservas por venir: cancélalas antes de borrar sus datos (así se le avisa)',
         );
       }
+      // Un pedido sin retirar, igual: el negocio todavía tiene que avisarle
+      const openOrders = await tx.order.count({
+        where: { customerId, status: { in: [...OPEN_ORDER] } },
+      });
+      if (openOrders > 0) {
+        throw new ConflictException(
+          'Tiene pedidos sin retirar: márcalos como retirados o cancélalos antes de borrar sus datos',
+        );
+      }
       await tx.customer.update({
         where: { id: customerId },
         data: {
@@ -155,6 +166,10 @@ export class CustomersService {
         },
       });
       await tx.booking.updateMany({
+        where: { customerId, notes: { not: null } },
+        data: { notes: null },
+      });
+      await tx.order.updateMany({
         where: { customerId, notes: { not: null } },
         data: { notes: null },
       });

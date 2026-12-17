@@ -358,6 +358,86 @@ describe('CustomersService.erase', () => {
     });
   });
 
+  // Pedidos de productos (docs/plan-productos.md, PR 3a-1)
+  const order = async (
+    customerId: string,
+    status: 'NEW' | 'READY' | 'PICKED_UP' | 'CANCELLED',
+  ) => {
+    const product = await prisma.product.create({
+      data: { name: 'Filtro', price: 8990, businessId },
+    });
+    return prisma.order.create({
+      data: {
+        status,
+        notes: 'Lo retira mi hermano',
+        businessId,
+        customerId,
+        items: {
+          create: [
+            {
+              productId: product.id,
+              position: 0,
+              quantity: 1,
+              unitPrice: 8990,
+            },
+          ],
+        },
+      },
+    });
+  };
+
+  it('con un pedido sin retirar (recibido o listo) responde 409 y no cambia nada', async () => {
+    for (const status of ['NEW', 'READY'] as const) {
+      const c = await customer(`open-order-${status}`);
+      const open = await order(c.id, status);
+      await expect(customers.erase(users.owner, c.id)).rejects.toThrow(
+        new ConflictException(
+          'Tiene pedidos sin retirar: márcalos como retirados o cancélalos antes de borrar sus datos',
+        ),
+      );
+      expect(
+        await prisma.customer.findUnique({
+          where: { id: c.id },
+          select: { name: true, phone: true },
+        }),
+      ).toEqual({ name: c.name, phone: c.phone });
+      expect(
+        (await prisma.order.findUnique({ where: { id: open.id } }))?.notes,
+      ).toBe('Lo retira mi hermano');
+    }
+  });
+
+  it('con pedidos retirados o cancelados, los conserva sin sus notas', async () => {
+    const c = await customer('closed-orders');
+    const picked = await order(c.id, 'PICKED_UP');
+    const cancelled = await order(c.id, 'CANCELLED');
+    const other = await customer('closed-orders-other');
+    const untouched = await order(other.id, 'PICKED_UP');
+    await expect(customers.erase(users.owner, c.id)).resolves.toMatchObject({
+      name: ERASED_NAME,
+    });
+    const kept = await prisma.order.findMany({
+      where: { customerId: c.id },
+      select: { id: true, notes: true, status: true },
+    });
+    expect(kept).toHaveLength(2);
+    expect(kept).toEqual(
+      expect.arrayContaining([
+        { id: picked.id, notes: null, status: 'PICKED_UP' },
+        { id: cancelled.id, notes: null, status: 'CANCELLED' },
+      ]),
+    );
+    expect(
+      await prisma.orderItem.count({
+        where: { orderId: { in: [picked.id, cancelled.id] } },
+      }),
+    ).toBe(2);
+    // Los de otro cliente quedan igual
+    expect(
+      (await prisma.order.findUnique({ where: { id: untouched.id } }))?.notes,
+    ).toBe('Lo retira mi hermano');
+  });
+
   it('un cliente de otro negocio responde 404', async () => {
     const c = await customer('other-erase', otherBusinessId);
     await expect(customers.erase(users.owner, c.id)).rejects.toThrow(

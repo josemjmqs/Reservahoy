@@ -10,6 +10,7 @@ import { HealthController } from './health/health.controller';
 import { AuthModule } from './auth/auth.module';
 import { ServicesModule } from './services/services.module';
 import { ProductsModule } from './products/products.module';
+import { OrdersModule } from './orders/orders.module';
 import { WorkingHoursModule } from './working-hours/working-hours.module';
 import { AvailabilityModule } from './availability/availability.module';
 import { BookingsModule } from './bookings/bookings.module';
@@ -40,6 +41,7 @@ import { ExportModule } from './export/export.module';
     AuthModule,
     ServicesModule,
     ProductsModule,
+    OrdersModule,
     WorkingHoursModule,
     AvailabilityModule,
     BookingsModule,

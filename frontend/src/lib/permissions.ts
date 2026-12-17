@@ -6,15 +6,17 @@
 //   de cualquiera (cambiarlo sigue siendo del dueño)
 // - allBlocks: ver, crear y borrar los bloqueos de cualquiera ("Aplica a")
 // - allBookingNotices: recibir los avisos de todas las reservas nuevas (ALL)
+// - orders: ver y manejar los pedidos de productos
 export const PERMISSIONS_LIST = [
   "wholeAgenda",
   "allBlocks",
   "allBookingNotices",
+  "orders",
 ] as const;
 export type Permission = (typeof PERMISSIONS_LIST)[number];
 
 const PERMISSIONS: Partial<Record<string, readonly Permission[]>> = {
-  RECEPTION: ["wholeAgenda", "allBlocks", "allBookingNotices"],
+  RECEPTION: ["wholeAgenda", "allBlocks", "allBookingNotices", "orders"],
 };
 
 export function roleCan(role: string, permission: Permission): boolean {

@@ -16,6 +16,7 @@ type Ids = {
   Product: string[];
   Customer: string[];
   Booking: string[];
+  Order: string[];
 };
 
 // Arma un negocio con una fila en cada tabla que puede tenerla
@@ -122,6 +123,19 @@ async function fullBusiness(x: string): Promise<Ids> {
       },
     },
   });
+  // Un pedido con su producto, con notas del cliente
+  const order = await prisma.order.create({
+    data: {
+      notes: 'Lo paso a buscar el viernes',
+      businessId,
+      customerId: customer.id,
+      items: {
+        create: [
+          { productId: product.id, position: 0, quantity: 2, unitPrice: 5000 },
+        ],
+      },
+    },
+  });
   await prisma.payment.create({
     data: {
       amount: 15000,
@@ -178,6 +192,7 @@ async function fullBusiness(x: string): Promise<Ids> {
     Product: [product.id],
     Customer: [customer.id],
     Booking: [booking.id],
+    Order: [order.id],
   };
 }
 
@@ -195,6 +210,7 @@ const REFERENCES: Record<string, keyof Ids> = {
   productId: 'Product',
   customerId: 'Customer',
   bookingId: 'Booking',
+  orderId: 'Order',
 };
 
 // Cuántas filas de cada tabla son del negocio: por su id o por una columna
@@ -254,6 +270,7 @@ describe('deleteBusiness', () => {
       slug: `int-delete-a-${run}`,
       counts: {
         bookings: 1,
+        orders: 1,
         customers: 1,
         timeBlocks: 2,
         workingHours: 1,

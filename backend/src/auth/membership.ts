@@ -46,15 +46,18 @@ export const isOwner = (m: Pick<Membership, 'role'>) => m.role === 'OWNER';
 // - allBlocks: ver, crear y borrar los bloqueos de cualquiera y de todo el
 //   negocio
 // - allBookingNotices: recibir los avisos de todas las reservas nuevas (ALL)
+// - orders: ver y manejar los pedidos de productos (docs/plan-productos.md):
+//   no son de ningún profesional, los atiende el mostrador
 export const PERMISSIONS_LIST = [
   'wholeAgenda',
   'allBlocks',
   'allBookingNotices',
+  'orders',
 ] as const;
 export type Permission = (typeof PERMISSIONS_LIST)[number];
 
 const PERMISSIONS: Partial<Record<MemberRole, readonly Permission[]>> = {
-  RECEPTION: ['wholeAgenda', 'allBlocks', 'allBookingNotices'],
+  RECEPTION: ['wholeAgenda', 'allBlocks', 'allBookingNotices', 'orders'],
 };
 
 export function can(m: Pick<Membership, 'role'>, permission: Permission) {
