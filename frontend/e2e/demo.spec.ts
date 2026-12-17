@@ -410,11 +410,13 @@ test("en una demo los productos llegan a sus máximos y muestran sus subcategor�
     implementos.getByRole("group", { name: "Cantidad de Pelota de fútbol" }),
   ).toHaveCount(0);
 
-  // Hasta 20 de cada uno: ahí el "+" ya no suma
+  // Hasta 20 de cada uno (MAX_PRODUCT_QUANTITY): ahí el "+" ya no suma
+  const MAX = 20;
   const more = implementos.getByRole("button", {
     name: "Uno más de Arriendo de pelota",
   });
-  for (let i = 1; i < 21; i++) await more.click();
+  // de 1 a 20: diecinueve toques
+  for (let i = 1; i < MAX; i++) await more.click();
   const quantity = implementos.getByRole("group", {
     name: "Cantidad de Arriendo de pelota",
   });
