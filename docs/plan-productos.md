@@ -30,7 +30,7 @@ No entra: stock e inventario, despacho a domicilio, variantes (talla, medida) de
 - **Sin stock**: el dueño desactiva el producto cuando se le acaba, igual que un servicio.
 - **Precio obligatorio** en un producto (un producto sin precio no tiene sentido en un pedido). Se guarda el precio al momento de pedir (`unitPrice`), como `BookingItem.price`.
 - **El pedido no lleva día ni hora**: "lo retiras en el local cuando quieras, dentro del horario". El negocio avisa con "Listo para retirar", que también cubre el caso de un repuesto que hay que encargar.
-- **Los pedidos los ven y manejan solo los dueños**: no son de ningún profesional (`assertOwner`; el profesional recibe 403). El profesional sí ve los productos de sus propias reservas.
+- **Los pedidos los ven y manejan los dueños y recepción**: no son de ningún profesional, y recepción atiende el mostrador y ya maneja la agenda de todos. Va como el permiso `orders` de `can` (`auth/membership.ts`), nunca comparando roles; el profesional recibe 403. El profesional sí ve los productos de sus propias reservas. Descargar los pedidos en CSV y cobrarlos (PR 4) siguen siendo solo de los dueños, como la descarga de datos y los pagos sin hora.
 - **El cobro de pedidos queda al final** (PR 4). Hasta entonces se pagan en el local, aunque el negocio cobre las reservas en línea.
 - **Productos y pedidos aparecen solo si el negocio tiene productos activos**: no hay ajuste para encenderlos.
 
@@ -71,21 +71,21 @@ Un producto no se borra: se desactiva (lo referencian reservas y pedidos), igual
 ### Pedidos
 
 - Se crean con `POST /public/:slug/orders`: `products`, `name`, `email`, `phone?`, `notes?`. Mismo límite por IP que reservar (20 por minuto), mismo `acceptsBookings` (dueño activo y verificado) y mismo 403 en la demo (no se guarda, para no mostrar datos de quien pidió).
-- Aviso de pedido nuevo: por correo y push a los dueños activos con `newBookingsScope = ALL`. Con `OWN` o `NONE` no llega (un pedido no es de nadie). Nunca a un profesional.
+- Aviso de pedido nuevo: por correo y push a quienes manejan los pedidos (`rolesWith('orders')`: dueños y recepción), activos y con `newBookingsScope = ALL`. Con `OWN` o `NONE` no llega (un pedido no es de nadie). Nunca a un profesional.
 - Correo al cliente al pedir: qué pidió, total, "te avisaremos cuando esté listo", dirección y horario del local, y el enlace a `/pedido/[token]`.
-- `PATCH /orders/:id/status` (solo dueños):
+- `PATCH /orders/:id/status` (permiso `orders`: dueños y recepción):
   - `NEW` → `READY`: le avisa al cliente por correo que puede retirarlo, **una sola vez** (`updateMany` condicional, como el servicio listo). Guarda `readyAt`.
   - `NEW` o `READY` → `PICKED_UP`: guarda `closedAt`.
   - `NEW` o `READY` → `CANCELLED`, con `reason` opcional: le avisa al cliente, una vez.
   - `READY` → `NEW`: por si se marcó por error (sin correo).
   - Cualquier otro cambio responde 409.
-- El cliente ve su pedido en `/pedido/[token]` (`GET /public/orders/:token`) y lo cancela mientras esté `NEW` o `READY` (`POST /public/orders/:token/cancel`). Al cancelar se avisa por correo a los dueños, una vez: a diferencia de una reserva, el negocio puede haber encargado el repuesto y no tiene una agenda donde verlo.
+- El cliente ve su pedido en `/pedido/[token]` (`GET /public/orders/:token`) y lo cancela mientras esté `NEW` o `READY` (`POST /public/orders/:token/cancel`). Al cancelar se avisa por correo a quienes manejan los pedidos (como el pedido nuevo), una vez: a diferencia de una reserva, el negocio puede haber encargado el repuesto y no tiene una agenda donde verlo.
 - Un pedido `READY` que nadie retira no vence solo: queda en la lista con los días que lleva esperando.
 
 ### Permisos
 
 - `GET /products`: los dos roles (el profesional, en solo lectura, como los servicios). Crear, editar, ordenar y fotos: solo dueños.
-- `/orders/*`: solo dueños (403 al profesional, 404 con otro negocio).
+- `/orders/*`: permiso `orders`, dueños y recepción (403 al profesional, 404 con otro negocio). `GET /business/export/orders.csv`: solo dueños.
 - Todas las rutas nuevas van en `PANEL_ROUTES` o `PUBLIC_ROUTES` de `api-isolation.spec.ts`.
 
 ## API
@@ -117,7 +117,7 @@ Públicas:
 La barra de abajo del celular ya tiene seis pestañas: no se suman dos más.
 
 - **Productos dentro de Servicios**: arriba, un selector "Servicios | Productos". El formulario de producto es el de servicio sin duraciones ni profesionales, con el precio obligatorio (`PriceInput`) y la foto (`PhotoPicker`). "Ordenar" funciona igual (`CatalogOrder`, la misma pantalla para los dos).
-- **Pedidos desde la Agenda**: a los dueños, si hay pedidos `NEW` o `READY`, la Agenda muestra arriba una franja "3 pedidos por retirar" que lleva a `/dashboard/orders`. Esa pantalla es una lista con tarjetas como las de la Agenda: cliente, contacto, productos, total, notas, cuánto lleva y los botones "Listo para retirar", "Retirado" y "Cancelar" (con diálogo, como cancelar una reserva). Si el profesional entra a esa dirección, lo lleva a la Agenda.
+- **Pedidos desde la Agenda**: a quien maneja los pedidos (dueños y recepción), si hay pedidos `NEW` o `READY`, la Agenda muestra arriba una franja "3 pedidos por retirar" que lleva a `/dashboard/orders`. Esa pantalla es una lista con tarjetas como las de la Agenda: cliente, contacto, productos, total, notas, cuánto lleva y los botones "Listo para retirar", "Retirado" y "Cancelar" (con diálogo, como cancelar una reserva). Si el profesional entra a esa dirección, lo lleva a la Agenda.
 - **Agenda**: una reserva con productos los lista debajo de los servicios ("+ Filtro de aceite × 1").
 - La push de pedido nuevo abre `/dashboard/orders`.
 
@@ -136,7 +136,7 @@ Se guarda un dato nuevo de los clientes: qué productos suman a una reserva (des
 
 ## Pruebas
 
-- Integración: productos (CRUD, orden, permisos), reserva con productos (el bloque no cambia, precios guardados, total y abono con productos), pedidos (crear, estados permitidos y 409, correos una sola vez, cancelar con el enlace, demo 403, negocio sin dueño verificado), y en `staff-permissions.int-spec.ts` lo que el profesional puede y no puede.
+- Integración: productos (CRUD, orden, permisos), reserva con productos (el bloque no cambia, precios guardados, total y abono con productos), pedidos (crear, estados permitidos y 409, correos una sola vez, cancelar con el enlace, demo 403, negocio sin dueño verificado), en `staff-permissions.int-spec.ts` lo que el profesional puede y no puede, y en `reception-permissions.int-spec.ts` lo que recepción puede con los pedidos.
 - `shared-rules.spec.ts` si el total con cantidades queda en el panel y en el backend.
 - `api-isolation.spec.ts` con todas las rutas nuevas.
 - e2e: el catálogo en el panel (`products.spec.ts`), una reserva con productos y un pedido solo de productos en la página pública (`product-order.spec.ts`), la lista de pedidos y sus estados, `/pedido/[token]`, y `mobile-viewports.spec.ts` con las pantallas nuevas.
@@ -159,33 +159,34 @@ Se guarda un dato nuevo de los clientes: qué productos suman a una reserva (des
      - **2e-1, elegir productos (solo en una demo)**: la tarjeta de producto con cantidad (− 1 +, botones de 40 px en el celular; un "+" mientras no se ha elegido, como el de un servicio) y tope en `MAX_PRODUCT_QUANTITY` y `MAX_PRODUCT_LINES` (hoy solo en el backend, `availability/booking-limits.ts`: se copian a `lib/booking-limits.ts` y se suman a `shared-rules.spec.ts`); las subcategorías de los productos (el mismo `publicTree` de los servicios, con "Otros"); lo elegido en la página (`productIds` con su cantidad, junto a `serviceIds`); el contador de `CategoryButton` y el resumen fijo de abajo con servicios y productos. Elegir solo productos no deja seguir: el resumen dice "Elige al menos un servicio para reservar" y los productos quedan elegidos. El aviso de las demos pasa a decir que se suman a la reserva. e2e en `demo.spec.ts`.
      - **2e-2, la reserva con productos (solo en una demo)**: el formulario con el resumen de servicios y productos, el abono con productos (`bookingAmounts` y `depositFor` de `lib/payments.ts`, iguales al backend desde 2b), `products` en `POST /public/:slug/bookings`, el comprobante con los productos (la respuesta de crear la reserva los trae desde 2c) y `/pago` con una fila de productos. Un negocio real todavía no puede elegirlos, así que para él no cambia nada. e2e: una demo no guarda la reserva (el backend responde 403 `DEMO_READ_ONLY`), así que en `demo.spec.ts` se simulan con `page.route` el abono del negocio y la respuesta de crear la reserva, y se revisa que la petición lleve `products` y que el comprobante los muestre; `/pago`, con una reserva con productos creada por la API (`payment-return.spec.ts`).
      - **2e-3, abrir los productos a todos**: la página muestra los productos activos de cualquier negocio (ya no solo en una demo); en Productos del panel, el aviso pasa a decir que los clientes pueden sumarlos a una reserva (`productsIntro` de `lib/vocabulary.ts`); privacidad y términos con su fecha (se empieza a guardar qué productos suma un cliente) y productos en el seed de `demo-catalogo`. e2e en `product-order.spec.ts` (reservar con productos en un negocio real y que solo productos no sigue) y con cobro en `payments-charge.spec.ts`.
-3. **Pedidos**, en cinco partes. Como en el PR 2, todo lo que un pedido necesita para atenderse (la lista del panel, los avisos y su página) se despliega antes de que un cliente pueda hacer uno: las cuatro primeras partes no cambian nada para los clientes, y solo la última abre los pedidos en la página pública. Las e2e de 3c y 3d crean los pedidos llamando a la API.
-   - **3a, backend del pedido**: las tablas `Order` y `OrderItem` y el enum `OrderStatus` (migración). `POST /public/:slug/orders`:
-     - los productos con las mismas reglas que en una reserva: activos y del negocio (si no, 404), repetidos 400, de 1 a `MAX_PRODUCT_QUANTITY` cada uno, hasta `MAX_PRODUCT_LINES` y al menos uno, con `unitPrice` guardado;
-     - el `Customer` por correo dentro del negocio, como al reservar;
-     - el mismo límite por IP que reservar, `acceptsBookings`, y 403 `DEMO_READ_ONLY` en una demo.
-
-     `GET /public/orders/:token` y `POST /public/orders/:token/cancel` (mientras esté `NEW` o `READY`). `GET /orders?status=` y `PATCH /orders/:id/status`, con los cambios permitidos y 409 en los demás. Quién puede manejar los pedidos va como un permiso de `can` (`auth/membership.ts`), no comparando roles: hoy solo los dueños, con 403 al profesional y a recepción y 404 con otro negocio (ver "Preguntas abiertas").
+3. **Pedidos**, en seis partes. Como en el PR 2, todo lo que un pedido necesita para atenderse (la lista del panel, los avisos y su página) se despliega antes de que un cliente pueda hacer uno: las cinco primeras partes no cambian nada para los clientes, y solo la última abre los pedidos en la página pública. Las e2e de 3c y 3d crean los pedidos llamando a la API pública de 3a-2.
+   - **3a-1, el pedido en la base y en el panel**: las tablas `Order` y `OrderItem` y el enum `OrderStatus` (migración). `GET /orders?status=` y `PATCH /orders/:id/status`, con los cambios permitidos y 409 en los demás. Quién puede manejar los pedidos va como el permiso `orders` de `can` (`auth/membership.ts`), para dueños y recepción, con 403 al profesional y 404 con otro negocio.
 
      Borrar los datos de un cliente (`POST /customers/:id/erase`, `docs/claude/legal-y-datos.md`) tiene en cuenta sus pedidos: con uno `NEW` o `READY` responde 409, como con una reserva por venir; borra las notas de sus pedidos y los conserva. Pruebas:
      - `business-deletion.int-spec.ts`, con las tablas nuevas;
-     - las rutas en `api-isolation.spec.ts`;
-     - lo que el profesional y recepción no pueden, en `staff-permissions.int-spec.ts`;
-     - pruebas de integración.
+     - las rutas en `api-isolation.spec.ts` (casos `other`, `staff` y `reception`);
+     - lo que el profesional no puede, en `staff-permissions.int-spec.ts`, y lo que recepción sí, en `reception-permissions.int-spec.ts`;
+     - pruebas de integración, con los pedidos creados directo con Prisma.
 
-     Sin correos todavía (3b). Nadie llama a estas rutas, así que se despliega sin cambiar nada que se vea.
+     Todavía no hay cómo crear un pedido, así que en producción no existe ninguno: cuando 3a-2 abra la ruta, borrar un cliente o un negocio ya sabe qué hacer con sus pedidos.
+   - **3a-2, crear, ver y cancelar un pedido**: `POST /public/:slug/orders`:
+     - los productos con las mismas reglas que en una reserva: activos y del negocio (si no, 404), repetidos 400, de 1 a `MAX_PRODUCT_QUANTITY` cada uno, hasta `MAX_PRODUCT_LINES` y al menos uno, con `unitPrice` guardado. Esas reglas salen de la creación de reservas a una función que usan las dos;
+     - el `Customer` por correo dentro del negocio, como al reservar;
+     - el mismo límite por IP que reservar, `acceptsBookings`, y 403 `DEMO_READ_ONLY` en una demo.
+
+     `GET /public/orders/:token` y `POST /public/orders/:token/cancel` (mientras esté `NEW` o `READY`). Va aparte porque toca la creación de reservas, que ya se usa (como la 1c): corren también las pruebas de reservas con productos. Sin correos todavía (3b). La ruta ya se puede llamar, pero ninguna pantalla la usa hasta 3e.
    - **3b, avisos**:
-     - el pedido nuevo, por correo y push a los dueños con `newBookingsScope = ALL` (nunca a un profesional), con la push abriendo `/dashboard/orders`;
+     - el pedido nuevo, por correo y push a quienes manejan los pedidos (`rolesWith('orders')`: dueños y recepción) con `newBookingsScope = ALL` (nunca a un profesional), con la push abriendo `/dashboard/orders`;
      - el correo al cliente al pedir: qué pidió, el total, la dirección y el horario del local, y el enlace a `/pedido/[token]`;
      - "Listo para retirar" y la cancelación por el negocio, al cliente;
-     - la cancelación por el cliente, a los dueños.
+     - la cancelación por el cliente, a quienes manejan los pedidos.
 
      Cada aviso sale una sola vez: lo envía solo quien cambia el estado (`updateMany` condicional, como el servicio listo). Los correos van sin `await` y por `NotificationsService.send`, y a Sentry no le llegan datos personales. Va aparte porque es lo que le llega a la gente: así el cambio se lee solo. Pruebas de integración: cada aviso una vez, quién lo recibe y quién no.
    - **3c, panel de pedidos**:
      - `/dashboard/orders`, con tarjetas como las de la Agenda: cliente, contacto, productos, total, notas y cuánto lleva esperando, con "Listo para retirar", "Retirado" y "Cancelar" (con diálogo, como cancelar una reserva) y "Volver a recibido" en uno listo;
      - la franja "3 pedidos por retirar" arriba de la Agenda, solo para quien puede manejar los pedidos;
-     - el profesional que entra a esa dirección vuelve a la Agenda;
-     - `GET /business/export/orders.csv` y su enlace en "Descargar mis datos", que ya promete los datos de los clientes.
+     - recepción ve "Pedidos" en su menú (`can(me, 'orders')`), y el profesional que entra a esa dirección vuelve a la Agenda;
+     - `GET /business/export/orders.csv` (solo dueños, como el resto de la descarga) y su enlace en "Descargar mis datos", que ya promete los datos de los clientes.
 
      e2e en `orders.spec.ts` y la pantalla en `mobile-viewports.spec.ts`.
    - **3d, `/pedido/[token]`**: el estado (Recibido, Listo para retirar, Retirado o Cancelado), los productos, el total, la dirección (`mapsUrl`), el teléfono (`PhoneLink`) y "Cancelar pedido". `pedido`, `pedidos` y `productos` se suman a `RESERVED_SLUGS`. Hasta 3e solo se llega con el enlace de un pedido creado por la API. Es una pantalla para clientes: va con el skill `frontend-design:frontend-design`. e2e en `orders.spec.ts` y la pantalla en `mobile-viewports.spec.ts` (también en WebKit).
@@ -203,7 +204,6 @@ Cada PR se puede desplegar solo: el panel manda campos nuevos solo si hacen falt
 
 ## Preguntas abiertas
 
-- Si recepción maneja los pedidos (marcarlos listos, retirados o cancelarlos). Este plan es anterior a ese rol y dice solo dueños. Recepción atiende el mostrador y ya maneja la agenda de todos, así que parece natural que sí: se decide antes de 3a, porque cambia el permiso y quién recibe el aviso de pedido nuevo.
 - Si al mecánico le sirve "Listo para retirar" también para avisar que el repuesto llegó, o necesita un estado intermedio ("Encargado").
 - Si el dueño debe poder agregar productos a una reserva desde la Agenda (lo que el cliente compra al llegar). No entra ahora.
 - Recordatorio al cliente de un pedido `READY` sin retirar después de unos días. Podría ir con los recordatorios de reservas que están en pendientes.
