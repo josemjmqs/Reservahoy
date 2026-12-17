@@ -7,7 +7,9 @@ import {
   revealInView,
   smoothScrollBy,
 } from "@/lib/center-in-view";
+import { MAX_PRODUCT_QUANTITY } from "@/lib/booking-limits";
 import { publicDuration } from "@/lib/format";
+import { formatPrice } from "@/lib/payments";
 import {
   nodeKind,
   publicTree,
@@ -57,8 +59,11 @@ const focusRing =
 // columna angosta de la página y los servicios van uno al lado de otro, hasta
 // tres por fila. Cada columna mide como mucho lo que la página en el celular.
 // Con una sola categoría no hay botones para ella: se ve su contenido directo.
-// `products` (solo en una demo) suma sus categorías como principales, para ver:
-// sin "+", con un aviso de que todavía no se pueden sumar.
+// `products` (solo en una demo, hasta el 2e-3 de docs/plan-productos.md) suma
+// sus categorías como principales, después de las de servicios, armadas igual
+// (con sus subcategorías). Un producto termina en el mismo "+" y, elegido, en
+// su cantidad (− 1 +): ProductRow. El panel de una categoría de productos
+// empieza con `productsNote` (que se suman a la reserva).
 // Con `cardSelects` (según el rubro: kindFeatures, como en canchas) la tarjeta
 // entera es el botón que elige el servicio (o lo quita): no hay detalle que
 // abrir, la descripción se lee entera en la tarjeta y la foto queda en
@@ -68,6 +73,10 @@ export function ServicePicker({
   products = [],
   selectedIds,
   onToggle,
+  quantities = {},
+  onQuantity = () => {},
+  productLinesFull = false,
+  productsNote = "",
   maxReached = false,
   cardSelects = false,
   title,
@@ -78,6 +87,12 @@ export function ServicePicker({
   products?: PublicProduct[];
   selectedIds: string[];
   onToggle: (id: string) => void;
+  // la cantidad elegida de cada producto (los no elegidos no están) y el
+  // cambio de una (0 lo quita)
+  quantities?: Record<string, number>;
+  onQuantity?: (id: string, quantity: number) => void;
+  productLinesFull?: boolean; // ya hay MAX_PRODUCT_LINES productos distintos
+  productsNote?: string; // arriba de una categoría de productos
   maxReached?: boolean; // ya se eligió el máximo: no se pueden sumar más
   cardSelects?: boolean; // tocar la tarjeta elige el servicio (kindFeatures)
   title: React.ReactNode; // el título de la sección, que se ensancha con la grilla
@@ -88,8 +103,8 @@ export function ServicePicker({
   // vacío, así el texto queda alineado. Una lista sin fotos va sin ese espacio
   // (solo sería un margen). Cada servicio es su propia tarjeta, separada de las
   // demás; desde lg (con la sección ancha) van en una grilla y al abrirse una
-  // crece hacia abajo sin mover a las de al lado. Un producto (para ver) va en
-  // una tarjeta igual, sin "+" ni detalle: ProductRow
+  // crece hacia abajo sin mover a las de al lado. Un producto va en una
+  // tarjeta igual, sin detalle: ProductRow
   const rows = (items: PublicEntry[]) => {
     const withThumbs = items.some((e) => e.item.imageUrl);
     return (
@@ -104,9 +119,15 @@ export function ServicePicker({
           e.kind === "product" ? (
             <li
               key={e.item.id}
-              className="flex items-center gap-3 rounded-card border border-gray-200 bg-white px-4 py-3"
+              className="overflow-hidden rounded-card border border-gray-200 bg-white"
             >
-              <ProductRow product={e.item} withThumb={withThumbs} />
+              <ProductRow
+                product={e.item}
+                withThumb={withThumbs}
+                quantity={quantities[e.item.id] ?? 0}
+                onQuantity={onQuantity}
+                linesFull={productLinesFull}
+              />
             </li>
           ) : (
             <li
@@ -144,6 +165,13 @@ export function ServicePicker({
   const tree = publicTree(services, products);
   const columns = serviceColumns(services, products);
   const wide = columns > 0;
+  // cuánto hay elegido de cada cosa, para el número de los botones
+  const chosen = (e: PublicEntry) =>
+    e.kind === "product"
+      ? (quantities[e.item.id] ?? 0)
+      : selectedIds.includes(e.item.id)
+        ? 1
+        : 0;
   // La primera categoría parte abierta: al entrar ya se ven servicios, y los
   // botones de las demás dicen qué más hay (sus subcategorías parten cerradas).
   // No mueve la página: solo abrir una tocándola la desplaza. En cada nivel hay
@@ -190,8 +218,8 @@ export function ServicePicker({
   // las subcategorías. `path`: el camino de la categoría abierta; desde el
   // segundo nivel va sin la principal (ya es el título del panel) sobre los
   // botones de sus subcategorías ("Cortes › Mujer"), así se lee dónde se está.
-  // Una categoría de productos (solo en una demo) va igual, con su conteo de
-  // productos y el aviso de que todavía no se pueden sumar
+  // Una categoría de productos va igual, con su conteo de productos y, arriba
+  // del panel, `productsNote`
   const level = (
     items: PublicEntry[],
     children: Node[],
@@ -220,7 +248,7 @@ export function ServicePicker({
                   node={child}
                   sub={depth > 0}
                   open={isOpen(child.path)}
-                  selectedIds={selectedIds}
+                  chosen={chosen}
                   onToggle={() => toggle(child.path)}
                 />
               ))}
@@ -243,22 +271,15 @@ export function ServicePicker({
                     </span>
                   </div>
                 )}
-                {ofProducts ? (
-                  <>
-                    <p className="mb-3 text-sm text-gray-600">
-                      Todavía no se pueden sumar a la reserva en línea: pídelos
-                      al llegar.
-                    </p>
-                    {rows(open.services)}
-                  </>
-                ) : (
-                  level(
-                    open.services,
-                    open.children,
-                    depth + 1,
-                    open.path,
-                    inPanel || depth === 0,
-                  )
+                {depth === 0 && ofProducts && productsNote && (
+                  <p className="mb-3 text-sm text-gray-600">{productsNote}</p>
+                )}
+                {level(
+                  open.services,
+                  open.children,
+                  depth + 1,
+                  open.path,
+                  inPanel || depth === 0,
                 )}
               </div>
             )}
@@ -282,32 +303,173 @@ export function ServicePicker({
   );
 }
 
-// Un producto para ver (solo en una demo): foto, nombre, precio y descripción
-// completa, sin "+" ni detalle
+// Un producto: foto, nombre, precio y descripción completa (no tiene detalle
+// que abrir). Termina en el mismo "+" de un servicio y, elegido, en su
+// cantidad (− 1 +), con botones de 40 px en una pantalla táctil; en una
+// tarjeta angosta (un celular, una columna de la grilla) la cantidad baja a
+// su propia fila, así el nombre no se aprieta. Con más de uno, cuánto suma.
+// Con el máximo de productos distintos ya elegido el "+" se atenúa y tocarlo
+// dice por qué; con el máximo de unidades, el "+" de la cantidad
 function ProductRow({
   product: p,
   withThumb,
+  quantity,
+  onQuantity,
+  linesFull,
 }: {
   product: PublicProduct;
   withThumb: boolean;
+  quantity: number;
+  onQuantity: (id: string, quantity: number) => void;
+  linesFull: boolean;
 }) {
+  const selected = quantity > 0;
+  const disabled = linesFull && !selected;
+  const atMax = quantity >= MAX_PRODUCT_QUANTITY;
+  const [notice, setNotice] = useState(false);
+  const noticeId = `product-${p.id}`;
+  // El "+" y la cantidad se reemplazan uno al otro: el foco pasa al que queda
+  const selectRef = useRef<HTMLButtonElement>(null);
+  const moreRef = useRef<HTMLButtonElement>(null);
+  const moveFocus = useRef(false);
+  useEffect(() => {
+    if (!moveFocus.current) return;
+    moveFocus.current = false;
+    (selected ? moreRef : selectRef).current?.focus({ preventScroll: true });
+  }, [selected]);
+  const change = (n: number) => {
+    // solo si el foco está en esta tarjeta (no al quitarlo desde el resumen)
+    moveFocus.current =
+      document.activeElement instanceof HTMLElement &&
+      !!document.activeElement.closest(`[data-product="${p.id}"]`);
+    onQuantity(p.id, n);
+  };
+
   return (
-    <>
-      {withThumb && (
-        <ServiceThumb src={p.imageUrl} blank className="h-12 w-12" />
-      )}
-      <span className="min-w-0 flex-1">
-        <span className="flex items-baseline justify-between gap-3">
-          <span className="min-w-0 font-medium text-gray-900">{p.name}</span>
-          <span className="shrink-0 font-semibold tabular-nums text-gray-900">
-            ${p.price.toLocaleString("es-CL")}
+    <div
+      data-product={p.id}
+      // elegido, el mismo tinte y la franja de un servicio elegido
+      className={
+        selected
+          ? "bg-brand/10 shadow-[inset_4px_0_0_var(--brand-ring,#4f39f6)]"
+          : ""
+      }
+    >
+      {/* solo la cantidad baja a su fila: el "+" queda siempre a la derecha */}
+      <div className={`flex items-center ${selected ? "flex-wrap" : ""}`}>
+        <div className="flex min-w-0 flex-[1_1_15rem] items-center gap-3 py-3 pl-4">
+          {withThumb && (
+            <ServiceThumb src={p.imageUrl} blank className="h-12 w-12" />
+          )}
+          <span className="min-w-0 flex-1">
+            <span className="flex items-baseline justify-between gap-3">
+              <span className="min-w-0 font-medium text-gray-900">
+                {p.name}
+              </span>
+              <span className="shrink-0 font-semibold tabular-nums text-gray-900">
+                {formatPrice(p.price)}
+              </span>
+            </span>
+            {p.description && (
+              <span className="block whitespace-pre-line text-sm text-gray-500">
+                {p.description}
+              </span>
+            )}
+            {quantity > 1 && (
+              <span className="block text-sm tabular-nums text-gray-700">
+                {quantity} × {formatPrice(p.price)} ={" "}
+                {formatPrice(quantity * p.price)}
+              </span>
+            )}
           </span>
-        </span>
-        {p.description && (
-          <span className="block text-sm text-gray-500">{p.description}</span>
+        </div>
+        {selected ? (
+          <div
+            role="group"
+            aria-label={`Cantidad de ${p.name}`}
+            className="ml-auto flex shrink-0 items-center py-2 pl-3 pr-3"
+          >
+            <span className="inline-flex items-center rounded-control border border-brand-ring bg-white">
+              <button
+                type="button"
+                aria-label={
+                  quantity === 1 ? `Quitar ${p.name}` : `Uno menos de ${p.name}`
+                }
+                onClick={() => change(quantity - 1)}
+                className={`flex h-10 w-10 items-center justify-center rounded-control text-[var(--brand-ring,#4f39f6)] transition hover:bg-brand/10 pointer-fine:h-8 pointer-fine:w-8 ${focusRing}`}
+              >
+                <StepGlyph minus />
+              </button>
+              <span
+                aria-live="polite"
+                className="min-w-7 text-center text-lg font-semibold leading-none tabular-nums text-gray-900 [font-stretch:80%]"
+              >
+                {quantity}
+              </span>
+              <button
+                ref={moreRef}
+                type="button"
+                aria-label={`Uno más de ${p.name}`}
+                aria-disabled={atMax}
+                onClick={() => !atMax && change(quantity + 1)}
+                className={`flex h-10 w-10 items-center justify-center rounded-control text-[var(--brand-ring,#4f39f6)] transition pointer-fine:h-8 pointer-fine:w-8 ${
+                  atMax ? "cursor-not-allowed opacity-40" : "hover:bg-brand/10"
+                } ${focusRing}`}
+              >
+                <StepGlyph />
+              </button>
+            </span>
+          </div>
+        ) : (
+          // el "+" ocupa todo el alto de la fila, como el de un servicio
+          <button
+            ref={selectRef}
+            type="button"
+            aria-label={`Seleccionar ${p.name}`}
+            aria-expanded={disabled ? notice : undefined}
+            aria-controls={disabled ? noticeId : undefined}
+            onClick={() => (disabled ? setNotice(!notice) : change(1))}
+            className={`flex shrink-0 items-center self-stretch pl-3 pr-4 ${disabled ? "cursor-not-allowed" : ""} ${focusRing}`}
+          >
+            <CircleMark selected={false} muted={disabled} />
+          </button>
         )}
-      </span>
-    </>
+      </div>
+      {atMax && (
+        <p className="px-4 pb-3 text-sm text-gray-600">
+          Máximo {MAX_PRODUCT_QUANTITY} por reserva.
+        </p>
+      )}
+      {disabled && notice && (
+        <p
+          id={noticeId}
+          className="px-4 pb-4 text-center text-sm text-gray-600"
+        >
+          Ya elegiste el máximo de productos distintos por reserva. Quita alguno
+          para sumar este.
+        </p>
+      )}
+    </div>
+  );
+}
+
+// El − y el + de la cantidad
+function StepGlyph({ minus = false }: { minus?: boolean }) {
+  return (
+    <svg
+      aria-hidden
+      viewBox="0 0 20 20"
+      fill="currentColor"
+      className="h-4 w-4"
+    >
+      <path
+        d={
+          minus
+            ? "M4 10a.75.75 0 0 1 .75-.75h10.5a.75.75 0 0 1 0 1.5H4.75A.75.75 0 0 1 4 10Z"
+            : "M10.75 4.75a.75.75 0 0 0-1.5 0v4.5h-4.5a.75.75 0 0 0 0 1.5h4.5v4.5a.75.75 0 0 0 1.5 0v-4.5h4.5a.75.75 0 0 0 0-1.5h-4.5v-4.5Z"
+        }
+      />
+    </svg>
   );
 }
 

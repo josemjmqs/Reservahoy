@@ -2,7 +2,7 @@
 
 import { useEffect, useRef } from "react";
 import { allServices } from "@/lib/services";
-import type { PublicNode as Node } from "@/lib/public-catalog";
+import type { PublicEntry, PublicNode as Node } from "@/lib/public-catalog";
 
 // Fila de botones de categorías (en cualquier nivel). En una pantalla táctil es
 // una sola fila que se desliza de lado, así muchas categorías no ocupan media
@@ -91,24 +91,23 @@ export const panelId = (path: string[]) =>
 // Botón de una categoría: abre su contenido debajo de los botones. Abierto, el
 // de una categoría principal va relleno con el color del negocio y el de una
 // subcategoría (`sub`) con un tinte y el borde del color; con algo elegido
-// adentro muestra cuántos
+// adentro muestra cuántos (`chosen`: 1 por servicio elegido y la cantidad de
+// cada producto)
 export function CategoryButton({
   node,
   sub,
   open,
-  selectedIds,
+  chosen: chosenOf,
   onToggle,
 }: {
   node: Node;
   sub: boolean;
   open: boolean;
-  selectedIds: string[];
+  chosen: (entry: PublicEntry) => number;
   onToggle: () => void;
 }) {
   // lo elegido adentro, servicios o productos
-  const chosen = allServices(node).filter((e) =>
-    selectedIds.includes(e.item.id),
-  ).length;
+  const chosen = allServices(node).reduce((sum, e) => sum + chosenOf(e), 0);
   const solid = open && !sub;
   return (
     <button
