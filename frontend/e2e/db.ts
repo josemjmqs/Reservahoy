@@ -178,9 +178,46 @@ export async function deleteUserByEmail(email: string) {
 
 // Borra los mensajes de "Ayuda y sugerencias" de una cuenta: la API no los
 // borra y cuentan para el máximo por hora (5) de cada miembro
-// Productos de prueba: la API los desactiva, pero no los borra
+// Productos de prueba: la API los desactiva, pero no los borra. Antes, los
+// pedidos de prueba que lo llevan
 export async function deleteProduct(id: string) {
   await db().query(`DELETE FROM "Product" WHERE id = $1`, [id]);
+}
+
+// Un pedido recibido (NEW) con una unidad del producto, para el cliente dado,
+// en el negocio del producto. Todavía no hay cómo pedir desde la página
+// pública (docs/plan-productos.md, PR 3a-2). Devuelve su id
+export async function createOrder(
+  productId: string,
+  customerId: string,
+): Promise<string> {
+  const client = await db().connect();
+  try {
+    await client.query("BEGIN");
+    const id = `e2e${randomUUID().replaceAll("-", "")}`;
+    await client.query(
+      `INSERT INTO "Order" (id, "manageToken", "businessId", "customerId")
+       SELECT $1, $2, "businessId", $3 FROM "Product" WHERE id = $4`,
+      [id, randomUUID(), customerId, productId],
+    );
+    await client.query(
+      `INSERT INTO "OrderItem" ("orderId", "productId", position, quantity, "unitPrice")
+       SELECT $1, id, 0, 1, price FROM "Product" WHERE id = $2`,
+      [id, productId],
+    );
+    await client.query("COMMIT");
+    return id;
+  } catch (err) {
+    await client.query("ROLLBACK");
+    throw err;
+  } finally {
+    client.release();
+  }
+}
+
+// Sus productos se van en cascada
+export async function deleteOrders(ids: string[]) {
+  await db().query(`DELETE FROM "Order" WHERE id = ANY($1)`, [ids]);
 }
 
 export async function deleteSupportRequestsByEmail(email: string) {
@@ -218,7 +255,7 @@ export async function pushSubscriptionsByEmail(email: string) {
 }
 
 // Borra un negocio de prueba con todo lo suyo (reservas con sus pagos,
-// clientes, equipo, servicios, cuenta de Mercado Pago) y las cuentas de su
+// pedidos, clientes, equipo, servicios, cuenta de Mercado Pago) y las cuentas de su
 // equipo. La API no borra negocios
 export async function deleteBusinessBySlug(slug: string) {
   const client = await db().connect();
@@ -234,7 +271,7 @@ export async function deleteBusinessBySlug(slug: string) {
         `SELECT "userId" FROM "Member" WHERE "businessId" = $1 AND "userId" IS NOT NULL`,
         [businessId],
       );
-      for (const table of ["Booking", "Customer", "TimeBlock"]) {
+      for (const table of ["Booking", "Order", "Customer", "TimeBlock"]) {
         await client.query(`DELETE FROM "${table}" WHERE "businessId" = $1`, [
           businessId,
         ]);
