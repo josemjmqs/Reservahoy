@@ -380,6 +380,7 @@ describe('acceso desactivado', () => {
           name: 'Negocio Auth',
           demo: false,
           kind: 'OTHER',
+          sellsProducts: false,
         },
       },
     });
@@ -407,6 +408,64 @@ describe('acceso desactivado', () => {
         where: { id: staffMemberId },
         data: { bookable: true },
       });
+    }
+  });
+
+  it('/auth/me dice si el negocio vende productos: con uno activo o con pedidos', async () => {
+    const product = await prisma.product.create({
+      data: {
+        name: 'Filtro',
+        price: 1000,
+        active: false,
+        businessId: ownerMember.businessId,
+      },
+    });
+    try {
+      const sells = async () =>
+        (await auth.me(staffUserId)).membership.business.sellsProducts;
+      expect(await sells()).toBe(false);
+      await prisma.product.update({
+        where: { id: product.id },
+        data: { active: true },
+      });
+      expect(await sells()).toBe(true);
+      // Sin productos activos, pero con un pedido de antes
+      await prisma.product.update({
+        where: { id: product.id },
+        data: { active: false },
+      });
+      const customer = await prisma.customer.create({
+        data: { name: 'Ana sellsProducts', businessId: ownerMember.businessId },
+      });
+      await prisma.order.create({
+        data: {
+          manageToken: `auth-me-order-${Date.now()}`,
+          businessId: ownerMember.businessId,
+          customerId: customer.id,
+          items: {
+            create: [
+              {
+                productId: product.id,
+                position: 0,
+                quantity: 1,
+                unitPrice: 1000,
+              },
+            ],
+          },
+        },
+      });
+      expect(await sells()).toBe(true);
+    } finally {
+      await prisma.order.deleteMany({
+        where: { businessId: ownerMember.businessId },
+      });
+      await prisma.customer.deleteMany({
+        where: {
+          businessId: ownerMember.businessId,
+          name: 'Ana sellsProducts',
+        },
+      });
+      await prisma.product.delete({ where: { id: product.id } });
     }
   });
 
