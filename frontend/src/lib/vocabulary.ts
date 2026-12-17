@@ -67,6 +67,8 @@ export interface Vocabulary {
   // Productos: qué son (el aviso de arriba de la lista) y los ejemplos del
   // formulario. En canchas no se venden: se arriendan con la cancha
   productsIntro: string;
+  // Cómo los piden los clientes: sumados a una reserva
+  productsInBooking: string;
   productNamePlaceholder: string;
   productCategoryPlaceholder: string;
   productSubcategoryPlaceholder: string;
@@ -157,6 +159,8 @@ export const DEFAULT_VOCABULARY: Vocabulary = {
   servicePhotoFailed: "El servicio se creó, pero la foto no se pudo subir",
   productsIntro:
     "Los productos son lo que vendes y tus clientes retiran, como un repuesto o un shampoo: no tienen duración ni ocupan tu agenda.",
+  productsInBooking:
+    "Aparecen en tu página y tus clientes los suman a su reserva.",
   productNamePlaceholder: "Ej. Filtro de aceite",
   productCategoryPlaceholder: "Ej. Repuestos",
   productSubcategoryPlaceholder: "Ej. Filtros",
@@ -241,6 +245,8 @@ const COURTS: Partial<Vocabulary> = {
   servicePhotoFailed: "El arriendo se creó, pero la foto no se pudo subir",
   productsIntro:
     "Los productos son lo que arriendas o vendes junto con la cancha, como una pelota, petos o bebidas: no tienen duración ni ocupan una cancha.",
+  productsInBooking:
+    "Aparecen en tu página y tus clientes los suman a su arriendo.",
   productNamePlaceholder: "Ej. Arriendo de pelota",
   productCategoryPlaceholder: "Ej. Implementos",
   productSubcategoryPlaceholder: "Ej. Pelotas",
