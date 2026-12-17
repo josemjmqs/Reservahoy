@@ -25,6 +25,9 @@ export type DeletionPreview = {
     customers: number;
     bookings: number;
     upcomingBookings: number;
+    // Pedidos de productos; abiertos: sin retirar (recibidos o listos)
+    orders: number;
+    openOrders: number;
     services: number;
     products: number;
   };
@@ -70,6 +73,8 @@ export async function deletionPreview(
     customers,
     bookings,
     upcomingBookings,
+    orders,
+    openOrders,
     services,
     products,
     memberImages,
@@ -81,6 +86,10 @@ export async function deletionPreview(
     prisma.customer.count({ where: { businessId } }),
     prisma.booking.count({ where: { businessId } }),
     prisma.booking.count({ where: upcoming }),
+    prisma.order.count({ where: { businessId } }),
+    prisma.order.count({
+      where: { businessId, status: { in: ['NEW', 'READY'] } },
+    }),
     prisma.service.findMany({
       where: { businessId },
       select: { imageKey: true },
@@ -129,6 +138,8 @@ export async function deletionPreview(
       customers,
       bookings,
       upcomingBookings,
+      orders,
+      openOrders,
       services: services.length,
       products: products.length,
     },

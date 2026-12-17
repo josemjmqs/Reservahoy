@@ -58,7 +58,7 @@ async function business(x: string, demo = false) {
       businessId: b.id,
     },
   });
-  await prisma.product.create({
+  const product = await prisma.product.create({
     data: { name: 'Cera', price: 5000, businessId: b.id },
   });
   const customer = await prisma.customer.create({
@@ -68,6 +68,26 @@ async function business(x: string, demo = false) {
       businessId: b.id,
     },
   });
+  // Un pedido sin retirar y uno retirado
+  for (const status of ['READY', 'PICKED_UP'] as const) {
+    await prisma.order.create({
+      data: {
+        status,
+        businessId: b.id,
+        customerId: customer.id,
+        items: {
+          create: [
+            {
+              productId: product.id,
+              position: 0,
+              quantity: 1,
+              unitPrice: 5000,
+            },
+          ],
+        },
+      },
+    });
+  }
   let n = 0;
   const booking = async (
     hours: number,
@@ -138,6 +158,8 @@ describe('deletionPreview', () => {
         customers: 1,
         bookings: 6,
         upcomingBookings: 2,
+        orders: 2,
+        openOrders: 1,
         services: 1,
         products: 1,
       },
@@ -178,6 +200,8 @@ describe('deletionBlockers', () => {
       customers: 0,
       bookings: 0,
       upcomingBookings: 0,
+      orders: 0,
+      openOrders: 0,
       services: 0,
       products: 0,
     },

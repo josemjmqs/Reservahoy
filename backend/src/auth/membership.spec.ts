@@ -5,6 +5,7 @@ const PERMISSIONS: Permission[] = [
   'wholeAgenda',
   'allBlocks',
   'allBookingNotices',
+  'orders',
 ];
 
 describe('permisos por rol', () => {
@@ -12,7 +13,7 @@ describe('permisos por rol', () => {
     for (const p of PERMISSIONS) expect(can({ role: 'OWNER' }, p)).toBe(true);
   });
 
-  it('recepción ve y cambia la agenda y los bloqueos de todos, y recibe todos los avisos', () => {
+  it('recepción ve y cambia la agenda y los bloqueos de todos, recibe todos los avisos y maneja los pedidos', () => {
     for (const p of PERMISSIONS) {
       expect(can({ role: 'RECEPTION' }, p)).toBe(true);
     }
@@ -34,6 +35,8 @@ describe('permisos por rol', () => {
     expect(rolesWith('allBookingNotices').sort()).toEqual(
       ['OWNER', 'RECEPTION'].sort(),
     );
+    // Los pedidos no son de ningún profesional (docs/plan-productos.md)
+    expect(rolesWith('orders').sort()).toEqual(['OWNER', 'RECEPTION'].sort());
     expect(Object.values(MemberRole)).toContain('RECEPTION');
   });
 });

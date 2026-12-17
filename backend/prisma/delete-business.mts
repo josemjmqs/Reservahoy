@@ -97,7 +97,7 @@ function show(preview: DeletionPreview) {
     `  ${c.members} miembro(s), ${c.accounts} con cuenta; ${c.services} servicio(s), ${c.products} producto(s), ${ownImageKeys(preview.businessId, preview.imageKeys).length} foto(s)`,
   );
   console.log(
-    `  ${c.customers} cliente(s), ${c.bookings} reserva(s), ${c.upcomingBookings} por venir`,
+    `  ${c.customers} cliente(s), ${c.bookings} reserva(s), ${c.upcomingBookings} por venir; ${c.orders} pedido(s), ${c.openOrders} sin retirar`,
   );
   if (preview.mercadoPagoConnected) {
     console.log(
@@ -145,7 +145,7 @@ async function main() {
   if (!result) fail('El negocio ya no existe: nada que borrar');
   const c = result.counts;
   console.log(
-    `\nBorrado /${result.slug} el ${when(new Date())}: ${c.bookings} reserva(s), ${c.customers} cliente(s), ${c.timeBlocks} bloqueo(s), ${c.workingHours} horario(s), ${c.services} servicio(s), ${c.products} producto(s), ${c.members} miembro(s) y ${c.users} cuenta(s)`,
+    `\nBorrado /${result.slug} el ${when(new Date())}: ${c.bookings} reserva(s), ${c.orders} pedido(s), ${c.customers} cliente(s), ${c.timeBlocks} bloqueo(s), ${c.workingHours} horario(s), ${c.services} servicio(s), ${c.products} producto(s), ${c.members} miembro(s) y ${c.users} cuenta(s)`,
   );
 
   if (!bucket) {

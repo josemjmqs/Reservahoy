@@ -16,6 +16,7 @@ export type BusinessDeletion = {
   slug: string;
   counts: {
     bookings: number;
+    orders: number;
     customers: number;
     timeBlocks: number;
     workingHours: number;
@@ -68,6 +69,8 @@ export async function deleteBusiness(
 
       // Las reservas se llevan sus servicios, productos y pago
       const bookings = await tx.booking.deleteMany({ where: { businessId } });
+      // Los pedidos se llevan sus productos (antes que clientes y productos)
+      const orders = await tx.order.deleteMany({ where: { businessId } });
       const customers = await tx.customer.deleteMany({ where: { businessId } });
       const timeBlocks = await tx.timeBlock.deleteMany({
         where: { businessId },
@@ -101,6 +104,7 @@ export async function deleteBusiness(
         slug: business.slug,
         counts: {
           bookings: bookings.count,
+          orders: orders.count,
           customers: customers.count,
           timeBlocks: timeBlocks.count,
           workingHours: workingHours.count,

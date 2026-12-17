@@ -1,0 +1,130 @@
+import {
+  ConflictException,
+  ForbiddenException,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
+import type { OrderStatus, Prisma } from '@prisma/client';
+import { can, getMembership } from '../auth/membership';
+import { productLines } from '../bookings/booking-products';
+import { PrismaService } from '../prisma/prisma.service';
+import { UpdateOrderStatusDto } from './dto/update-order-status.dto';
+import {
+  canMoveOrder,
+  OPEN_ORDER,
+  ORDER_FROM,
+  orderMoveError,
+} from './order-status';
+
+// Retirados o cancelados: el historial puede crecer sin fin, así que se
+// muestran solo los últimos
+export const CLOSED_ORDERS_LIMIT = 100;
+
+const ORDER_SELECT = {
+  id: true,
+  status: true,
+  notes: true,
+  pickupAt: true,
+  createdAt: true,
+  readyAt: true,
+  closedAt: true,
+  cancelReason: true,
+  customer: { select: { name: true, email: true, phone: true } },
+  // Con el nombre de ahora y el precio al pedir, como los de una reserva
+  items: {
+    orderBy: { position: 'asc' },
+    select: {
+      quantity: true,
+      unitPrice: true,
+      product: { select: { name: true } },
+    },
+  },
+} satisfies Prisma.OrderSelect;
+
+type OrderRow = Prisma.OrderGetPayload<{ select: typeof ORDER_SELECT }>;
+
+const toView = ({ items, ...order }: OrderRow) => {
+  const products = productLines(items);
+  return {
+    ...order,
+    products,
+    total: products.reduce((sum, p) => sum + p.unitPrice * p.quantity, 0),
+  };
+};
+
+// Pedidos de productos en el panel (docs/plan-productos.md, PR 3a-1). No son
+// de ningún profesional: los ven y manejan quienes tienen el permiso `orders`
+// (dueños y recepción); el profesional recibe 403
+@Injectable()
+export class OrdersService {
+  constructor(private readonly prisma: PrismaService) {}
+
+  private async ordersBusinessId(userId: string): Promise<string> {
+    const m = await getMembership(this.prisma, userId);
+    if (!can(m, 'orders')) {
+      throw new ForbiddenException('No puedes ver ni manejar los pedidos');
+    }
+    return m.businessId;
+  }
+
+  // Sin estado, los abiertos, el más antiguo primero (el que lleva más
+  // esperando); retirados o cancelados, los últimos que se cerraron
+  async list(userId: string, status?: OrderStatus) {
+    const businessId = await this.ordersBusinessId(userId);
+    const open = !status || OPEN_ORDER.includes(status);
+    const orders = await this.prisma.order.findMany({
+      where: { businessId, status: status ?? { in: [...OPEN_ORDER] } },
+      orderBy: open
+        ? [{ createdAt: 'asc' }, { id: 'asc' }]
+        : [{ closedAt: 'desc' }, { id: 'asc' }],
+      take: open ? undefined : CLOSED_ORDERS_LIMIT,
+      select: ORDER_SELECT,
+    });
+    return orders.map(toView);
+  }
+
+  // Solo pasa si el pedido sigue en un estado desde el que se puede (update
+  // condicional): si dos personas lo cambian a la vez, la segunda recibe 409.
+  // Así el aviso al cliente (PR 3b) lo podrá enviar solo quien lo cambió
+  async updateStatus(
+    userId: string,
+    id: string,
+    { status, reason }: UpdateOrderStatusDto,
+  ) {
+    const businessId = await this.ordersBusinessId(userId);
+    const now = new Date();
+    const data: Prisma.OrderUpdateManyMutationInput = { status };
+    if (status === 'READY') data.readyAt = now;
+    if (status === 'NEW') data.readyAt = null;
+    if (status === 'PICKED_UP') data.closedAt = now;
+    if (status === 'CANCELLED') {
+      data.closedAt = now;
+      data.cancelReason = reason?.trim() || null;
+    }
+    const { count } = await this.prisma.order.updateMany({
+      where: { id, businessId, status: { in: [...ORDER_FROM[status]] } },
+      data,
+    });
+    if (count === 0) {
+      const current = await this.prisma.order.findFirst({
+        where: { id, businessId },
+        select: { status: true },
+      });
+      if (!current) throw new NotFoundException('Pedido no encontrado');
+      // Llega aquí solo si el cambio no está permitido desde su estado
+      if (!canMoveOrder(current.status, status)) {
+        throw new ConflictException(orderMoveError(current.status, status));
+      }
+      // Cambió entre el update y la consulta: igual se respondió tarde
+      throw new ConflictException(
+        'El pedido cambió mientras tanto. Recarga la página para ver su estado',
+      );
+    }
+    return toView(
+      await this.prisma.order.findUniqueOrThrow({
+        where: { id },
+        select: ORDER_SELECT,
+      }),
+    );
+  }
+}
