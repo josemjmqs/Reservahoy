@@ -1,4 +1,5 @@
 import { DateTime } from 'luxon';
+import { productLine } from '../bookings/booking-products';
 
 // Lo que muestra la notificación de una reserva nueva. Se ve en la pantalla
 // bloqueada, a veces de un teléfono compartido: servicio, día y hora, y el
@@ -46,5 +47,26 @@ export function newBookingPush(data: NewBookingPushData): PushMessage {
     body: parts.join(' · '),
     url: `/dashboard/agenda?date=${data.agendaDate}`,
     tag: `booking-${data.bookingId}`,
+  };
+}
+
+// Pedido de productos nuevo (docs/plan-productos.md, PR 3b), a quienes
+// manejan los pedidos: qué productos, nunca datos del cliente. Abre la lista
+// de pedidos
+export function newOrderPush(data: {
+  orderId: string;
+  products: { name: string; quantity: number }[];
+}): PushMessage {
+  const SHOWN = 3;
+  const lines = data.products.map(productLine);
+  const rest = lines.length - SHOWN;
+  return {
+    title: 'Nuevo pedido',
+    body:
+      lines.slice(0, SHOWN).join(', ') +
+      (rest > 0 ? ` y ${rest} más` : '') +
+      ' · para retirar',
+    url: '/dashboard/orders',
+    tag: `order-${data.orderId}`,
   };
 }
