@@ -56,3 +56,26 @@ export function elapsed(from: string, now: Date): string {
   const d = Math.floor(h / 24);
   return d === 1 ? "hace 1 día" : `hace ${d} días`;
 }
+
+// GET /public/orders/:token: lo que ve el cliente con su enlace
+// (/pedido/[token]), sin sus datos ni las notas
+export interface PublicOrder {
+  status: OrderStatus;
+  createdAt: string;
+  readyAt: string | null;
+  closedAt: string | null;
+  cancelReason: string | null;
+  pickupAt: string | null;
+  products: BookingProductLine[];
+  total: number;
+  business: {
+    name: string;
+    slug: string;
+    timezone: string;
+    phone: string | null;
+    address: string | null;
+    // El horario de la semana ("Lunes a viernes", de 09:00 a 18:00).
+    // Opcional mientras responda un backend anterior
+    hours?: { days: string; from: string; to: string }[];
+  };
+}

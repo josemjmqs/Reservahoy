@@ -164,9 +164,11 @@ const run = Date.now().toString(36);
 const customer = `Celulares E2E ${run}`;
 let booking = { date: "", manageToken: "" };
 let invitee = { id: "", token: "" };
-// Un pedido abierto, para ver su tarjeta y abrir "Cancelar" sin cancelarlo
+// Un pedido abierto, para ver su tarjeta y abrir "Cancelar" sin cancelarlo, y
+// su enlace (/pedido/[token]) con la dirección y el horario
 const orderCustomer = `Pedido Celulares ${run}`;
 let orderId = "";
+let orderToken = "";
 let owner: APIRequestContext;
 
 test.beforeAll(async ({ playwright }, testInfo) => {
@@ -216,7 +218,7 @@ test.beforeAll(async ({ playwright }, testInfo) => {
     },
   });
   expect(order.status()).toBe(201);
-  orderId = (await order.json()).id;
+  ({ id: orderId, manageToken: orderToken } = await order.json());
 });
 
 // Deja el negocio demo sin el profesional de prueba
@@ -226,6 +228,8 @@ test.afterAll(async () => {
   await closeDb();
   await owner?.dispose();
   booking = { date: "", manageToken: "" };
+  orderId = "";
+  orderToken = "";
   invitee = { id: "", token: "" };
 });
 
@@ -354,6 +358,11 @@ for (const width of WIDTHS) {
       await page.goto(`/reserva/${booking.manageToken}`);
       await expect(page.getByRole("heading", { name: "Tu reserva" })).toBeVisible();
       await check(page, "enlace de la reserva");
+
+      await page.goto(`/pedido/${orderToken}`);
+      await expect(page.getByRole("heading", { name: "Tu pedido" })).toBeVisible();
+      await expect(page.getByRole("list", { name: "Seguimiento del pedido" })).toBeVisible();
+      await check(page, "enlace del pedido");
 
       await page.goto(`/invitacion/${invitee.token}`);
       await expect(page.getByRole("heading", { name: "Únete a Peluquería Demo" })).toBeVisible();

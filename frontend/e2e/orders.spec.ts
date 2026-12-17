@@ -4,9 +4,11 @@ import { AUTH_FILE, DEMO, loginAsDemo, loginAsReception, loginAsStaff } from "./
 
 // Pedidos en el panel (docs/plan-productos.md, 3c): la franja de la Agenda, la
 // lista con sus botones (listo, volver a recibido, retirado y cancelar con
-// diálogo) y las listas de retirados y cancelados. Los pedidos se crean con la
-// API pública (3a-2), en el negocio demo, y se borran al final. Las reglas de
-// cada cambio de estado y los avisos los prueban las de integración del backend
+// diálogo) y las listas de retirados y cancelados. Y el enlace del cliente
+// (/pedido/[token], 3d): en qué va, qué pidió, dónde retirarlo y cancelarlo.
+// Los pedidos se crean con la API pública (3a-2), en el negocio demo, y se
+// borran al final. Las reglas de cada cambio de estado y los avisos los prueban
+// las de integración del backend
 
 const run = Date.now().toString(36);
 const created: string[] = [];
@@ -43,9 +45,15 @@ async function order(name: string, extra: Record<string, string> = {}) {
     },
   });
   expect(res.status()).toBe(201);
-  const { id } = await res.json();
+  const { id, manageToken } = await res.json();
   created.push(id);
-  return id as string;
+  return { id: id as string, token: manageToken as string };
+}
+
+// Lo que hace el negocio desde el panel, con la sesión de la dueña
+async function move(id: string, status: string) {
+  const res = await api.patch(`/api/orders/${id}/status`, { data: { status } });
+  expect(res.status()).toBe(200);
 }
 
 const card = (page: Page, name: string) =>
@@ -157,17 +165,114 @@ test("recepción maneja los pedidos; el profesional no los ve", async ({ page })
 
 test("otra persona lo cambió mientras tanto: dice por qué y muestra cómo quedó", async ({ page }) => {
   const name = `Pedido Dani ${run}`;
-  const id = await order(name);
+  const { id } = await order(name);
 
   await loginAsDemo(page);
   await page.goto("/dashboard/orders");
   const dani = card(page, name);
   await expect(dani).toContainText("Recibido");
   // Lo entregan desde otro equipo
-  const res = await api.patch(`/api/orders/${id}/status`, { data: { status: "PICKED_UP" } });
-  expect(res.status()).toBe(200);
+  await move(id, "PICKED_UP");
 
   await dani.getByRole("button", { name: "Listo para retirar" }).click();
   await expect(page.getByText("El pedido está retirado: no se puede marcar como listo para retirar")).toBeVisible();
   await expect(dani).toHaveCount(0);
+});
+
+const steps = (page: Page) => page.getByRole("list", { name: "Seguimiento del pedido" });
+
+test("el cliente sigue su pedido con el enlace: recibido, listo y retirado", async ({ page }) => {
+  const { id, token } = await order(`Pedido Eli ${run}`, { notes: "Envuelto para regalo" });
+
+  await page.goto(`/pedido/${token}`);
+  await expect(page.getByRole("heading", { name: "Tu pedido", level: 1 })).toBeVisible();
+  await expect(page.getByText("Peluquería Demo")).toBeVisible();
+  const status = page.getByRole("status");
+  await expect(status).toContainText("Recibido");
+  await expect(status).toContainText(
+    /Lo pediste el \p{L}+ \d{1,2} de \p{L}+ a las \d{2}:\d{2}\. Te avisaremos por correo/u,
+  );
+  await expect(steps(page).getByRole("listitem")).toHaveText([
+    "Recibido",
+    "Listo (pendiente)",
+    "Retirado (pendiente)",
+  ]);
+  await expect(steps(page).locator('[aria-current="step"]')).toHaveText("Recibido");
+
+  await expect(page.getByText("Shampoo sin sulfatos × 2")).toBeVisible();
+  await expect(page.getByText("$25.980")).toBeVisible();
+  await expect(page.getByText("Cera mate × 1")).toBeVisible();
+  await expect(page.getByText("$34.970")).toBeVisible();
+  await expect(page.getByText("Se paga al retirar.")).toBeVisible();
+  // Dónde y cuándo retirarlo: la dirección abre Maps y el horario de la semana
+  await expect(page.getByRole("heading", { name: "Dónde retirarlo" })).toBeVisible();
+  const address = page.getByRole("link", { name: "Av. Providencia 1234, Providencia" });
+  await expect(address).toHaveAttribute("href", /^https:\/\/www\.google\.com\/maps\/search\/\?api=1&query=Av\./);
+  await expect(page.getByText("Lunes a viernes")).toBeVisible();
+  await expect(page.getByText(/^Contacto:/)).toBeVisible();
+  // Los datos del cliente y su nota son para el negocio
+  await expect(page.getByText("Envuelto para regalo")).toHaveCount(0);
+  await expect(page.getByText(`Pedido Eli ${run}`)).toHaveCount(0);
+
+  await move(id, "READY");
+  await page.reload();
+  await expect(status).toContainText("Listo para retirar");
+  await expect(status).toContainText(/Desde el \p{L}+ \d{1,2} de \p{L}+ a las \d{2}:\d{2}\./u);
+  await expect(steps(page).locator('[aria-current="step"]')).toHaveText("Listo");
+  await expect(page.getByRole("button", { name: "Cancelar pedido" })).toBeVisible();
+
+  // Retirado: ya no hay dónde ir ni qué cancelar
+  await move(id, "PICKED_UP");
+  await page.reload();
+  await expect(status).toContainText("Retirado");
+  await expect(status).toContainText(/El \p{L}+ \d{1,2} de \p{L}+ a las \d{2}:\d{2}\./u);
+  await expect(steps(page).locator('[aria-current="step"]')).toHaveText("Retirado");
+  await expect(page.getByText("Se paga al retirar.")).toHaveCount(0);
+  await expect(page.getByRole("heading", { name: "Dónde retirarlo" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Cancelar pedido" })).toHaveCount(0);
+  await expect(page.getByText("$34.970")).toBeVisible();
+});
+
+test("el cliente cancela su pedido con el enlace y el negocio lo ve cancelado", async ({ page }) => {
+  const { token } = await order(`Pedido Fran ${run}`);
+  await page.goto(`/pedido/${token}`);
+  const cancel = page.getByRole("button", { name: "Cancelar pedido" });
+
+  // Si se arrepiente en la confirmación, no pasa nada
+  page.once("dialog", (d) => void d.dismiss());
+  await cancel.click();
+  await expect(page.getByRole("status")).toContainText("Recibido");
+
+  page.once("dialog", (d) => {
+    expect(d.message()).toBe("¿Seguro que quieres cancelar este pedido?");
+    void d.accept();
+  });
+  await cancel.click();
+  const status = page.getByRole("status");
+  await expect(status).toContainText("Cancelado");
+  await expect(status).toContainText(/El \p{L}+ \d{1,2} de \p{L}+ a las \d{2}:\d{2}\./u);
+  await expect(steps(page)).toHaveCount(0);
+  await expect(cancel).toHaveCount(0);
+  await expect(page.getByRole("heading", { name: "Dónde retirarlo" })).toHaveCount(0);
+
+  await loginAsDemo(page);
+  await page.goto("/dashboard/orders");
+  await page.getByRole("button", { name: "Cancelados" }).click();
+  await expect(card(page, `Pedido Fran ${run}`)).toContainText("Cancelado");
+});
+
+test("el enlace dice si el negocio lo entregó mientras tanto, o si no existe", async ({ page }) => {
+  const { id, token } = await order(`Pedido Gabi ${run}`);
+  await page.goto(`/pedido/${token}`);
+  await expect(page.getByRole("status")).toContainText("Recibido");
+  await move(id, "PICKED_UP");
+
+  page.once("dialog", (d) => void d.accept());
+  await page.getByRole("button", { name: "Cancelar pedido" }).click();
+  await expect(page.getByText("El pedido está retirado: no se puede marcar como cancelado")).toBeVisible();
+  await expect(page.getByRole("status")).toContainText("Retirado");
+  await expect(page.getByRole("button", { name: "Cancelar pedido" })).toHaveCount(0);
+
+  await page.goto("/pedido/no-existe");
+  await expect(page.getByText("Pedido no encontrado")).toBeVisible();
 });
