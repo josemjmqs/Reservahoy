@@ -9,7 +9,9 @@ import type { PrismaClient } from '@prisma/client';
 // fechas y montos.
 
 export type PaidBooking = {
-  startsAt: Date;
+  // La hora de la reserva; null en el pago de un pedido de productos
+  // (docs/plan-cobro-pedidos.md)
+  startsAt: Date | null;
   amount: number;
   status: 'APPROVED' | 'UNMATCHED';
 };
@@ -34,10 +36,11 @@ export type DeletionPreview = {
   // Claves de las fotos en la base (las del seed y la demo, seed/..., no son
   // del negocio: ownImageKeys de storage/business-images.ts las deja fuera)
   imageKeys: string[];
-  // Reservas por pagar: su order sigue abierta en Mercado Pago
+  // Reservas y pedidos por pagar: su order sigue abierta en Mercado Pago
   pendingPayments: number;
-  // Pagadas que el negocio todavía debe atender o devolver: las que vienen y
-  // los pagos sin hora sin resolver
+  // Pagadas que el negocio todavía debe atender o devolver: las reservas que
+  // vienen, los pedidos sin retirar y los pagos sin hora o sin pedido sin
+  // resolver
   paidOwed: PaidBooking[];
   mercadoPagoConnected: boolean;
 };
@@ -108,6 +111,10 @@ export async function deletionPreview(
         businessId,
         OR: [
           { status: 'APPROVED', booking: upcoming },
+          {
+            status: 'APPROVED',
+            productOrder: { status: { in: ['NEW', 'READY'] } },
+          },
           { status: 'UNMATCHED', resolvedAt: null },
         ],
       },
@@ -116,7 +123,7 @@ export async function deletionPreview(
         status: true,
         booking: { select: { startsAt: true } },
       },
-      orderBy: { booking: { startsAt: 'asc' } },
+      orderBy: [{ booking: { startsAt: 'asc' } }, { paidAt: 'asc' }],
     }),
   ]);
   const imageKeys = [
@@ -146,7 +153,7 @@ export async function deletionPreview(
     imageKeys,
     pendingPayments,
     paidOwed: owed.map((p) => ({
-      startsAt: p.booking.startsAt,
+      startsAt: p.booking?.startsAt ?? null,
       amount: p.amount,
       status: p.status as PaidBooking['status'],
     })),
@@ -168,7 +175,7 @@ export function deletionBlockers(
   }
   if (preview.pendingPayments > 0) {
     blockers.push(
-      `Tiene ${preview.pendingPayments} reserva(s) por pagar con la order abierta en Mercado Pago: vencen en 20 minutos o se pagan; vuelve a correrlo después`,
+      `Tiene ${preview.pendingPayments} reserva(s) o pedido(s) por pagar con la order abierta en Mercado Pago: vencen en 20 minutos o se pagan; vuelve a correrlo después`,
     );
   }
   if (preview.paidOwed.length > 0 && !force) {

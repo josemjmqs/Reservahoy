@@ -277,6 +277,9 @@ export class AgendaService {
         businessId: m.businessId,
         status: 'UNMATCHED',
         resolvedAt: null,
+        // Los de una reserva; los de un pedido llegan con la 4a-3 de
+        // docs/plan-cobro-pedidos.md
+        bookingId: { not: null },
       },
       orderBy: { paidAt: 'asc' },
       select: {
@@ -297,13 +300,19 @@ export class AgendaService {
         },
       },
     });
-    return payments.map(({ booking, ...p }) => ({
-      ...p,
-      startsAt: booking.startsAt,
-      member: booking.member,
-      customer: booking.customer,
-      services: booking.items.map((i) => i.service.name),
-    }));
+    return payments.flatMap(({ booking, ...p }) =>
+      booking
+        ? [
+            {
+              ...p,
+              startsAt: booking.startsAt,
+              member: booking.member,
+              customer: booking.customer,
+              services: booking.items.map((i) => i.service.name),
+            },
+          ]
+        : [],
+    );
   }
 
   // El dueño ya devolvió el pago o le dio otra hora: deja de avisarse. Un

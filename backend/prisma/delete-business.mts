@@ -105,8 +105,12 @@ function show(preview: DeletionPreview) {
     );
   }
   for (const p of preview.paidOwed) {
-    const what =
-      p.status === 'APPROVED'
+    // Sin hora: el pago de un pedido de productos
+    const what = !p.startsAt
+      ? p.status === 'APPROVED'
+        ? 'pedido pagado sin retirar'
+        : 'pago sin pedido sin resolver'
+      : p.status === 'APPROVED'
         ? `reserva pagada del ${when(p.startsAt)}`
         : `pago sin hora sin resolver (era para el ${when(p.startsAt)})`;
     console.log(`  ${what}: ${pesos(p.amount)}`);

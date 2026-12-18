@@ -3,7 +3,9 @@
 // (orders/order-status.ts y orders.service.ts; shared-rules.spec.ts)
 import type { BookingProductLine } from "./booking-products";
 
-export type OrderStatus = "NEW" | "READY" | "PICKED_UP" | "CANCELLED";
+// PENDING: por pagar (docs/plan-cobro-pedidos.md); el panel no lo ve ni lo
+// mueve, y GET /orders no lo manda
+export type OrderStatus = "PENDING" | "NEW" | "READY" | "PICKED_UP" | "CANCELLED";
 
 export interface PanelOrder {
   id: string;
@@ -24,6 +26,7 @@ export interface PanelOrder {
 // Desde qué estados se llega a cada uno: a listo solo desde recibido, de
 // vuelta a recibido desde listo, y retirado o cancelado desde uno abierto
 export const ORDER_FROM: Record<OrderStatus, readonly OrderStatus[]> = {
+  PENDING: [],
   NEW: ["READY"],
   READY: ["NEW"],
   PICKED_UP: ["NEW", "READY"],
@@ -45,6 +48,7 @@ export const canMoveOrder = (from: OrderStatus, to: OrderStatus) =>
 export const CLOSED_ORDERS_LIMIT = 100;
 
 export const ORDER_LABELS: Record<OrderStatus, string> = {
+  PENDING: "Por pagar",
   NEW: "Recibido",
   READY: "Listo para retirar",
   PICKED_UP: "Retirado",

@@ -146,6 +146,17 @@ async function fullBusiness(x: string): Promise<Ids> {
       businessId,
     },
   });
+  // El pago del pedido (docs/plan-cobro-pedidos.md)
+  await prisma.payment.create({
+    data: {
+      amount: 10000,
+      total: 10000,
+      policyText: 'Sin devolución',
+      expiresAt: day(1),
+      productOrderId: order.id,
+      businessId,
+    },
+  });
   await prisma.timeBlock.create({
     data: { startsAt: day(2), endsAt: day(3), businessId },
   });
@@ -211,6 +222,8 @@ const REFERENCES: Record<string, keyof Ids> = {
   customerId: 'Customer',
   bookingId: 'Booking',
   orderId: 'Order',
+  // El pago de un pedido (Payment.orderId es la order de Mercado Pago)
+  productOrderId: 'Order',
 };
 
 // Cuántas filas de cada tabla son del negocio: por su id o por una columna

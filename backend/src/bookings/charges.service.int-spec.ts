@@ -1490,6 +1490,38 @@ describe('pagos sin reserva en la agenda', () => {
     await agenda.resolveUnmatched(ownerUserId, paymentId);
   });
 
+  // Los pagos sin pedido se suman en la 4a-3 (docs/plan-cobro-pedidos.md):
+  // hasta entonces la lista es solo de reservas y no falla con uno de pedido
+  it('todavía no lista un pago sin pedido', async () => {
+    const customer = await prisma.customer.create({
+      data: { name: 'Pide', email: `pide-${run}@test.local`, businessId },
+    });
+    const order = await prisma.order.create({
+      data: {
+        status: 'CANCELLED',
+        businessId,
+        customerId: customer.id,
+        payment: {
+          create: {
+            status: 'UNMATCHED',
+            amount: 5000,
+            total: 5000,
+            policyText: 'Sin devolución',
+            expiresAt: new Date(),
+            paidAt: new Date(),
+            businessId,
+          },
+        },
+      },
+      include: { payment: true },
+    });
+    expect(
+      (await agenda.unmatched(ownerUserId)).map((p) => p.id),
+    ).not.toContain(order.payment!.id);
+    await prisma.order.delete({ where: { id: order.id } });
+    await prisma.customer.delete({ where: { id: customer.id } });
+  });
+
   it('devuelto desde Mercado Pago deja de aparecer solo', async () => {
     const r = await unmatchedPayment('09:30');
     const order = await orderOf(r.id);

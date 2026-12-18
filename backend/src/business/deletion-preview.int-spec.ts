@@ -120,7 +120,33 @@ async function business(x: string, demo = false) {
       },
     });
   };
-  return { id: b.id, slug, booking };
+  // Un pedido con su pago (docs/plan-cobro-pedidos.md)
+  const order = async (
+    status: 'PENDING' | 'NEW' | 'READY' | 'PICKED_UP' | 'CANCELLED',
+    payment: {
+      status: 'PENDING' | 'APPROVED' | 'UNMATCHED';
+      amount: number;
+      resolvedAt?: Date;
+    },
+  ) => {
+    await prisma.order.create({
+      data: {
+        status,
+        businessId: b.id,
+        customerId: customer.id,
+        payment: {
+          create: {
+            ...payment,
+            total: payment.amount,
+            policyText: 'Sin devolución',
+            expiresAt: at(1),
+            businessId: b.id,
+          },
+        },
+      },
+    });
+  };
+  return { id: b.id, slug, booking, order };
 }
 
 afterAll(async () => {
@@ -183,6 +209,36 @@ describe('deletionPreview', () => {
     expect(deletionBlockers(preview!, { force: true })).toEqual([]);
   });
 
+  it('cuenta los pagos de los pedidos: por pagar, pagados sin retirar y sin pedido', async () => {
+    const b = await business('pedidos');
+    await b.order('PENDING', { status: 'PENDING', amount: 1000 });
+    await b.order('NEW', { status: 'APPROVED', amount: 5000 });
+    await b.order('READY', { status: 'APPROVED', amount: 6000 });
+    // Retirado: ya no se debe
+    await b.order('PICKED_UP', { status: 'APPROVED', amount: 7000 });
+    await b.order('CANCELLED', { status: 'UNMATCHED', amount: 8000 });
+    await b.order('CANCELLED', {
+      status: 'UNMATCHED',
+      amount: 9000,
+      resolvedAt: NOW,
+    });
+
+    const preview = (await deletionPreview(prisma, b.slug, NOW))!;
+    expect(preview.pendingPayments).toBe(1);
+    expect(
+      preview.paidOwed
+        .map(({ status, amount, startsAt }) => ({ status, amount, startsAt }))
+        .sort((x, y) => x.amount - y.amount),
+    ).toEqual([
+      { status: 'APPROVED', amount: 5000, startsAt: null },
+      { status: 'APPROVED', amount: 6000, startsAt: null },
+      { status: 'UNMATCHED', amount: 8000, startsAt: null },
+    ]);
+    expect(deletionBlockers(preview, { force: true })).toEqual([
+      expect.stringContaining('1 reserva(s) o pedido(s) por pagar'),
+    ]);
+  });
+
   it('un slug que no existe responde null', async () => {
     expect(await deletionPreview(prisma, `no-existe-${run}`)).toBeNull();
   });
@@ -219,7 +275,7 @@ describe('deletionBlockers', () => {
     const preview = { ...base, demo: true, pendingPayments: 2 };
     expect(deletionBlockers(preview, { force: true })).toEqual([
       expect.stringContaining('Es la demo'),
-      expect.stringContaining('2 reserva(s) por pagar'),
+      expect.stringContaining('2 reserva(s) o pedido(s) por pagar'),
     ]);
   });
 });
