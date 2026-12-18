@@ -5,6 +5,7 @@ import type {
   OrderCancelledEmailData,
   OrderForStaffEmailData,
   OrderPickupEmailData,
+  PaidOrderCancelledOwnerEmailData,
 } from '../notifications/notifications.service';
 import type { PrismaService } from '../prisma/prisma.service';
 import type { PushMessage } from '../push/push-message';
@@ -30,6 +31,7 @@ const notifications = {
   orderCancelledByBusiness: record('orderCancelledByBusiness'),
   newOrderForStaff: record('newOrderForStaff'),
   orderCancelledByCustomer: record('orderCancelledByCustomer'),
+  paidOrderCancelledForOwner: record('paidOrderCancelledForOwner'),
 } as unknown as NotificationsService;
 const pushes: { memberIds: string[]; message: PushMessage }[] = [];
 const push = {
@@ -228,7 +230,10 @@ describe('OrderNoticesService', () => {
   });
 
   it('cancelado por el negocio: al cliente, con el motivo', async () => {
-    await notices.cancelledByBusiness(orderId);
+    await notices.cancelledByBusiness(orderId, {
+      memberId: receptionId,
+      owner: false,
+    });
     expect(ofKind<OrderCancelledEmailData>('orderCancelledByBusiness')).toEqual(
       [
         {
@@ -268,5 +273,106 @@ describe('OrderNoticesService', () => {
       push,
     );
     await expect(failing.ready(orderId)).resolves.toBeUndefined();
+  });
+});
+
+// Un pedido pagado con Mercado Pago (docs/plan-cobro-pedidos.md, 4a-3): la
+// devolución la hacen los dueños, así que a ellos les llega lo pagado
+describe('OrderNoticesService con un pedido pagado', () => {
+  const policy = 'Se devuelve si no se preparó.';
+  beforeAll(() =>
+    prisma.payment.create({
+      data: {
+        businessId,
+        productOrderId: orderId,
+        status: 'APPROVED',
+        amount: 9000,
+        total,
+        policyText: policy,
+        expiresAt: new Date(),
+        paidAt: new Date(),
+      },
+    }),
+  );
+  afterAll(() =>
+    prisma.payment.deleteMany({ where: { productOrderId: orderId } }),
+  );
+
+  // A los dueños activos con cuenta, tengan o no los avisos de reservas
+  const ownerNotice = (
+    key: string,
+    cancelledBy: string | null,
+  ): PaidOrderCancelledOwnerEmailData => ({
+    to: mail(key),
+    recipientName: key,
+    businessName: 'Taller Notices',
+    customerName: 'Clienta',
+    customerEmail: mail('client'),
+    customerPhone: '+56912345678',
+    products,
+    amount: 9000,
+    policy,
+    cancelledBy,
+  });
+  const owners = (cancelledBy: string | null) =>
+    ['owner', 'owner-none', 'owner-own']
+      .map((k) => ownerNotice(k, cancelledBy))
+      .sort(byRecipient);
+
+  it('cancelado por el cliente: los dueños reciben lo pagado; recepción, el aviso de siempre', async () => {
+    await notices.cancelledByCustomer(manageToken);
+    expect(
+      ofKind<PaidOrderCancelledOwnerEmailData>(
+        'paidOrderCancelledForOwner',
+      ).sort(byRecipient),
+    ).toEqual(owners(null));
+    expect(ofKind<OrderForStaffEmailData>('orderCancelledByCustomer')).toEqual([
+      staffData('reception'),
+    ]);
+  });
+
+  it('cancelado por recepción: al cliente con lo pagado, y a los dueños diciendo quién', async () => {
+    await notices.cancelledByBusiness(orderId, {
+      memberId: receptionId,
+      owner: false,
+    });
+    expect(ofKind<OrderCancelledEmailData>('orderCancelledByBusiness')).toEqual(
+      [
+        {
+          ...customerData,
+          businessSlug: `int-order-notices-${run}`,
+          reason: 'No llegó el repuesto',
+          paid: { amount: 9000, policy },
+        },
+      ],
+    );
+    expect(
+      ofKind<PaidOrderCancelledOwnerEmailData>(
+        'paidOrderCancelledForOwner',
+      ).sort(byRecipient),
+    ).toEqual(owners('reception'));
+  });
+
+  it('cancelado por un dueño: al cliente con lo pagado; a los dueños, nada', async () => {
+    await notices.cancelledByBusiness(orderId, {
+      memberId: ownerId,
+      owner: true,
+    });
+    expect(ofKind('orderCancelledByBusiness')).toHaveLength(1);
+    expect(ofKind('paidOrderCancelledForOwner')).toEqual([]);
+  });
+
+  it('devuelto desde Mercado Pago ya no se dice pagado', async () => {
+    await prisma.payment.update({
+      where: { productOrderId: orderId },
+      data: { status: 'REFUNDED' },
+    });
+    await notices.cancelledByCustomer(manageToken);
+    expect(ofKind('paidOrderCancelledForOwner')).toEqual([]);
+    expect(ofKind('orderCancelledByCustomer')).toHaveLength(2);
+    await prisma.payment.update({
+      where: { productOrderId: orderId },
+      data: { status: 'APPROVED' },
+    });
   });
 });

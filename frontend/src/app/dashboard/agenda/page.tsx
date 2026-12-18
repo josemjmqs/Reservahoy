@@ -223,7 +223,8 @@ function AgendaContent() {
     let stale = false;
     api<UnmatchedPayment[]>("/agenda/unmatched")
       .then((list) => {
-        if (!stale) setUnmatched(list);
+        // Hasta la 4b de docs/plan-cobro-pedidos.md, solo los de reservas
+        if (!stale) setUnmatched(list.filter((p) => p.kind !== "order"));
       })
       .catch(() => {});
     return () => {

@@ -609,7 +609,11 @@ export class ChargesService implements OnModuleInit, OnModuleDestroy {
       data: { status: 'UNMATCHED', ...paid },
     });
     if (count === 1) {
-      Sentry.captureMessage('Pago de una reserva que no se pudo confirmar');
+      Sentry.captureMessage(
+        payment.bookingId
+          ? 'Pago de una reserva que no se pudo confirmar'
+          : 'Pago de un pedido que ya se había cancelado',
+      );
       void this.notifyUnmatched(
         payment.id,
         payment.status === 'CANCELLED' || payment.status === 'WAIVED'
@@ -657,8 +661,9 @@ export class ChargesService implements OnModuleInit, OnModuleDestroy {
     return this.statusOf(payment.id);
   }
 
-  // Pagó sin reserva: correo al cliente y a los dueños (con los datos del
-  // cliente, para que le devuelvan el pago o le den otra hora). Nunca lanza
+  // Pagó sin reserva o sin pedido: correo al cliente y a los dueños (con los
+  // datos del cliente, para que le devuelvan el pago o le den otra hora).
+  // Nunca lanza
   private async notifyUnmatched(
     paymentId: string,
     reason: UnmatchedReason,
@@ -682,11 +687,60 @@ export class ChargesService implements OnModuleInit, OnModuleDestroy {
               },
             },
           },
+          productOrder: {
+            select: {
+              customer: { select: { name: true, email: true, phone: true } },
+              items: {
+                orderBy: { position: 'asc' },
+                select: {
+                  quantity: true,
+                  product: { select: { name: true } },
+                },
+              },
+            },
+          },
         },
       });
       const { booking, business } = payment;
-      // El de un pedido se avisa desde la 4a-3 (docs/plan-cobro-pedidos.md)
-      if (!booking) return;
+      const owners = () =>
+        this.prisma.member.findMany({
+          where: {
+            businessId: payment.businessId,
+            role: 'OWNER',
+            active: true,
+            userId: { not: null },
+          },
+          select: { displayName: true, user: { select: { email: true } } },
+        });
+      if (!booking) {
+        // Un pedido: solo queda sin pedido si alguien lo canceló antes del
+        // pago (uno vencido se recupera), así que no hay motivo que elegir
+        const { customer, items } = payment.productOrder!;
+        const common = {
+          businessName: business.name,
+          customerName: customer.name,
+          products: items.map((i) => ({
+            name: i.product.name,
+            quantity: i.quantity,
+          })),
+          amount: payment.amount,
+        };
+        void this.notifications.unmatchedOrderPaymentForCustomer({
+          ...common,
+          to: customer.email,
+          businessPhone: business.phone,
+        });
+        for (const o of await owners()) {
+          void this.notifications.unmatchedOrderPaymentForOwner({
+            ...common,
+            to: o.user!.email,
+            recipientName: o.displayName,
+            customerEmail: customer.email,
+            customerPhone: customer.phone,
+          });
+        }
+        return;
+      }
       const common = {
         businessName: business.name,
         customerName: booking.customer.name,
@@ -701,21 +755,12 @@ export class ChargesService implements OnModuleInit, OnModuleDestroy {
         to: booking.customer.email,
         businessPhone: business.phone,
       });
-      const owners = await this.prisma.member.findMany({
-        where: {
-          businessId: payment.businessId,
-          role: 'OWNER',
-          active: true,
-          userId: { not: null },
-        },
-        select: { displayName: true, user: { select: { email: true } } },
-      });
       const day = agendaDate(
         booking.startsAt,
         business.timezone,
         await businessHours(this.prisma, payment.businessId),
       );
-      for (const o of owners) {
+      for (const o of await owners()) {
         void this.notifications.unmatchedPaymentForOwner({
           ...common,
           agendaDate: day,
@@ -762,7 +807,7 @@ export class ChargesService implements OnModuleInit, OnModuleDestroy {
           },
         },
       });
-      // Uno de un pedido se avisa desde la 4a-3 (docs/plan-cobro-pedidos.md)
+      // Uno de un pedido lo avisa OrderNoticesService
       if (payment?.status !== 'APPROVED' || !payment.booking) return;
       const by = memberId
         ? await this.prisma.member.findUnique({

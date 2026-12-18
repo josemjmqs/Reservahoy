@@ -155,6 +155,35 @@ function unpaidAtDisconnection(unpaid: UnpaidAtDisconnection[]) {
     Mercado Pago.</p>`;
 }
 
+// Los pedidos que se estaban pagando cuando Mercado Pago rechazó la conexión,
+// como las reservas de arriba: vencen sin que se sepa si alguno se pagó
+function unpaidOrdersAtDisconnection(unpaid: UnpaidOrderAtDisconnection[]) {
+  if (unpaid.length === 0) return '';
+  const items = unpaid.map(
+    (u) =>
+      `<li>${productItems(u.products).join(', ')}: ${customerContact(u)} · ${clp(u.amount)}</li>`,
+  );
+  return `<p>${unpaid.length === 1 ? 'Un pedido se estaba pagando' : `${unpaid.length} pedidos se estaban pagando`}.
+    Si alguno alcanzó a pagarse, el dinero llegó a tu cuenta de Mercado Pago,
+    pero sin la conexión no lo podemos saber, y esos pedidos se cancelan:</p>
+    <ul>${items.join('')}</ul>
+    <p>Al conectar de nuevo la misma cuenta los revisamos: uno que se pagó
+    aparece en Pedidos y te avisamos como un pedido nuevo.</p>`;
+}
+
+// "Nombre · correo · teléfono", con lo que tenga
+function customerContact(c: {
+  customerName: string;
+  customerEmail: string | null;
+  customerPhone: string | null;
+}) {
+  const contact = [c.customerEmail, c.customerPhone]
+    .filter(Boolean)
+    .map((x) => escapeHtml(x!))
+    .join(' · ');
+  return `${escapeHtml(c.customerName)}${contact && ` · ${contact}`}`;
+}
+
 export interface CancelledByBusinessEmailData {
   // Sin correo (una reserva anotada desde el panel), no se le escribe
   to: string | null;
@@ -250,6 +279,16 @@ export interface PaymentAccountDisconnectedEmailData {
   // Reservas cuya order se podía pagar cuando se cortó la conexión (puede
   // venir vacío, o faltar en un llamado anterior)
   unpaid?: UnpaidAtDisconnection[];
+  // Lo mismo con los pedidos (docs/plan-cobro-pedidos.md)
+  unpaidOrders?: UnpaidOrderAtDisconnection[];
+}
+
+export interface UnpaidOrderAtDisconnection {
+  amount: number;
+  products: EmailProductLine[];
+  customerName: string;
+  customerEmail: string | null;
+  customerPhone: string | null;
 }
 
 export interface UnpaidAtDisconnection {
@@ -351,6 +390,45 @@ export interface OrderPickupEmailData extends OrderCustomerEmailData {
 export interface OrderCancelledEmailData extends OrderCustomerEmailData {
   businessSlug: string;
   reason: string | null;
+  // Si lo había pagado con Mercado Pago: lo pagado y la política que aceptó
+  paid?: { amount: number; policy: string };
+}
+
+// Un pago con Mercado Pago que llegó sin pedido (UNMATCHED): el cliente lo
+// canceló con su enlace antes de que llegara (docs/plan-cobro-pedidos.md)
+interface UnmatchedOrderPaymentEmailData {
+  // Un cliente borrado no recibe nada (send)
+  to: string | null;
+  businessName: string;
+  customerName: string;
+  products: EmailProductLine[];
+  amount: number;
+}
+
+export interface UnmatchedOrderPaymentCustomerEmailData extends UnmatchedOrderPaymentEmailData {
+  businessPhone: string | null;
+}
+
+export interface UnmatchedOrderPaymentOwnerEmailData extends UnmatchedOrderPaymentEmailData {
+  recipientName: string;
+  customerEmail: string | null;
+  customerPhone: string | null;
+}
+
+// El cliente canceló con su enlace, o recepción desde Pedidos, un pedido
+// pagado: a cada dueño, para que devuelva si corresponde
+export interface PaidOrderCancelledOwnerEmailData {
+  to: string;
+  recipientName: string;
+  businessName: string;
+  customerName: string;
+  customerEmail: string | null;
+  customerPhone: string | null;
+  products: EmailProductLine[];
+  amount: number;
+  policy: string;
+  // Quién lo canceló: null si fue el cliente con su enlace
+  cancelledBy: string | null;
 }
 
 // A quienes manejan los pedidos (dueños y recepción): pedido nuevo o
@@ -688,6 +766,7 @@ export class NotificationsService {
             .map((p) => `<li>${p}</li>`)
             .join('')}</ul>
           ${data.reason ? `<p>Motivo: ${escapeHtml(data.reason)}</p>` : ''}
+          ${data.paid ? paidRefundLines(data.businessName, data.paid, 'pedir') : ''}
           <p><a href="${page}">Ver la página de ${escapeHtml(data.businessName)}</a></p>
           ${questionsLine(data.businessPhone)}
         `,
@@ -792,6 +871,7 @@ export class NotificationsService {
         el permiso desde la cuenta de Mercado Pago. Mientras tanto, tus clientes
         reservan sin pagar en línea, como antes de conectarla.</p>
         ${unpaidAtDisconnection(data.unpaid ?? [])}
+        ${unpaidOrdersAtDisconnection(data.unpaidOrders ?? [])}
         <p><a href="${settings}">Conectarla de nuevo en Ajustes</a></p>`,
     });
   }
@@ -899,6 +979,87 @@ export class NotificationsService {
     });
   }
 
+  // Pagó un pedido que ya se había cancelado: al cliente, que su pago llegó y
+  // que el negocio sabe. Reservahoy no devuelve: lo hace el negocio. Nunca lanza
+  async unmatchedOrderPaymentForCustomer(
+    data: UnmatchedOrderPaymentCustomerEmailData,
+  ): Promise<void> {
+    await this.send('pago sin pedido al cliente', {
+      from: this.from,
+      to: data.to,
+      subject: `Tu pago en ${data.businessName}: el pedido no quedó confirmado`,
+      html: `
+          <p>Hola ${escapeHtml(data.customerName)},</p>
+          <p>Recibimos tu pago de <strong>${clp(data.amount)}</strong> con Mercado Pago
+          por tu pedido en <strong>${escapeHtml(data.businessName)}</strong>
+          (${productItems(data.products).join(', ')}), pero el pedido se canceló antes
+          de que llegara el pago, así que no quedó confirmado.</p>
+          <p>Ya le avisamos a ${escapeHtml(data.businessName)} para que te devuelva el
+          pago o te confirme el pedido.</p>
+          ${questionsLine(data.businessPhone)}
+        `,
+    });
+  }
+
+  // Pagó un pedido que ya se había cancelado: a cada dueño, con los datos del
+  // cliente para devolverle el pago desde Mercado Pago. Nunca lanza
+  async unmatchedOrderPaymentForOwner(
+    data: UnmatchedOrderPaymentOwnerEmailData,
+  ): Promise<void> {
+    await this.send('pago sin pedido al negocio', {
+      from: this.from,
+      to: data.to,
+      subject: `Pago sin pedido: ${data.customerName} pagó ${clp(data.amount)}`,
+      html: `
+          <p>Hola ${escapeHtml(data.recipientName)},</p>
+          <p>${escapeHtml(data.customerName)} pagó <strong>${clp(data.amount)}</strong>
+          con Mercado Pago en <strong>${escapeHtml(data.businessName)}</strong> por un
+          pedido que se canceló antes de que llegara el pago:</p>
+          <ul>
+            ${productItems(data.products)
+              .map((p) => `<li>${p}</li>`)
+              .join('')}
+            <li>${customerContact(data)}</li>
+          </ul>
+          <p>El dinero llegó a tu cuenta de Mercado Pago. Escríbele o devuélvele el
+          pago desde Mercado Pago. A ${escapeHtml(data.customerName)} también le
+          avisamos por correo que el pedido no quedó confirmado.</p>
+          <p><a href="${this.frontendUrl}/dashboard/agenda">Ver los pagos sin hora o sin pedido en la Agenda</a></p>
+        `,
+    });
+  }
+
+  // Un pedido pagado se canceló sin que lo hiciera un dueño (el cliente con
+  // su enlace o recepción): a cada dueño, con lo pagado y la política, porque
+  // la devolución la hace él desde Mercado Pago. Nunca lanza
+  async paidOrderCancelledForOwner(
+    data: PaidOrderCancelledOwnerEmailData,
+  ): Promise<void> {
+    const who = data.cancelledBy
+      ? `${escapeHtml(data.cancelledBy)} canceló desde Pedidos un pedido que ${escapeHtml(data.customerName)} había pagado`
+      : `${escapeHtml(data.customerName)} canceló con su enlace un pedido que había pagado`;
+    await this.send('cancelación de un pedido pagado al negocio', {
+      from: this.from,
+      to: data.to,
+      subject: `Pedido pagado cancelado: ${data.customerName} había pagado ${clp(data.amount)}`,
+      html: `
+          <p>Hola ${escapeHtml(data.recipientName)},</p>
+          <p>${who} con Mercado Pago en <strong>${escapeHtml(data.businessName)}</strong>:</p>
+          <ul>
+            ${productItems(data.products)
+              .map((p) => `<li>${p}</li>`)
+              .join('')}
+            <li>${customerContact(data)}</li>
+            <li>Pagó <strong>${clp(data.amount)}</strong></li>
+          </ul>
+          <p>Reservahoy no devuelve pagos: el dinero llegó a tu cuenta de Mercado Pago.
+          Si corresponde devolverlo, hazlo desde ahí. La política que aceptó al pedir:</p>
+          <p style="white-space: pre-line">${escapeHtml(data.policy)}</p>
+          <p><a href="${this.frontendUrl}/dashboard/orders">Ver los pedidos</a></p>
+        `,
+    });
+  }
+
   // Mensaje de "Ayuda y sugerencias" del panel al equipo de Reservahoy. Responder
   // el correo le escribe directo al usuario (replyTo). Nunca lanza
   async supportRequest(data: SupportRequestEmailData): Promise<void> {
@@ -995,10 +1156,11 @@ export class NotificationsService {
 function paidRefundLines(
   businessName: string,
   paid: { amount: number; policy: string },
+  when: 'reservar' | 'pedir' = 'reservar',
 ) {
   return `<p>Habías pagado <strong>${clp(paid.amount)}</strong> con Mercado Pago. Si
           corresponde devolverlo, ${escapeHtml(businessName)} lo hace desde su cuenta de
-          Mercado Pago, según la política que aceptaste al reservar:</p>
+          Mercado Pago, según la política que aceptaste al ${when}:</p>
           <p style="white-space: pre-line">${escapeHtml(paid.policy)}</p>`;
 }
 

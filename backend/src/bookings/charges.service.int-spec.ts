@@ -21,7 +21,7 @@ import type {
   UnmatchedPaymentOwnerEmailData,
 } from '../notifications/notifications.service';
 import { PaymentsService } from '../payments/payments.service';
-import { fakeMercadoPago, SELLER } from '../payments/testing';
+import { fakeMercadoPago } from '../payments/testing';
 import { encryptToken } from '../payments/token-cipher';
 import type { PrismaService } from '../prisma/prisma.service';
 import { noPush } from '../push/testing';
@@ -82,7 +82,8 @@ const notifications = {
 
 // Mercado Pago simulado
 const run = Date.now().toString(36);
-const { mp, http } = fakeMercadoPago(run);
+const SELLER = `charges-${run}`;
+const { mp, http } = fakeMercadoPago(run, SELLER);
 
 const storage = { urlFor: () => null } as unknown as StorageService;
 const availability = new AvailabilityService(db, storage);
@@ -1387,6 +1388,7 @@ describe('pagos sin reserva en la agenda', () => {
     expect(listed).toContainEqual(
       expect.objectContaining({
         id: paymentId,
+        kind: 'booking',
         amount: 6000,
         refundedAmount: 0,
         member: { displayName: 'Ana' },
@@ -1409,15 +1411,33 @@ describe('pagos sin reserva en la agenda', () => {
 
   // Los pagos sin pedido se suman en la 4a-3 (docs/plan-cobro-pedidos.md):
   // hasta entonces la lista es solo de reservas y no falla con uno de pedido
-  it('todavía no lista un pago sin pedido', async () => {
+  // Un pedido cancelado antes de que llegara el pago
+  // (docs/plan-cobro-pedidos.md): con los productos en vez de la hora
+  it('lista también un pago sin pedido, con los productos', async () => {
     const customer = await prisma.customer.create({
-      data: { name: 'Pide', email: `pide-${run}@test.local`, businessId },
+      data: {
+        name: 'Pide',
+        email: `pide-${run}@test.local`,
+        phone: '+56922223333',
+        businessId,
+      },
+    });
+    const product = await prisma.product.create({
+      data: { businessId, name: 'Champú', price: 2500 },
     });
     const order = await prisma.order.create({
       data: {
         status: 'CANCELLED',
         businessId,
         customerId: customer.id,
+        items: {
+          create: {
+            productId: product.id,
+            position: 0,
+            quantity: 2,
+            unitPrice: 2500,
+          },
+        },
         payment: {
           create: {
             status: 'UNMATCHED',
@@ -1432,10 +1452,24 @@ describe('pagos sin reserva en la agenda', () => {
       },
       include: { payment: true },
     });
-    expect(
-      (await agenda.unmatched(ownerUserId)).map((p) => p.id),
-    ).not.toContain(order.payment!.id);
+    const listed = (await agenda.unmatched(ownerUserId)).find(
+      (p) => p.id === order.payment!.id,
+    );
+    expect(listed).toEqual({
+      id: order.payment!.id,
+      kind: 'order',
+      amount: 5000,
+      refundedAmount: 0,
+      paidAt: order.payment!.paidAt,
+      customer: {
+        name: 'Pide',
+        email: `pide-${run}@test.local`,
+        phone: '+56922223333',
+      },
+      products: [{ name: 'Champú', quantity: 2 }],
+    });
     await prisma.order.delete({ where: { id: order.id } });
+    await prisma.product.delete({ where: { id: product.id } });
     await prisma.customer.delete({ where: { id: customer.id } });
   });
 

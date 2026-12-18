@@ -1,7 +1,8 @@
 // Mercado Pago simulado para las pruebas de los cobros (reservas y pedidos):
 // guarda las orders que se crearon y responde como su API de orders. `run`
-// hace únicos los ids entre corridas
-export const SELLER = '777';
+// hace únicos los ids entre corridas, y `seller` es la cuenta del negocio
+// (PaymentAccount.mpUserId es único: cada spec usa la suya, así corren a la
+// vez)
 export interface FakeOrder {
   id: string;
   status: string;
@@ -13,7 +14,7 @@ export interface FakeOrder {
   // Cómo va un contracargo: in_process (por defecto), settled o reimbursed
   chargeback?: string;
 }
-export function fakeMercadoPago(run: string) {
+export function fakeMercadoPago(run: string, seller: string) {
   const mp = {
     orders: new Map<string, FakeOrder>(),
     created: [] as Record<string, unknown>[],
@@ -70,7 +71,7 @@ export function fakeMercadoPago(run: string) {
         status: 'created',
         reference: body.external_reference,
         amount: Number(body.total_amount),
-        userId: SELLER,
+        userId: seller,
       };
       mp.orders.set(o.id, o);
       return Response.json(orderJson(o), { status: 201 });

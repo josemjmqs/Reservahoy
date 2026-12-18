@@ -165,6 +165,10 @@ export interface BookingPayment {
 // resuelto: GET /agenda/unmatched, solo los dueños
 export interface UnmatchedPayment {
   id: string;
+  // "order": el pago de un pedido, sin hora ni servicios
+  // (docs/plan-cobro-pedidos.md); la Agenda los mostrará con la 4b. Falta en
+  // un backend anterior
+  kind?: "booking" | "order";
   amount: number;
   refundedAmount: number;
   paidAt: string | null;
