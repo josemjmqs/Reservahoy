@@ -26,6 +26,18 @@ describe('cambios de estado de un pedido', () => {
     }
   });
 
+  // Por pagar (docs/plan-cobro-pedidos.md): sale de ahí solo con el pago
+  it('el negocio no mueve uno por pagar ni lo deja por pagar', () => {
+    for (const other of ALL) {
+      expect(canMoveOrder('PENDING', other)).toBe(false);
+      expect(canMoveOrder(other, 'PENDING')).toBe(false);
+    }
+    expect(OPEN_ORDER).not.toContain('PENDING');
+    expect(orderMoveError('PENDING', 'READY')).toBe(
+      'El pedido está por pagar: no se puede marcar como listo para retirar',
+    );
+  });
+
   it('los abiertos son los que puede mover el negocio', () => {
     expect([...OPEN_ORDER].sort()).toEqual(
       ALL.filter((from) => ALL.some((to) => canMoveOrder(from, to))).sort(),
