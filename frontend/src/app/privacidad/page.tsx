@@ -56,8 +56,8 @@ export default function PrivacyPage() {
           motivo si el negocio lo cancela).
         </li>
         <li>
-          <strong>Pagos al reservar:</strong> si el negocio cobra al reservar,
-          guardamos cuánto pagas y cuánto queda para el local, en qué quedó el
+          <strong>Pagos al reservar y al pedir:</strong> si el negocio cobra
+          al reservar o al pedir, guardamos cuánto pagas y cuánto queda para el local, en qué quedó el
           pago (por pagar, pagado, devuelto), la política de devolución que
           aceptaste y los números con que Mercado Pago identifica el cobro. Los
           datos de tu tarjeta o cuenta los ingresas en la página de Mercado
@@ -74,9 +74,9 @@ export default function PrivacyPage() {
         </li>
         <li>
           <strong>Cuenta de Mercado Pago del negocio:</strong> si el negocio la
-          conecta para cobrar al reservar, guardamos el número de esa cuenta,
-          el acceso que entrega Mercado Pago (cifrado) y cuándo vence, la fecha
-          en que se conectó, cuánto cobra al reservar y su política de
+          conecta para cobrar al reservar y al pedir, guardamos el número de
+          esa cuenta, el acceso que entrega Mercado Pago (cifrado) y cuándo
+          vence, la fecha en que se conectó, cuánto cobra y su política de
           devolución.
         </li>
         <li>
@@ -114,9 +114,9 @@ export default function PrivacyPage() {
           que hiciste o para el servicio que el negocio contrató.
         </li>
         <li>
-          Cobrar el abono o el total de una reserva cuando el negocio lo pide,
-          por cuenta del negocio, y avisar en qué quedó el pago: es lo
-          necesario para la reserva que pediste.
+          Cobrar el abono o el total de una reserva o un pedido cuando el
+          negocio lo pide, por cuenta del negocio, y avisar en qué quedó el
+          pago: es lo necesario para la reserva o el pedido que hiciste.
         </li>
         <li>
           Enviar correos de la cuenta (confirmar el correo, recuperar la
@@ -143,9 +143,10 @@ export default function PrivacyPage() {
         <li>Render: servidor de la aplicación.</li>
         <li>Neon: base de datos.</li>
         <li>
-          Mercado Pago: procesa los pagos de las reservas en los negocios que
-          cobran al reservar. Le enviamos solo el monto y el nombre del
-          negocio, nunca tus datos ni el enlace de tu reserva. Lo que ingresas
+          Mercado Pago: procesa los pagos de las reservas y los pedidos en los
+          negocios que cobran al reservar. Le enviamos solo el monto y el
+          nombre del negocio, nunca tus datos ni el enlace de tu reserva o tu
+          pedido. Lo que ingresas
           al pagar lo recibe Mercado Pago directamente, como proveedor de pagos
           del negocio, y lo trata según su propia política de privacidad.
         </li>
@@ -188,8 +189,8 @@ export default function PrivacyPage() {
         en ese navegador hasta enviarlas, por 7 días como máximo, y se borran al
         cerrar sesión. Si activas los avisos en el teléfono, el navegador
         guarda un pequeño programa (service worker) que solo muestra esos
-        avisos: no guarda páginas ni datos. Si pagas al reservar, tu navegador
-        guarda por una hora la reserva que estás pagando, para mostrarte cómo
+        avisos: no guarda páginas ni datos. Si pagas al reservar o al pedir, tu
+        navegador guarda por una hora la reserva o el pedido que estás pagando, para mostrarte cómo
         terminó el pago al volver de Mercado Pago, y la borra apenas lo sabe.
       </p>
 
@@ -211,7 +212,8 @@ export default function PrivacyPage() {
         </li>
         <li>
           Si el negocio desconecta su cuenta de Mercado Pago, borramos el
-          acceso a ella. Los pagos de sus reservas se guardan con las reservas.
+          acceso a ella. Los pagos de sus reservas y pedidos se guardan con las
+          reservas y los pedidos.
         </li>
         <li>
           Los respaldos cifrados se borran solos a los 30 días, así que un dato

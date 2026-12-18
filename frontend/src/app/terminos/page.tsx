@@ -133,16 +133,20 @@ export default function TermsPage() {
         otro, hasta 2 horas antes de la hora); después, para cancelarla habla
         con el negocio. Los productos que un cliente suma
         a su reserva o pide para retirar los entrega el negocio, que responde
-        por ellos y por su precio. Un pedido se paga en el local al retirarlo;
+        por ellos y por su precio. Un pedido se paga en el local al retirarlo,
+        salvo que el negocio cobre al pedir (ver{" "}
+        <a href="#pagos">Pagos al reservar y al pedir</a>);
         el cliente puede cancelarlo con su enlace mientras el negocio no lo
         tenga listo.
       </p>
 
-      <h2 id="pagos">Pagos al reservar</h2>
+      <h2 id="pagos">Pagos al reservar y al pedir</h2>
       <p>
         Un negocio puede conectar su propia cuenta de Mercado Pago para que sus
         clientes paguen un abono o el total al reservar, calculado sobre los
-        servicios y los productos de la reserva. En ese caso:
+        servicios y los productos de la reserva. Ese negocio cobra el mismo
+        porcentaje al pedir productos para retirar, calculado sobre el pedido. En
+        ese caso:
       </p>
       <ul>
         <li>
@@ -155,8 +159,8 @@ export default function TermsPage() {
           El negocio define su política de devolución, que el cliente ve antes
           de pagar, y se encarga desde su cuenta de Mercado Pago de las
           devoluciones, los contracargos y las boletas o facturas. Cancelar una
-          reserva pagada no devuelve el pago: si corresponde, lo devuelve el
-          negocio.
+          reserva o un pedido pagados no devuelve el pago: si corresponde, lo
+          devuelve el negocio.
         </li>
         <li>
           El pago se rige además por los términos que el negocio y el cliente
@@ -165,14 +169,17 @@ export default function TermsPage() {
         <li>
           Para cobrar, Reservahoy guarda cifrado el acceso que Mercado Pago
           entrega al conectar la cuenta y lo usa solo para crear el cobro de
-          cada reserva, revisar si se pagó o se devolvió y cancelar los que no
+          cada reserva o pedido, revisar si se pagó o se devolvió y cancelar los que no
           se pagaron. El negocio puede desconectar su cuenta cuando quiera,
           desde Ajustes o desde Mercado Pago.
         </li>
         <li>
-          Si Mercado Pago no responde al reservar, la reserva no se crea. Si un
-          pago llega cuando la hora ya no está disponible, avisamos al cliente
-          y al negocio, y el negocio le devuelve el pago o le da otra hora.
+          Si Mercado Pago no responde al reservar o al pedir, la reserva o el
+          pedido no se crean. Si un pago llega cuando la hora ya no está
+          disponible, avisamos al cliente y al negocio, y el negocio le devuelve
+          el pago o le da otra hora. Si el cliente cancela un pedido
+          antes de pagarlo y el pago llega igual, avisamos al cliente y al
+          negocio, y el negocio le devuelve el pago.
         </li>
       </ul>
 

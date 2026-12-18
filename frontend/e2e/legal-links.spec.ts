@@ -74,13 +74,24 @@ test("a medio pedir, la privacidad se abre aparte sin perder el pedido", async (
   await expect(page.getByRole("heading", { name: "Reservas y pedidos" })).toBeVisible();
 });
 
-// El correo a los negocios por los cobros enlaza a esta sección (docs/plan-pagos.md)
+// El correo a los negocios por los cobros enlaza a esta sección (docs/plan-pagos.md).
+// Desde la 4e cubre también los pedidos (docs/plan-cobro-pedidos.md)
 test("los términos tienen la sección de pagos y la privacidad nombra a Mercado Pago", async ({
   page,
 }) => {
   await page.goto("/terminos#pagos");
-  await expect(page.locator("#pagos")).toHaveText("Pagos al reservar");
+  await expect(page.locator("#pagos")).toHaveText("Pagos al reservar y al pedir");
   await expect(page.locator("#pagos")).toBeInViewport();
   await page.goto("/privacidad");
-  await expect(page.getByText(/^Mercado Pago: procesa los pagos/)).toBeVisible();
+  await expect(page.getByText(/^Mercado Pago: procesa los pagos de las reservas y los pedidos/)).toBeVisible();
+  await expect(page.getByText(/^Pagos al reservar y al pedir:/)).toBeVisible();
+});
+
+test("en los términos, que un pedido se paga al retirarlo lleva a los pagos al pedir", async ({
+  page,
+}) => {
+  await page.goto("/terminos");
+  await page.getByRole("link", { name: "Pagos al reservar y al pedir" }).click();
+  await expect(page).toHaveURL(/\/terminos#pagos$/);
+  await expect(page.locator("#pagos")).toBeInViewport();
 });
