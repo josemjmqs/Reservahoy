@@ -12,6 +12,7 @@ import { CustomerDataSettings } from "@/components/CustomerDataSettings";
 import { DataExportCard } from "@/components/DataExportCard";
 import { InstallAppCard } from "@/components/InstallAppCard";
 import { PaymentSettings } from "@/components/PaymentSettings";
+import { CancelNoticeSettings } from "@/components/CancelNoticeSettings";
 import { PushSettings } from "@/components/PushSettings";
 import { LogoCropper } from "@/components/LogoCropper";
 import { PhotoPicker } from "@/components/PhotoPicker";
@@ -669,6 +670,7 @@ export default function SettingsPage() {
 
       {/* Los datos del negocio son del dueño */}
       {owner && <BusinessSection />}
+      {owner && <CancelNoticeSettings />}
       {owner && <PaymentSettings />}
       {owner && <CustomerDataSettings />}
       {owner && <DataExportCard />}

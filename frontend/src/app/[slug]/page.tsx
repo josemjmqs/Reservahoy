@@ -42,6 +42,7 @@ import {
   PAY_WINDOW_MIN,
 } from "@/lib/payments";
 import { savePaymentReturn } from "@/lib/payment-return";
+import { cancelDeadline, cancelNoticeText } from "@/lib/cancel-notice";
 import { vocabularyFor, type Vocabulary } from "@/lib/vocabulary";
 import { kindFeatures } from "@/lib/business-kind";
 import { tintedStyle } from "@/lib/public-style";
@@ -477,6 +478,9 @@ export default function PublicPage({
   >([]);
   const [date, setDate] = useState(todayISO());
   const [startsAt, setStartsAt] = useState("");
+  // Cuándo eligió la hora: si ya está dentro del plazo para cancelar, el
+  // formulario lo dice (la regla de pureza no permite Date.now() en el render)
+  const [pickedAt, setPickedAt] = useState(0);
   const [form, setForm] = useState({ name: "", email: "", phone: "" });
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
@@ -1263,6 +1267,7 @@ export default function PublicPage({
               onChange={(s) => {
                 scrollToDetails.current = true;
                 setStartsAt(s);
+                setPickedAt(Date.now());
               }}
               hideEmpty={!!error}
             />
@@ -1343,6 +1348,12 @@ export default function PublicPage({
                   </p>
                 </div>
               )}
+              <CancelNotice
+                minutes={business.cancelNoticeMinutes}
+                startsAt={startsAt}
+                pickedAt={pickedAt}
+                businessName={business.name}
+              />
               {error && <p className="text-sm text-red-600">{error}</p>}
               <Button
                 disabled={loading}
@@ -1467,4 +1478,32 @@ export default function PublicPage({
       </main>
     </PublicFrame>
   );
+}
+
+// Hasta cuándo podrá cancelar con el enlace de su reserva, antes de reservar
+// (docs/plan-cancelacion.md). Si la hora elegida ya está dentro del plazo, que
+// no podrá. Sin el dato (un backend anterior), nada
+function CancelNotice({
+  minutes,
+  startsAt,
+  pickedAt,
+  businessName,
+}: {
+  minutes: number | null | undefined;
+  startsAt: string;
+  pickedAt: number;
+  businessName: string;
+}) {
+  if (minutes === undefined) return null;
+  const deadline = cancelDeadline(
+    { status: "CONFIRMED", startsAt },
+    minutes,
+  );
+  const text =
+    deadline === null
+      ? `Esta reserva no se puede cancelar con el enlace: para cancelarla, comunícate con ${businessName}.`
+      : pickedAt >= deadline.getTime()
+        ? `Como falta poco para esta hora, no podrás cancelarla con el enlace: para cancelarla, comunícate con ${businessName}.`
+        : `Puedes cancelar ${cancelNoticeText(minutes)} con el enlace que te enviaremos.`;
+  return <p className="text-sm text-gray-600">{text}</p>;
 }
