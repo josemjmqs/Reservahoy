@@ -16,6 +16,7 @@ import {
   OPEN_ORDER,
   ORDER_FROM,
   orderMoveError,
+  SEEN_ORDER,
 } from './order-status';
 
 // Retirados o cancelados: el historial puede crecer sin fin, así que se
@@ -73,12 +74,17 @@ export class OrdersService {
   }
 
   // Sin estado, los abiertos, el más antiguo primero (el que lleva más
-  // esperando); retirados o cancelados, los últimos que se cerraron
+  // esperando); retirados o cancelados, los últimos que se cerraron. Nunca
+  // uno que no se pagó (SEEN_ORDER)
   async list(userId: string, status?: OrderStatus) {
     const businessId = await this.ordersBusinessId(userId);
     const open = !status || OPEN_ORDER.includes(status);
     const orders = await this.prisma.order.findMany({
-      where: { businessId, status: status ?? { in: [...OPEN_ORDER] } },
+      where: {
+        businessId,
+        status: status ?? { in: [...OPEN_ORDER] },
+        ...SEEN_ORDER,
+      },
       orderBy: open
         ? [{ createdAt: 'asc' }, { id: 'asc' }]
         : [{ closedAt: 'desc' }, { id: 'asc' }],

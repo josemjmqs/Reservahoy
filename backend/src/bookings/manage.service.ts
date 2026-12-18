@@ -132,7 +132,7 @@ export class ManageBookingService {
       );
     }
     // Por pagar: primero la order, para que ya no se pueda pagar
-    await this.charges?.release(booking.id);
+    await this.charges?.release({ bookingId: booking.id });
 
     // Solo quien la pasa de activa a cancelada avisa: dos cancelaciones al
     // mismo tiempo no mandan dos correos a los dueños

@@ -22,6 +22,7 @@ import { signSession, type SessionUser } from './session';
 import { kindDefaults } from '../business/kind-defaults';
 import { kindFeatures } from '../business/kind-features';
 import { DEFAULT_DEMO_KIND, type DemoKind } from '../business/demos';
+import { SEEN_ORDER } from '../orders/order-status';
 
 const VERIFY_TTL_MS = 24 * 60 * 60 * 1000; // 24 horas
 const VERIFY_MAX_PER_HOUR = 3;
@@ -61,35 +62,41 @@ export class AuthService {
     const password = await bcrypt.hash(dto.password, 10);
     const verifyToken = randomBytes(32).toString('hex');
 
-    const user = await this.prisma.$transaction(async (tx) => {
-      const user = await tx.user.create({
-        data: { email: dto.email, name: dto.name, password },
-      });
-      await tx.emailVerificationToken.create({
-        data: {
-          tokenHash: this.hash(verifyToken),
-          expiresAt: new Date(Date.now() + VERIFY_TTL_MS),
-          userId: user.id,
-        },
-      });
-      const business = await tx.business.create({
-        data: { name: dto.businessName, slug: dto.slug, kind: dto.kind },
-      });
-      await tx.member.create({
-        data: {
-          role: 'OWNER',
-          newBookingsScope: 'ALL',
-          bookable: kindDefaults(dto.kind).ownerBookable,
-          displayName: dto.name,
-          userId: user.id,
-          businessId: business.id,
-        },
-      });
-      return user;
-    }).catch(conflictOnDuplicate);
+    const user = await this.prisma
+      .$transaction(async (tx) => {
+        const user = await tx.user.create({
+          data: { email: dto.email, name: dto.name, password },
+        });
+        await tx.emailVerificationToken.create({
+          data: {
+            tokenHash: this.hash(verifyToken),
+            expiresAt: new Date(Date.now() + VERIFY_TTL_MS),
+            userId: user.id,
+          },
+        });
+        const business = await tx.business.create({
+          data: { name: dto.businessName, slug: dto.slug, kind: dto.kind },
+        });
+        await tx.member.create({
+          data: {
+            role: 'OWNER',
+            newBookingsScope: 'ALL',
+            bookable: kindDefaults(dto.kind).ownerBookable,
+            displayName: dto.name,
+            userId: user.id,
+            businessId: business.id,
+          },
+        });
+        return user;
+      })
+      .catch(conflictOnDuplicate);
 
     // sin await: el registro no espera al correo
-    void this.notifications.emailVerification(user.email, user.name, verifyToken);
+    void this.notifications.emailVerification(
+      user.email,
+      user.name,
+      verifyToken,
+    );
     return this.signToken(user.id, user.email, user.sessionVersion);
   }
 
@@ -137,7 +144,7 @@ export class AuthService {
               select: { id: true },
               take: 1,
             },
-            orders: { select: { id: true }, take: 1 },
+            orders: { where: SEEN_ORDER, select: { id: true }, take: 1 },
           },
         },
       },
@@ -161,8 +168,7 @@ export class AuthService {
           // (en canchas los productos van con el arriendo: sin pedidos)
           sellsProducts:
             orders.length > 0 ||
-            (products.length > 0 &&
-              kindFeatures(business.kind).productOrders),
+            (products.length > 0 && kindFeatures(business.kind).productOrders),
         },
       },
     };
@@ -176,7 +182,9 @@ export class AuthService {
   async forgotPassword(email: string) {
     const user = await this.prisma.user.findUnique({
       where: { email },
-      include: { members: { select: { business: { select: { demo: true } } } } },
+      include: {
+        members: { select: { business: { select: { demo: true } } } },
+      },
     });
     // Las cuentas demo no tienen contraseña ni correo real: no se les escribe
     const demo = user?.members.some((m) => m.business.demo) ?? false;
@@ -263,7 +271,12 @@ export class AuthService {
   private async announceNewBusiness(userId: string, verifiedAt: Date) {
     try {
       const owner = await this.prisma.member.findFirst({
-        where: { userId, role: 'OWNER', active: true, business: { demo: false } },
+        where: {
+          userId,
+          role: 'OWNER',
+          active: true,
+          business: { demo: false },
+        },
         select: {
           user: { select: { name: true, email: true } },
           business: { select: { name: true, slug: true, createdAt: true } },
@@ -289,7 +302,10 @@ export class AuthService {
     if (user.emailVerifiedAt) return { ok: true, alreadyVerified: true };
 
     const recent = await this.prisma.emailVerificationToken.count({
-      where: { userId, createdAt: { gte: new Date(Date.now() - 60 * 60 * 1000) } },
+      where: {
+        userId,
+        createdAt: { gte: new Date(Date.now() - 60 * 60 * 1000) },
+      },
     });
     if (recent >= VERIFY_MAX_PER_HOUR) {
       throw new HttpException(
@@ -310,7 +326,11 @@ export class AuthService {
     return { ok: true, alreadyVerified: false };
   }
 
-  private async signToken(userId: string, email: string, sessionVersion: number) {
+  private async signToken(
+    userId: string,
+    email: string,
+    sessionVersion: number,
+  ) {
     const accessToken = await signSession(this.jwt, {
       userId,
       email,
@@ -364,7 +384,9 @@ export class AuthService {
         user: { isNot: null },
       },
       orderBy: { id: 'asc' },
-      select: { user: { select: { id: true, email: true, sessionVersion: true } } },
+      select: {
+        user: { select: { id: true, email: true, sessionVersion: true } },
+      },
     });
     if (!member?.user) {
       throw new NotFoundException('La demostración no está disponible ahora');

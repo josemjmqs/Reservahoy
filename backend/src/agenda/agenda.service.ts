@@ -379,7 +379,7 @@ export class AgendaService {
 
     if (status === 'CANCELLED') {
       // Por pagar: primero la order, para que ya no se pueda pagar
-      await this.charges?.release(id);
+      await this.charges?.release({ bookingId: id });
       // Solo quien pasa la reserva de activa a cancelada avisa al cliente, así
       // no le llegan dos correos si se cancela dos veces al mismo tiempo
       const { count } = await this.prisma.booking.updateMany({

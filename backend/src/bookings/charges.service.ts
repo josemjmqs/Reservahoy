@@ -72,8 +72,13 @@ export interface Quote {
   policyText: string;
 }
 
-// El cobro de una reserva en Mercado Pago (docs/plan-pagos.md). La reserva
-// queda por pagar (PENDING, que ocupa la hora) hasta saber del pago, por
+// De quién es un pago: una reserva o un pedido de productos (el CHECK
+// payment_one_owner de la base exige exactamente uno)
+export type PaymentOwner = { bookingId: string } | { productOrderId: string };
+
+// El cobro de una reserva o de un pedido en Mercado Pago (docs/plan-pagos.md y
+// docs/plan-cobro-pedidos.md). La reserva o el pedido queda por pagar
+// (PENDING; una reserva así ocupa la hora) hasta saber del pago, por
 // cualquiera de estos caminos, que terminan en el mismo `apply`:
 // - el aviso de Mercado Pago (`webhook`, POST /payments/webhook)
 // - el cliente vuelve de Mercado Pago (`sync`, desde /pago)
@@ -93,6 +98,10 @@ export class ChargesService implements OnModuleInit, OnModuleDestroy {
   // Los correos de una reserva confirmada (BookingsService.announce). Se
   // registra desde BookingsService para no depender uno del otro
   private announce: (bookingId: string) => Promise<void> = () =>
+    Promise.resolve();
+  // Los avisos de un pedido nuevo (OrderNoticesService.received), registrados
+  // desde PublicOrdersService
+  private announceOrder: (orderId: string) => Promise<void> = () =>
     Promise.resolve();
 
   constructor(
@@ -115,6 +124,10 @@ export class ChargesService implements OnModuleInit, OnModuleDestroy {
 
   setAnnouncer(announce: (bookingId: string) => Promise<void>) {
     this.announce = announce;
+  }
+
+  setOrderAnnouncer(announce: (orderId: string) => Promise<void>) {
+    this.announceOrder = announce;
   }
 
   onModuleInit() {
@@ -156,23 +169,26 @@ export class ChargesService implements OnModuleInit, OnModuleDestroy {
   }
 
   // Una sola reserva por pagar por correo y negocio: si vuelve a reservar
-  // (otra hora, otros servicios), la anterior se suelta
-  async releaseCustomerPending(businessId: string, email: string) {
+  // (otra hora, otros servicios), la anterior se suelta. Lo mismo con los
+  // pedidos (`of`), cada uno por su lado: pedir no suelta una reserva
+  async releaseCustomerPending(
+    businessId: string,
+    email: string,
+    of: 'booking' | 'order' = 'booking',
+  ) {
+    const customer = { customer: { email } };
     const pending = await this.prisma.payment.findMany({
       where: {
         businessId,
         status: 'PENDING',
-        booking: { customer: { email } },
+        ...(of === 'booking'
+          ? { booking: customer }
+          : { productOrder: customer }),
       },
-      select: { bookingId: true },
     });
-    for (const { bookingId } of pending) {
-      if (!bookingId) continue;
-      await this.release(bookingId);
-      await this.prisma.booking.updateMany({
-        where: { id: bookingId, status: 'PENDING' },
-        data: { status: 'CANCELLED' },
-      });
+    for (const payment of pending) {
+      await this.releasePayment(payment);
+      await this.prisma.$transaction((tx) => cancelUnpaid(tx, payment));
     }
   }
 
@@ -192,7 +208,7 @@ export class ChargesService implements OnModuleInit, OnModuleDestroy {
         {
           reference: payment.id,
           amount: payment.amount,
-          title: `Reserva en ${payment.business.name}`,
+          title: `${payment.productOrderId ? 'Pedido' : 'Reserva'} en ${payment.business.name}`,
           expiresInMin: ORDER_TTL_MIN,
           returnUrl: this.returnUrl,
         },
@@ -283,15 +299,17 @@ export class ChargesService implements OnModuleInit, OnModuleDestroy {
     }
   }
 
-  // La reserva se cancela antes de pagar (el cliente con su enlace o el
-  // negocio). Primero la order, para que ya no se pueda pagar; la reserva la
-  // cancela quien llama. Si justo se pagó, queda pagada: se cancela una
-  // reserva pagada y el negocio devuelve según su política
-  async release(bookingId: string) {
-    const payment = await this.prisma.payment.findUnique({
-      where: { bookingId },
-    });
-    if (!payment || payment.status !== 'PENDING') return;
+  // La reserva o el pedido se cancela antes de pagar (el cliente con su
+  // enlace o el negocio). Primero la order, para que ya no se pueda pagar; la
+  // reserva o el pedido lo cancela quien llama. Si justo se pagó, queda
+  // pagado: se cancela uno pagado y el negocio devuelve según su política
+  async release(owner: PaymentOwner) {
+    const payment = await this.prisma.payment.findUnique({ where: owner });
+    if (payment) await this.releasePayment(payment);
+  }
+
+  private async releasePayment(payment: Payment) {
+    if (payment.status !== 'PENDING') return;
     this.clear(payment.id);
     const access = payment.orderId
       ? await this.payments.tokenFor(payment.businessId)
@@ -526,10 +544,11 @@ export class ChargesService implements OnModuleInit, OnModuleDestroy {
   ): Promise<PaymentStatus> {
     if (order.status !== 'processed') return payment.status;
     if (!matches(payment, order, mpUserId)) return payment.status;
-    const bookingId = bookingOf(payment);
     this.clear(payment.id);
     const paid = { providerPaymentId: order.paymentId, paidAt: new Date() };
 
+    // Reserva PENDING → CONFIRMED, pedido PENDING → NEW (recién ahí el
+    // negocio lo ve), y los avisos de algo nuevo
     if (payment.status === 'PENDING') {
       const confirmed = await this.prisma.$transaction(async (tx) => {
         const { count } = await tx.payment.updateMany({
@@ -537,13 +556,9 @@ export class ChargesService implements OnModuleInit, OnModuleDestroy {
           data: { status: 'APPROVED', ...paid },
         });
         if (count !== 1) return false;
-        const booking = await tx.booking.updateMany({
-          where: { id: bookingId, status: 'PENDING' },
-          data: { status: 'CONFIRMED' },
-        });
-        return booking.count === 1;
+        return confirm(tx, payment, 'PENDING');
       });
-      if (confirmed) await this.announce(bookingId);
+      if (confirmed) await this.announceOwner(payment);
       return this.statusOf(payment.id);
     }
 
@@ -562,7 +577,8 @@ export class ChargesService implements OnModuleInit, OnModuleDestroy {
       if (count === 1) return this.statusOf(payment.id);
     }
 
-    // Se pagó después de liberar la hora por tiempo: se intenta recuperarla
+    // Se pagó después de vencer: se intenta recuperar la reserva (otra pudo
+    // tomar la hora) o el pedido (que no compite con nada)
     if (payment.status === 'EXPIRED') {
       try {
         const revived = await this.prisma.$transaction(async (tx) => {
@@ -571,14 +587,12 @@ export class ChargesService implements OnModuleInit, OnModuleDestroy {
             data: { status: 'APPROVED', ...paid },
           });
           if (count !== 1) return false;
-          const booking = await tx.booking.updateMany({
-            where: { id: bookingId, status: 'CANCELLED' },
-            data: { status: 'CONFIRMED' },
-          });
-          if (booking.count !== 1) throw new NotRevived();
+          if (!(await confirm(tx, payment, 'CANCELLED'))) {
+            throw new NotRevived();
+          }
           return true;
         });
-        if (revived) await this.announce(bookingId);
+        if (revived) await this.announceOwner(payment);
         return this.statusOf(payment.id);
       } catch (e) {
         if (!(e instanceof NotRevived) && !isOverlap(e)) throw e;
@@ -796,6 +810,12 @@ export class ChargesService implements OnModuleInit, OnModuleDestroy {
     }
   }
 
+  private announceOwner(payment: Payment) {
+    return payment.bookingId
+      ? this.announce(payment.bookingId)
+      : this.announceOrder(payment.productOrderId!);
+  }
+
   private async statusOf(paymentId: string) {
     const p = await this.prisma.payment.findUniqueOrThrow({
       where: { id: paymentId },
@@ -804,24 +824,19 @@ export class ChargesService implements OnModuleInit, OnModuleDestroy {
     return p.status;
   }
 
-  // Cierra un pago que no se hizo y libera la hora de su reserva
+  // Cierra un pago que no se hizo: libera la hora de su reserva, o cancela
+  // su pedido sin avisos (el negocio nunca lo vio)
   private async close(paymentId: string) {
     this.clear(paymentId);
     await this.prisma.$transaction(async (tx) => {
       const payment = await tx.payment.findUniqueOrThrow({
         where: { id: paymentId },
-        select: { bookingId: true },
       });
       const { count } = await tx.payment.updateMany({
         where: { id: paymentId, status: 'PENDING' },
         data: { status: 'EXPIRED' },
       });
-      if (count === 1 && payment.bookingId) {
-        await tx.booking.updateMany({
-          where: { id: payment.bookingId, status: 'PENDING' },
-          data: { status: 'CANCELLED' },
-        });
-      }
+      if (count === 1) await cancelUnpaid(tx, payment);
     });
   }
 
@@ -849,16 +864,47 @@ export class ChargesService implements OnModuleInit, OnModuleDestroy {
 }
 
 class NotRevived extends Error {}
-
-// La reserva del pago. Un pago de un pedido (Payment.productOrderId,
-// docs/plan-cobro-pedidos.md) todavía no se crea: lo atiende la 4a-2
-function bookingOf(payment: Payment): string {
-  if (!payment.bookingId) {
-    throw new Error('Pago de un pedido: todavía no se cobran los pedidos');
-  }
-  return payment.bookingId;
-}
 class Changed extends Error {}
+
+// Lo que depende de quién es el pago, en un solo lugar
+// (docs/plan-cobro-pedidos.md, "Código"). Cada cambio es condicional: solo
+// pasa desde el estado esperado, y responde si pasó
+
+// Se pagó: la reserva queda confirmada y el pedido recibido (NEW), desde por
+// pagar o, si el pago llegó después de vencer, desde cancelado
+async function confirm(
+  tx: Prisma.TransactionClient,
+  payment: Payment,
+  from: 'PENDING' | 'CANCELLED',
+) {
+  if (payment.bookingId) {
+    const { count } = await tx.booking.updateMany({
+      where: { id: payment.bookingId, status: from },
+      data: { status: 'CONFIRMED' },
+    });
+    return count === 1;
+  }
+  const { count } = await tx.order.updateMany({
+    where: { id: payment.productOrderId!, status: from },
+    data: { status: 'NEW', closedAt: null },
+  });
+  return count === 1;
+}
+
+// No se pagó: la reserva o el pedido por pagar se cancela
+async function cancelUnpaid(tx: Prisma.TransactionClient, payment: Payment) {
+  if (payment.bookingId) {
+    await tx.booking.updateMany({
+      where: { id: payment.bookingId, status: 'PENDING' },
+      data: { status: 'CANCELLED' },
+    });
+    return;
+  }
+  await tx.order.updateMany({
+    where: { id: payment.productOrderId!, status: 'PENDING' },
+    data: { status: 'CANCELLED', closedAt: new Date() },
+  });
+}
 
 // Por qué un pago quedó sin reserva: una persona la canceló antes, o venció
 // el tiempo para pagar y la hora la tomó otra reserva

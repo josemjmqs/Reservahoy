@@ -433,4 +433,20 @@ describe('PublicOrdersService.cancel', () => {
       new NotFoundException('Pedido no encontrado'),
     );
   });
+
+  // Por pagar (docs/plan-cobro-pedidos.md): el negocio nunca lo vio. Con su
+  // order de Mercado Pago lo prueba orders/order-charges.int-spec.ts
+  it('uno por pagar se cancela sin avisar a nadie', async () => {
+    const { id, manageToken } = await orders.create(
+      slug('main'),
+      dto('cancel-pending'),
+    );
+    await prisma.order.update({ where: { id }, data: { status: 'PENDING' } });
+    calls.length = 0;
+    expect(await orders.cancel(manageToken)).toEqual({ status: 'CANCELLED' });
+    const saved = await prisma.order.findUniqueOrThrow({ where: { id } });
+    expect(saved.status).toBe('CANCELLED');
+    expect(saved.closedAt).not.toBeNull();
+    expect(calls).toEqual([]);
+  });
 });

@@ -24,6 +24,8 @@ const config: Config = {
     // Ayuda para las pruebas de avisos push
     '!src/push/testing.ts',
     '!src/storage/testing.ts',
+    // Mercado Pago simulado, para las pruebas de los cobros
+    '!src/payments/testing.ts',
   ],
   coverageDirectory: '<rootDir>/coverage',
   // La tabla por archivo (unas 90 líneas) solo en el CI, donde se lee el log

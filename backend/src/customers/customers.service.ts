@@ -157,6 +157,16 @@ export class CustomersService {
           'Tiene pedidos sin retirar: márcalos como retirados o cancélalos antes de borrar sus datos',
         );
       }
+      // Uno por pagar no está en el panel, pero un pago puede llegar: vence
+      // en 20 minutos (HOLD_MS)
+      const unpaidOrders = await tx.order.count({
+        where: { customerId, status: 'PENDING' },
+      });
+      if (unpaidOrders > 0) {
+        throw new ConflictException(
+          'Tiene un pedido pagándose en Mercado Pago: vuelve a intentarlo en 20 minutos',
+        );
+      }
       await tx.customer.update({
         where: { id: customerId },
         data: {
