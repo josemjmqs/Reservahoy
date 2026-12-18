@@ -215,7 +215,10 @@ function Status({ order }: { order: PublicOrder }) {
   const { status } = order;
 
   // Los mismos nombres que el seguimiento, el correo y el panel
+  // Por pagar: la página con el pago llega en la 4c-1 de
+  // docs/plan-cobro-pedidos.md; todavía no se crean pedidos así
   const title = {
+    PENDING: "Por pagar",
     NEW: "Recibido",
     READY: "Listo para retirar",
     PICKED_UP: "Retirado",

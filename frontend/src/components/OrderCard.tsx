@@ -18,6 +18,8 @@ import {
 import { Button } from "./ui";
 
 const BADGE: Record<OrderStatus, string> = {
+  // El panel no recibe los por pagar (GET /orders): solo por completar el tipo
+  PENDING: "bg-amber-50 text-amber-700 ring-amber-200",
   NEW: "bg-amber-50 text-amber-700 ring-amber-200",
   READY: "bg-indigo-50 text-indigo-700 ring-indigo-200",
   PICKED_UP: "bg-green-50 text-green-700 ring-green-200",

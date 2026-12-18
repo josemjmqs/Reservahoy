@@ -5,7 +5,10 @@ import type { OrderStatus } from '@prisma/client';
 // - READY (listo para retirar): solo desde uno recibido
 // - NEW: volver de listo a recibido, por si se marcó por error
 // - PICKED_UP (retirado) y CANCELLED: desde uno abierto; después ya no cambia
+// - PENDING (por pagar, docs/plan-cobro-pedidos.md): el negocio no lo ve ni lo
+//   mueve; sale de ahí solo con el pago (ChargesService)
 export const ORDER_FROM: Record<OrderStatus, readonly OrderStatus[]> = {
+  PENDING: [],
   NEW: ['READY'],
   READY: ['NEW'],
   PICKED_UP: ['NEW', 'READY'],
@@ -25,6 +28,7 @@ export const canMoveOrder = (from: OrderStatus, to: OrderStatus) =>
   ORDER_FROM[to].includes(from);
 
 const LABEL: Record<OrderStatus, string> = {
+  PENDING: 'por pagar',
   NEW: 'recibido',
   READY: 'listo para retirar',
   PICKED_UP: 'retirado',

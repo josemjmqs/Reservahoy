@@ -318,6 +318,10 @@ model BookingProduct {
 // permiso `orders` (auth/membership.ts). Los cambios permitidos, en
 // orders/order-status.ts
 enum OrderStatus {
+  // Por pagar (docs/plan-cobro-pedidos.md): el negocio cobra en línea y el
+  // cliente todavía no paga. El negocio no lo ve ni lo mueve; al pagar pasa a
+  // NEW y, si no paga a tiempo, a CANCELLED
+  PENDING
   NEW
   READY
   PICKED_UP
@@ -344,6 +348,8 @@ model Order {
   business     Business    @relation(fields: [businessId], references: [id])
   customer     Customer    @relation(fields: [customerId], references: [id])
   items        OrderItem[]
+  // El cobro en línea del pedido, si el negocio cobra (docs/plan-cobro-pedidos.md)
+  payment      Payment?
 
   @@index([businessId, status, createdAt])
   @@index([customerId])
@@ -512,8 +518,14 @@ model Payment {
   // le dio otra hora. Hasta entonces se avisa en la Agenda
   resolvedAt        DateTime?
   createdAt         DateTime      @default(now())
-  bookingId         String        @unique
-  booking           Booking       @relation(fields: [bookingId], references: [id], onDelete: Cascade)
+  // De quién es el pago: una reserva o un pedido de productos, exactamente uno
+  // de los dos (CHECK "payment_one_owner" de la migración;
+  // docs/plan-cobro-pedidos.md). productOrderId y no orderId: orderId es la
+  // order de Mercado Pago
+  bookingId         String?       @unique
+  booking           Booking?      @relation(fields: [bookingId], references: [id], onDelete: Cascade)
+  productOrderId    String?       @unique
+  productOrder      Order?        @relation(fields: [productOrderId], references: [id], onDelete: Cascade)
   businessId        String
   business          Business      @relation(fields: [businessId], references: [id], onDelete: Cascade)
 

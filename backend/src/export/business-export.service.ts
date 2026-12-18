@@ -32,6 +32,7 @@ const PAYMENT_STATUS: Record<PaymentStatus, string> = {
 };
 
 const ORDER_STATUS: Record<OrderStatus, string> = {
+  PENDING: 'Por pagar',
   NEW: 'Recibido',
   READY: 'Listo para retirar',
   PICKED_UP: 'Retirado',

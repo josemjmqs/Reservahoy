@@ -166,10 +166,11 @@ export class ChargesService implements OnModuleInit, OnModuleDestroy {
       },
       select: { bookingId: true },
     });
-    for (const p of pending) {
-      await this.release(p.bookingId);
+    for (const { bookingId } of pending) {
+      if (!bookingId) continue;
+      await this.release(bookingId);
       await this.prisma.booking.updateMany({
-        where: { id: p.bookingId, status: 'PENDING' },
+        where: { id: bookingId, status: 'PENDING' },
         data: { status: 'CANCELLED' },
       });
     }
@@ -525,6 +526,7 @@ export class ChargesService implements OnModuleInit, OnModuleDestroy {
   ): Promise<PaymentStatus> {
     if (order.status !== 'processed') return payment.status;
     if (!matches(payment, order, mpUserId)) return payment.status;
+    const bookingId = bookingOf(payment);
     this.clear(payment.id);
     const paid = { providerPaymentId: order.paymentId, paidAt: new Date() };
 
@@ -536,12 +538,12 @@ export class ChargesService implements OnModuleInit, OnModuleDestroy {
         });
         if (count !== 1) return false;
         const booking = await tx.booking.updateMany({
-          where: { id: payment.bookingId, status: 'PENDING' },
+          where: { id: bookingId, status: 'PENDING' },
           data: { status: 'CONFIRMED' },
         });
         return booking.count === 1;
       });
-      if (confirmed) await this.announce(payment.bookingId);
+      if (confirmed) await this.announce(bookingId);
       return this.statusOf(payment.id);
     }
 
@@ -570,13 +572,13 @@ export class ChargesService implements OnModuleInit, OnModuleDestroy {
           });
           if (count !== 1) return false;
           const booking = await tx.booking.updateMany({
-            where: { id: payment.bookingId, status: 'CANCELLED' },
+            where: { id: bookingId, status: 'CANCELLED' },
             data: { status: 'CONFIRMED' },
           });
           if (booking.count !== 1) throw new NotRevived();
           return true;
         });
-        if (revived) await this.announce(payment.bookingId);
+        if (revived) await this.announce(bookingId);
         return this.statusOf(payment.id);
       } catch (e) {
         if (!(e instanceof NotRevived) && !isOverlap(e)) throw e;
@@ -669,6 +671,8 @@ export class ChargesService implements OnModuleInit, OnModuleDestroy {
         },
       });
       const { booking, business } = payment;
+      // El de un pedido se avisa desde la 4a-3 (docs/plan-cobro-pedidos.md)
+      if (!booking) return;
       const common = {
         businessName: business.name,
         customerName: booking.customer.name,
@@ -744,7 +748,8 @@ export class ChargesService implements OnModuleInit, OnModuleDestroy {
           },
         },
       });
-      if (payment?.status !== 'APPROVED') return;
+      // Uno de un pedido se avisa desde la 4a-3 (docs/plan-cobro-pedidos.md)
+      if (payment?.status !== 'APPROVED' || !payment.booking) return;
       const by = memberId
         ? await this.prisma.member.findUnique({
             where: { id: memberId },
@@ -760,7 +765,8 @@ export class ChargesService implements OnModuleInit, OnModuleDestroy {
         },
         select: { displayName: true, user: { select: { email: true } } },
       });
-      const { booking, business } = payment;
+      const { business } = payment;
+      const booking = payment.booking;
       const day = agendaDate(
         booking.startsAt,
         business.timezone,
@@ -810,7 +816,7 @@ export class ChargesService implements OnModuleInit, OnModuleDestroy {
         where: { id: paymentId, status: 'PENDING' },
         data: { status: 'EXPIRED' },
       });
-      if (count === 1) {
+      if (count === 1 && payment.bookingId) {
         await tx.booking.updateMany({
           where: { id: payment.bookingId, status: 'PENDING' },
           data: { status: 'CANCELLED' },
@@ -843,6 +849,15 @@ export class ChargesService implements OnModuleInit, OnModuleDestroy {
 }
 
 class NotRevived extends Error {}
+
+// La reserva del pago. Un pago de un pedido (Payment.productOrderId,
+// docs/plan-cobro-pedidos.md) todavía no se crea: lo atiende la 4a-2
+function bookingOf(payment: Payment): string {
+  if (!payment.bookingId) {
+    throw new Error('Pago de un pedido: todavía no se cobran los pedidos');
+  }
+  return payment.bookingId;
+}
 class Changed extends Error {}
 
 // Por qué un pago quedó sin reserva: una persona la canceló antes, o venció

@@ -385,6 +385,9 @@ export class PaymentsService {
           orderId: { not: null },
           status: { in: ['PENDING', 'EXPIRED', 'CANCELLED'] },
           createdAt: { gte: new Date(Date.now() - ORDER_TTL_MIN * 60_000) },
+          // Los de una reserva; los de un pedido, con la 4a-3 de
+          // docs/plan-cobro-pedidos.md
+          bookingId: { not: null },
         },
         orderBy: { booking: { startsAt: 'asc' } },
         select: {
@@ -403,16 +406,24 @@ export class PaymentsService {
           },
         },
       });
-      const unpaid = open.map(({ amount, business, booking }) => ({
-        amount,
-        timezone: business.timezone,
-        startsAt: booking.startsAt,
-        serviceName: booking.items.map((i) => i.service.name).join(' + '),
-        memberName: booking.member.displayName,
-        customerName: booking.customer.name,
-        customerEmail: booking.customer.email,
-        customerPhone: booking.customer.phone,
-      }));
+      const unpaid = open.flatMap(({ amount, business, booking }) =>
+        booking
+          ? [
+              {
+                amount,
+                timezone: business.timezone,
+                startsAt: booking.startsAt,
+                serviceName: booking.items
+                  .map((i) => i.service.name)
+                  .join(' + '),
+                memberName: booking.member.displayName,
+                customerName: booking.customer.name,
+                customerEmail: booking.customer.email,
+                customerPhone: booking.customer.phone,
+              },
+            ]
+          : [],
+      );
       const owners = await this.prisma.member.findMany({
         where: {
           businessId,
