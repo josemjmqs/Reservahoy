@@ -668,8 +668,8 @@ describe('lo que ven la página pública y la agenda', () => {
     expect((await withPayments.getBusiness(slug)).deposit).toEqual({
       percent: 30,
       policy: 'Se devuelve avisando antes.',
-      // Los pedidos todavía se pagan al retirar (docs/plan-cobro-pedidos.md, 4e)
-      orders: false,
+      // También se paga al pedir (docs/plan-cobro-pedidos.md, 4e)
+      orders: true,
     });
     // Sin datos internos
     const page = await withPayments.getBusiness(slug);
