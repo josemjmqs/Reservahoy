@@ -1,8 +1,10 @@
 import type { Page } from "@playwright/test";
+import type { OrderStatus, PublicOrder } from "../src/lib/orders";
 import type {
   BookingPaymentStatus,
   BookingStatus,
   ManagedBooking,
+  ManagedPayment,
 } from "../src/lib/types";
 import { DEMO } from "./helpers";
 
@@ -157,4 +159,113 @@ export function bookingIn(
     endsAt: new Date(startsAt.getTime() + 45 * 60_000).toISOString(),
     business: { ...b.business, cancelNoticeMinutes },
   };
+}
+
+// Un pedido de productos con cobro en cada estado del pago, para revisar
+// /pedido/[token] sin Mercado Pago (docs/plan-cobro-pedidos.md, 4c-1)
+export const ORDER_PAY_TOKEN = "e2e-pedido-pago";
+
+export interface OrderPaymentState {
+  name: string;
+  order: PublicOrder;
+  // Lo que dice la página del pedido sobre el pago
+  pedido: string | RegExp;
+}
+
+// 2 × $9.000 + $7.000 con abono del 30%. `minutesToPay`: cuánto falta para que
+// se acabe el plazo para pagar (negativo: ya se acabó)
+export function payableOrder(
+  status: OrderStatus,
+  payment: Partial<ManagedPayment> & Pick<ManagedPayment, "status">,
+  { minutesToPay = 15 } = {},
+): PublicOrder {
+  const createdAt = new Date(Date.now() - 5 * 60_000).toISOString();
+  const closed = status === "CANCELLED" || status === "PICKED_UP";
+  return {
+    status,
+    createdAt,
+    readyAt: status === "READY" || status === "PICKED_UP" ? createdAt : null,
+    closedAt: closed ? createdAt : null,
+    cancelReason: null,
+    pickupAt: null,
+    products: [
+      { name: "Shampoo sin sulfatos", quantity: 2, unitPrice: 9000 },
+      { name: "Cera mate", quantity: 1, unitPrice: 7000 },
+    ],
+    total: 25000,
+    business: {
+      name: "Peluquería Demo",
+      slug: DEMO.slug,
+      timezone: "America/Santiago",
+      phone: "+56 9 1234 5678",
+      address: "Av. Pajaritos 1234, Maipú",
+      hours: [{ days: "Lunes a viernes", from: "10:00", to: "19:00" }],
+    },
+    payment: {
+      amount: 7500,
+      total: 25000,
+      policyText: "Si cancelas antes de que esté listo, te devolvemos el abono.",
+      checkoutUrl:
+        payment.status === "PENDING" ? "https://mp.test/checkout/e2e" : null,
+      // El plazo para pagar termina 5 minutos antes de que venza (payBy)
+      expiresAt: new Date(
+        Date.now() + (minutesToPay + 5) * 60_000,
+      ).toISOString(),
+      paidAt:
+        payment.status === "PENDING" || payment.status === "EXPIRED"
+          ? null
+          : createdAt,
+      refundedAmount: 0,
+      ...payment,
+    },
+  };
+}
+
+export const ORDER_PAYMENT_STATES: OrderPaymentState[] = [
+  {
+    name: "por pagar",
+    order: payableOrder("PENDING", { status: "PENDING" }),
+    pedido: "Pagar $7.500",
+  },
+  {
+    name: "abono pagado",
+    order: payableOrder("NEW", { status: "APPROVED" }),
+    pedido: "Pagaste con Mercado Pago",
+  },
+  {
+    name: "devuelto en parte",
+    order: payableOrder("READY", { status: "APPROVED", refundedAmount: 2000 }),
+    pedido: "Te devolvieron",
+  },
+  {
+    name: "cancelado pagado",
+    order: payableOrder("CANCELLED", { status: "APPROVED" }),
+    pedido: /lo hace desde su cuenta de Mercado Pago/,
+  },
+  {
+    name: "vencido",
+    order: payableOrder("CANCELLED", { status: "EXPIRED" }),
+    pedido: /No se recibió el pago a tiempo/,
+  },
+  {
+    name: "devuelto",
+    order: payableOrder("CANCELLED", { status: "REFUNDED" }),
+    pedido: "Peluquería Demo te devolvió el pago de $7.500.",
+  },
+  {
+    name: "pagado sin pedido",
+    order: payableOrder("CANCELLED", { status: "UNMATCHED" }),
+    pedido: /cuando el pedido ya estaba cancelado/,
+  },
+];
+
+// La API responde con este pedido (o con lo que diga `reply`, en orden): al
+// verlo, al revisar su pago y al cancelarlo
+export async function fakeOrder(page: Page, ...replies: PublicOrder[]) {
+  let i = 0;
+  const next = () => replies[Math.min(i++, replies.length - 1)];
+  await page.unroute(`**/api/public/orders/${ORDER_PAY_TOKEN}**`);
+  await page.route(`**/api/public/orders/${ORDER_PAY_TOKEN}**`, (route) =>
+    route.fulfill({ json: next() }),
+  );
 }
