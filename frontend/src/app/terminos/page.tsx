@@ -128,7 +128,10 @@ export default function TermsPage() {
       <p>
         Las reservas y los pedidos son un acuerdo entre el cliente y el
         negocio. Reservahoy no garantiza que el servicio se preste. Cada negocio define sus propias
-        políticas de atención y cancelación. Los productos que un cliente suma
+        políticas de atención y cancelación. El cliente puede cancelar su
+        reserva con su enlace hasta el plazo que fija el negocio (si no fija
+        otro, hasta 2 horas antes de la hora); después, para cancelarla habla
+        con el negocio. Los productos que un cliente suma
         a su reserva o pide para retirar los entrega el negocio, que responde
         por ellos y por su precio. Un pedido se paga en el local al retirarlo;
         el cliente puede cancelarlo con su enlace mientras el negocio no lo

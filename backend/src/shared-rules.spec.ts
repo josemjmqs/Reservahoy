@@ -75,6 +75,20 @@ import {
   ORDER_FROM,
 } from './orders/order-status';
 import { CLOSED_ORDERS_LIMIT } from './orders/orders.service';
+import {
+  CANCEL_NOTICE_OPTIONS as PANEL_CANCEL_NOTICE_OPTIONS,
+  canCustomerCancel as panelCanCustomerCancel,
+  cancelDeadline as panelCancelDeadline,
+  cancelNoticeText as panelCancelNoticeText,
+  DEFAULT_CANCEL_NOTICE_MINUTES as PANEL_DEFAULT_CANCEL_NOTICE_MINUTES,
+} from '../../frontend/src/lib/cancel-notice';
+import {
+  CANCEL_NOTICE_OPTIONS,
+  canCustomerCancel,
+  cancelDeadline,
+  cancelNoticeText,
+  DEFAULT_CANCEL_NOTICE_MINUTES,
+} from './bookings/cancel-notice';
 
 // Reglas que están dos veces, en el backend y en el panel: el panel avisa antes
 // de enviar (o arma el mismo enlace) y el backend es quien decide. Si se cambia
@@ -150,6 +164,41 @@ describe('reglas repetidas en el frontend', () => {
     // "Cancelar pedido" de /pedido/[token]
     expect(PANEL_CUSTOMER_CANCELLABLE_ORDER).toEqual(CUSTOMER_CANCELLABLE_ORDER);
     expect(PANEL_CLOSED_ORDERS_LIMIT).toBe(CLOSED_ORDERS_LIMIT);
+  });
+
+  it('/reserva/[token] ofrece cancelar con el mismo plazo que acepta el backend', () => {
+    expect(PANEL_CANCEL_NOTICE_OPTIONS).toEqual(CANCEL_NOTICE_OPTIONS);
+    expect(PANEL_DEFAULT_CANCEL_NOTICE_MINUTES).toBe(
+      DEFAULT_CANCEL_NOTICE_MINUTES,
+    );
+    const start = new Date('2026-12-17T17:00:00Z');
+    const now = start.getTime();
+    const payments = [undefined, null, { status: 'PENDING' }, { status: 'APPROVED' }];
+    for (const minutes of [...CANCEL_NOTICE_OPTIONS, 45, 60]) {
+      expect([minutes, panelCancelNoticeText(minutes)]).toEqual([
+        minutes,
+        cancelNoticeText(minutes),
+      ]);
+      for (const status of Object.values(BookingStatus)) {
+        for (const payment of payments) {
+          const booking = { status, startsAt: start.toISOString(), payment };
+          expect(panelCancelDeadline(booking, minutes)).toEqual(
+            cancelDeadline(booking, minutes),
+          );
+          // Cada 15 minutos desde tres días antes hasta una hora después
+          for (let m = -3 * 24 * 60; m <= 60; m += 15) {
+            const at = now + m * 60_000;
+            expect([minutes, status, payment, m, panelCanCustomerCancel(booking, minutes, at)]).toEqual([
+              minutes,
+              status,
+              payment,
+              m,
+              canCustomerCancel(booking, minutes, at),
+            ]);
+          }
+        }
+      }
+    }
   });
 
   it('canComplete deja completar desde los mismos estados que COMPLETABLE', () => {

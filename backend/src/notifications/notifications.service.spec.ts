@@ -142,6 +142,7 @@ describe('NotificationsService: cliente sin correo', () => {
       ...common,
       manageToken: 'tok',
       businessAddress: null,
+      cancelNoticeMinutes: 120,
     });
     await service.bookingCancelledByBusiness({
       ...common,
@@ -189,6 +190,7 @@ describe('NotificationsService: confirmación de reserva', () => {
     startsAt: new Date('2026-12-01T15:00:00Z'),
     timezone: 'America/Santiago',
     manageToken: 'tok',
+    cancelNoticeMinutes: 120,
   };
 
   it('incluye la dirección con su enlace a Google Maps, escapada', async () => {
@@ -208,6 +210,53 @@ describe('NotificationsService: confirmación de reserva', () => {
     const { service, calls } = setup([]);
     await service.bookingConfirmed({ ...booking, businessAddress: null });
     expect(calls[0].html).not.toContain('Dirección');
+  });
+
+  // Hasta cuándo puede cancelar con el enlace (docs/plan-cancelacion.md)
+  describe('el plazo para cancelar', () => {
+    // Jueves 17 de diciembre de 2026, 14:00 en Santiago (verano, UTC-3)
+    const startsAt = new Date('2026-12-17T17:00:00Z');
+    const html = async (cancelNoticeMinutes: number | null, now: string) => {
+      jest.useFakeTimers({ now: new Date(now), doNotFake: ['setTimeout'] });
+      try {
+        const { service, calls } = setup([]);
+        await service.bookingConfirmed({
+          ...booking,
+          businessName: 'Taller <Lira>',
+          startsAt,
+          businessAddress: null,
+          cancelNoticeMinutes,
+        });
+        return calls[0].html ?? '';
+      } finally {
+        jest.useRealTimers();
+      }
+    };
+
+    it('dice hasta cuándo, con el plazo del negocio', async () => {
+      expect(await html(120, '2026-12-15T12:00:00Z')).toContain(
+        '<a href="http://localhost:3001/reserva/tok">administrar mi reserva</a>. Puedes cancelarla con ese enlace hasta el jueves 17 de diciembre a las 12:00.',
+      );
+      expect(await html(0, '2026-12-15T12:00:00Z')).toContain(
+        'hasta el jueves 17 de diciembre a las 14:00.',
+      );
+    });
+
+    it('hecha dentro del plazo: que hable con el negocio', async () => {
+      const text = await html(120, '2026-12-17T16:00:00Z');
+      expect(text).toContain(
+        '<a href="http://localhost:3001/reserva/tok">ver mi reserva</a>. Ya no se puede cancelar por el enlace: si necesitas cancelarla, comunícate con Taller &lt;Lira&gt;.',
+      );
+      expect(text).not.toContain('administrar mi reserva');
+    });
+
+    it('si el negocio no deja cancelar con el enlace, no ofrece cancelarla', async () => {
+      const text = await html(null, '2026-12-01T12:00:00Z');
+      expect(text).toContain(
+        'Para verla: <a href="http://localhost:3001/reserva/tok">ver mi reserva</a>. Si necesitas cancelarla, comunícate con Taller &lt;Lira&gt;.',
+      );
+      expect(text).not.toContain('Puedes cancelarla');
+    });
   });
 });
 
@@ -879,6 +928,7 @@ describe('NotificationsService: productos de la reserva', () => {
       manageToken: 'tok',
       businessAddress: null,
       products,
+      cancelNoticeMinutes: 120,
     });
     await service.bookingCancelledByBusiness({
       ...customer,
@@ -930,6 +980,7 @@ describe('NotificationsService: productos de la reserva', () => {
       manageToken: 'tok',
       businessAddress: null,
       products: [],
+      cancelNoticeMinutes: 120,
     });
     await service.bookingCompleted({
       ...customer,

@@ -251,6 +251,7 @@ export class BookingsService {
       timezone: business.timezone,
       manageToken: created.manageToken,
       businessAddress: business.address,
+      cancelNoticeMinutes: business.cancelNoticeMinutes,
     });
     void this.notifyStaff(created.id);
     return result;
@@ -309,7 +310,13 @@ export class BookingsService {
 
     const business = await this.prisma.business.findUniqueOrThrow({
       where: { id: m.businessId },
-      select: { id: true, name: true, timezone: true, address: true },
+      select: {
+        id: true,
+        name: true,
+        timezone: true,
+        address: true,
+        cancelNoticeMinutes: true,
+      },
     });
     const services = await this.availability.resolveServices(
       business.id,
@@ -393,6 +400,7 @@ export class BookingsService {
       timezone: business.timezone,
       manageToken: created.manageToken,
       businessAddress: business.address,
+      cancelNoticeMinutes: business.cancelNoticeMinutes,
     });
     void this.notifyStaff(created.id, m.memberId);
     return {
@@ -415,7 +423,12 @@ export class BookingsService {
           manageToken: true,
           customer: { select: { name: true, email: true } },
           business: {
-            select: { name: true, timezone: true, address: true },
+            select: {
+              name: true,
+              timezone: true,
+              address: true,
+              cancelNoticeMinutes: true,
+            },
           },
           items: {
             orderBy: { position: 'asc' },
@@ -436,6 +449,7 @@ export class BookingsService {
         manageToken: booking.manageToken,
         businessAddress: booking.business.address,
         paid: booking.payment ?? undefined,
+        cancelNoticeMinutes: booking.business.cancelNoticeMinutes,
       });
       void this.notifyStaff(bookingId);
     } catch (e) {

@@ -138,3 +138,23 @@ export async function savePaymentReturn(
 
 export const savedPaymentReturn = (page: Page) =>
   page.evaluate((key) => localStorage.getItem(key), KEY);
+
+// Una reserva que empieza en `minutes` minutos en un negocio con ese plazo
+// para cancelar con el enlace (docs/plan-cancelacion.md). `unpaid`: por pagar,
+// que se cancela hasta que empieza
+export function bookingIn(
+  minutes: number,
+  cancelNoticeMinutes: number | null,
+  { unpaid = false } = {},
+): ManagedBooking {
+  const b = unpaid
+    ? booking("PENDING", { status: "PENDING" })
+    : booking("CONFIRMED", null);
+  const startsAt = new Date(Date.now() + minutes * 60_000);
+  return {
+    ...b,
+    startsAt: startsAt.toISOString(),
+    endsAt: new Date(startsAt.getTime() + 45 * 60_000).toISOString(),
+    business: { ...b.business, cancelNoticeMinutes },
+  };
+}

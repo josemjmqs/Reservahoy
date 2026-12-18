@@ -190,6 +190,10 @@ export interface ManagedBooking {
     // Rubro: los textos de la página (vocabularyFor). Opcional porque un
     // backend anterior no lo manda
     kind?: BusinessKind;
+    // Hasta cuántos minutos antes puede cancelar con el enlace (0, hasta que
+    // empieza; null, solo hablando con el negocio). Sin él (un backend
+    // anterior), como antes: hasta que empieza
+    cancelNoticeMinutes?: number | null;
   };
   // El cobro al reservar, si hubo; la dirección para pagar solo mientras está
   // por pagar
