@@ -9,6 +9,7 @@ import type { BusinessKind } from '@prisma/client';
 import { emailVocabularyFor, fill } from './vocabulary';
 import { isErasedEmail } from '../customers/erased';
 import { productLine } from '../bookings/booking-products';
+import { cancelDeadline } from '../bookings/cancel-notice';
 
 type EmailOptions = Parameters<Resend['emails']['send']>[0];
 interface SendError {
@@ -45,9 +46,36 @@ export interface BookingEmailData {
   businessAddress: string | null;
   // Si se pagó al reservar: lo pagado y la suma de los servicios con precio
   paid?: { amount: number; total: number };
+  // El plazo del negocio para cancelar con el enlace
+  // (Business.cancelNoticeMinutes): el correo dice hasta cuándo se puede
+  cancelNoticeMinutes: number | null;
 }
 
 const clp = (n: number) => `$${n.toLocaleString('es-CL')}`;
+
+// El enlace a la reserva y hasta cuándo se puede cancelar con él
+// (docs/plan-cancelacion.md). El correo sale con la reserva ya confirmada
+// (pagada, si se cobró), así que vale el plazo del negocio sin la excepción de
+// las por pagar. Hecha cuando ya estaba dentro del plazo, que hable con el
+// negocio
+function manageLine(link: string, data: BookingEmailData): string {
+  const deadline = cancelDeadline(
+    { status: 'CONFIRMED', startsAt: data.startsAt },
+    data.cancelNoticeMinutes,
+  );
+  const business = escapeHtml(data.businessName);
+  const view = `<a href="${link}">ver mi reserva</a>`;
+  if (!deadline) {
+    return `<p>Para verla: ${view}. Si necesitas cancelarla, comunícate con ${business}.</p>`;
+  }
+  if (deadline.getTime() <= Date.now()) {
+    return `<p>Para verla: ${view}. Ya no se puede cancelar por el enlace: si necesitas cancelarla, comunícate con ${business}.</p>`;
+  }
+  const until = DateTime.fromJSDate(deadline, { zone: data.timezone })
+    .setLocale('es')
+    .toFormat("cccc d 'de' LLLL 'a las' HH:mm");
+  return `<p>Si necesitas verla o cancelarla: <a href="${link}">administrar mi reserva</a>. Puedes cancelarla con ese enlace hasta el ${until}.</p>`;
+}
 
 export interface EmailProductLine {
   name: string;
@@ -497,7 +525,7 @@ export class NotificationsService {
           ${productsParagraph('Sumaste a tu reserva', data.products)}
           ${paid}
           ${address}
-          <p>Si necesitas verla o cancelarla: <a href="${link}">administrar mi reserva</a>.</p>
+          ${manageLine(link, data)}
         `,
     });
   }
