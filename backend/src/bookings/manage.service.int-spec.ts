@@ -37,6 +37,50 @@ async function booking(status: Status, when: 'future' | 'past' = 'future') {
   return b.manageToken;
 }
 
+// Una reserva que empieza en `minutes` minutos desde ahora (el plazo se mide
+// desde ahora). Con `payment`, con su pago en ese estado
+let offset = 0;
+async function bookingIn(
+  minutes: number,
+  {
+    status = 'CONFIRMED',
+    payment,
+  }: { status?: Status; payment?: 'PENDING' | 'APPROVED' } = {},
+) {
+  // Un minuto distinto para cada una: no chocan con booking_no_overlap
+  const start = new Date(Date.now() + (minutes + offset++ / 60) * 60_000);
+  const b = await prisma.booking.create({
+    data: {
+      startsAt: start,
+      endsAt: new Date(start.getTime() + 1000),
+      status,
+      businessId,
+      memberId,
+      customerId,
+      items: { create: { serviceId, position: 0, price: 10000 } },
+      ...(payment && {
+        payment: {
+          create: {
+            status: payment,
+            amount: 10000,
+            total: 10000,
+            policyText: 'Sin devolución',
+            expiresAt: new Date(Date.now() + 15 * 60_000),
+            businessId,
+          },
+        },
+      }),
+    },
+  });
+  return b.manageToken;
+}
+
+const setNotice = (cancelNoticeMinutes: number | null) =>
+  prisma.business.update({
+    where: { id: businessId },
+    data: { cancelNoticeMinutes },
+  });
+
 beforeAll(async () => {
   businessId = (
     await prisma.business.create({
@@ -92,6 +136,7 @@ describe('ManageBookingService', () => {
       phone: '+56 2 2222 2222',
       address: 'Av. Matta 100, Santiago',
       kind: 'MECHANIC',
+      cancelNoticeMinutes: 120,
     });
     expect(view).not.toHaveProperty('customer');
     expect(view).not.toHaveProperty('manageToken');
@@ -209,6 +254,88 @@ describe('ManageBookingService', () => {
       );
     },
   );
+
+  describe('el plazo para cancelar con el enlace', () => {
+    afterEach(() => setNotice(120));
+
+    it('un negocio nuevo deja cancelar hasta 2 horas antes, y lo dice la reserva', async () => {
+      const { cancelNoticeMinutes } = await prisma.business.findUniqueOrThrow({
+        where: { id: businessId },
+      });
+      expect(cancelNoticeMinutes).toBe(120);
+      const view = await manage.get(await bookingIn(180));
+      expect(view.business.cancelNoticeMinutes).toBe(120);
+    });
+
+    it('dentro del plazo cancela; fuera, 409 y la reserva sigue igual', async () => {
+      const early = await bookingIn(180);
+      expect(await manage.cancel(early)).toEqual({ status: 'CANCELLED' });
+
+      const late = await bookingIn(90);
+      await expect(manage.cancel(late)).rejects.toThrow(
+        'Ya no se puede cancelar por el enlace: comunícate con el negocio',
+      );
+      await expect(manage.cancel(late)).rejects.toBeInstanceOf(
+        ConflictException,
+      );
+      expect((await manage.get(late)).status).toBe('CONFIRMED');
+    });
+
+    it('vale el plazo vigente al cancelar, no el de cuando se reservó', async () => {
+      const token = await bookingIn(90);
+      await expect(manage.cancel(token)).rejects.toBeInstanceOf(
+        ConflictException,
+      );
+      await setNotice(60);
+      expect(await manage.cancel(token)).toEqual({ status: 'CANCELLED' });
+    });
+
+    it('con 0 cancela hasta que empieza', async () => {
+      await setNotice(0);
+      expect(await manage.cancel(await bookingIn(5))).toEqual({
+        status: 'CANCELLED',
+      });
+    });
+
+    it('con null no se puede con el enlace, ni faltando días', async () => {
+      await setNotice(null);
+      const token = await bookingIn(3 * 24 * 60);
+      expect((await manage.get(token)).business.cancelNoticeMinutes).toBeNull();
+      await expect(manage.cancel(token)).rejects.toThrow(
+        'comunícate con el negocio',
+      );
+      expect((await manage.get(token)).status).toBe('CONFIRMED');
+    });
+
+    it('una por pagar se cancela fuera del plazo y con null', async () => {
+      const unpaid = await bookingIn(30, {
+        status: 'PENDING',
+        payment: 'PENDING',
+      });
+      expect(await manage.cancel(unpaid)).toEqual({ status: 'CANCELLED' });
+      await setNotice(null);
+      const other = await bookingIn(30, {
+        status: 'PENDING',
+        payment: 'PENDING',
+      });
+      expect(await manage.cancel(other)).toEqual({ status: 'CANCELLED' });
+    });
+
+    it('una pagada sigue el plazo como las demás', async () => {
+      const late = await bookingIn(60, { payment: 'APPROVED' });
+      await expect(manage.cancel(late)).rejects.toThrow(
+        'comunícate con el negocio',
+      );
+      const early = await bookingIn(240, { payment: 'APPROVED' });
+      expect(await manage.cancel(early)).toEqual({ status: 'CANCELLED' });
+    });
+
+    it('una PENDING sin pago (como las de la demo) sigue el plazo', async () => {
+      await expect(
+        manage.cancel(await bookingIn(60, { status: 'PENDING' })),
+      ).rejects.toThrow('comunícate con el negocio');
+    });
+  });
 
   it('una reserva que ya pasó no se puede cancelar', async () => {
     await expect(

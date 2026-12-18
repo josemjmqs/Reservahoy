@@ -6,6 +6,7 @@ import {
 } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 import { BOOKING_PRODUCTS, productLines } from './booking-products';
+import { canCustomerCancel } from './cancel-notice';
 import { bookingAmounts, ChargesService } from './charges.service';
 
 @Injectable()
@@ -33,13 +34,15 @@ export class ManageBookingService {
         },
         products: BOOKING_PRODUCTS,
         business: {
-          // kind: los textos de la página según el rubro
+          // kind: los textos de la página según el rubro.
+          // cancelNoticeMinutes: hasta cuándo puede cancelar con el enlace
           select: {
             name: true,
             timezone: true,
             phone: true,
             address: true,
             kind: true,
+            cancelNoticeMinutes: true,
           },
         },
         // El pago, si se cobra al reservar. La dirección para pagar solo
@@ -114,6 +117,19 @@ export class ManageBookingService {
     }
     if (booking.startsAt.getTime() <= Date.now()) {
       throw new ConflictException('La reserva ya pasó');
+    }
+    // Fuera del plazo del negocio (el vigente, no el de cuando se reservó):
+    // habla con el negocio, que la cancela desde la Agenda
+    if (
+      !canCustomerCancel(
+        booking,
+        booking.business.cancelNoticeMinutes,
+        Date.now(),
+      )
+    ) {
+      throw new ConflictException(
+        'Ya no se puede cancelar por el enlace: comunícate con el negocio',
+      );
     }
     // Por pagar: primero la order, para que ya no se pueda pagar
     await this.charges?.release(booking.id);

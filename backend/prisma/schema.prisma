@@ -74,6 +74,11 @@ model Business {
   depositPercent Int?
   // Política de devolución del negocio, hasta 500 caracteres
   paymentPolicy  String?
+  // Hasta cuántos minutos antes del inicio el cliente puede cancelar con su
+  // enlace (docs/plan-cancelacion.md; bookings/cancel-notice.ts): 0 es hasta
+  // que empieza y null, que no puede con el enlace (solo hablando con el
+  // negocio). Desde la Agenda el negocio cancela siempre
+  cancelNoticeMinutes Int? @default(120)
   // Negocio de demostración (prisma/demo.mts): sus cuentas entran sin
   // contraseña con POST /auth/demo y no pueden cambiar nada, y su página
   // pública no guarda reservas
