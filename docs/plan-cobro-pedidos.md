@@ -1,6 +1,6 @@
 # Cobro de pedidos con Mercado Pago (PR 4 de `docs/plan-productos.md`)
 
-Estado: hechas la 4a-1 (la base), la 4a-2 (`ChargesService` cobra un pedido), la 4a-3 (los avisos de un pedido pagado) y la 4b (el panel); ningún pedido se cobra todavía. Plan escrito el 18 de diciembre de 2026; el dueño aprobó las decisiones de "Por confirmar" el mismo día.
+Estado: hechas la 4a-1 (la base), la 4a-2 (`ChargesService` cobra un pedido), la 4a-3 (los avisos de un pedido pagado), la 4b (el panel) y la 4c-1 (la página del pedido); ningún pedido se cobra todavía. Plan escrito el 18 de diciembre de 2026; el dueño aprobó las decisiones de "Por confirmar" el mismo día.
 
 Hoy un pedido de solo productos (`/[slug]`, "Hacer pedido") se paga en el local aunque el negocio cobre las reservas en línea. Este PR hace que un negocio que cobra (`depositPercent`, cuenta conectada) cobre también los pedidos, con el mismo abono y las mismas reglas que una reserva (`docs/claude/pagos.md`, `ChargesService`). Es el cambio con más riesgo de los productos: `ChargesService` hoy supone en todas partes que un pago es de una reserva.
 
@@ -89,7 +89,13 @@ Como en el PR 2 de los pagos: primero todo lo que un pedido cobrado necesita par
    - El aviso de la Agenda suma los pagos sin pedido, con los productos; el título dice "sin hora", "sin pedido" o los dos.
 
    e2e en `order-payments.spec.ts` y `agenda-payments.spec.ts`, con la API simulada.
-5. **4c-1, `/pedido/[token]` con el pago.** "Por pagar" con "Pagar $X" y "Ya pagué, revisar" (`POST /public/orders/:token/payment`, como el de las reservas), lo pagado y lo que queda al retirar, o en qué quedó. Va con el skill `frontend-design:frontend-design`. e2e con la API simulada (`payment-states.ts`) y la página en `mobile-viewports.spec.ts` (también en WebKit).
+5. **4c-1 (hecha), `/pedido/[token]` con el pago.**
+   - `GET /public/orders/:token` trae el `payment` (como el de una reserva: la dirección para pagar solo mientras está por pagar, sin su id) y `POST /public/orders/:token/payment` lo revisa en Mercado Pago antes de responder (`PublicOrdersService.syncPayment`, como `ManageBookingService.syncPayment`). La página lo revisa al abrirse si está por pagar.
+   - Por pagar: arriba, donde está el estado, hasta cuándo se paga ("si no, el pedido se cancela"), "Pagar $X" y "Ya pagué, revisar"; sin los pasos ni dónde retirarlo, porque el pedido todavía no empieza. Pasado el plazo para pagar, solo revisar.
+   - Bajo el total, en vez de "Se paga al retirar": "Por pagar ahora" o "Pagaste con Mercado Pago", lo devuelto, "Al retirar" y la política de devolución; o en qué quedó (venció, cancelado antes del pago, pagado sin pedido, devuelto, revertido). Cancelado pagado: que la devolución, si corresponde, la hace el negocio desde Mercado Pago.
+   - Cancelar uno pagado avisa que la devolución depende de la política del negocio.
+
+   e2e en `order-pay-link.spec.ts` y la página en cada estado del pago en `mobile-viewports.spec.ts`, con la API simulada (`ORDER_PAYMENT_STATES` de `payment-states.ts`).
 6. **4c-2, la vuelta de Mercado Pago y el correo.** `/pago` para un pedido (`lib/payment-return.ts` guarda si es reserva o pedido, y el comprobante es el del pedido) y los correos de un pedido nuevo con lo pagado: "Recibimos tu pedido", "listo para retirar" y el aviso a quienes manejan los pedidos, que hoy dicen "Se paga al retirar" (`orderLines`). e2e de `/pago` con un pedido en `payment-return.spec.ts` y `mobile-viewports.spec.ts`.
 7. **4d, el formulario.** En la página pública, con un negocio que cobra: el abono y lo que queda al retirar (`depositFor`), la política y "Pagar $X y pedir", que lleva a Mercado Pago. El formulario ya lee `payment` en la respuesta, aunque el backend todavía no lo mande. Se revisa en los tres estilos y desde 280 px.
 8. **4e, encender el cobro.**
