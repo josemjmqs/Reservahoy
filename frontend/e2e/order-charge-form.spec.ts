@@ -8,9 +8,10 @@ import {
 
 // El formulario de un pedido en un negocio que cobra
 // (docs/plan-cobro-pedidos.md, 4d): el abono y lo que queda al retirar, la
-// política y "Pagar $X y pedir", que lleva a Mercado Pago. Todavía ningún
-// negocio cobra los pedidos (4e): se simula `deposit.orders` en la página
-// pública y la respuesta al pedir. Cera mate cuesta $8.990
+// política y "Pagar $X y pedir", que lleva a Mercado Pago. Se simula
+// `deposit.orders` en la página pública y la respuesta al pedir; de punta a
+// punta, con el Mercado Pago simulado, en payments-charge.spec.ts (4e). Cera
+// mate cuesta $8.990
 
 const CHECKOUT = "https://mp.test/checkout/pedido";
 

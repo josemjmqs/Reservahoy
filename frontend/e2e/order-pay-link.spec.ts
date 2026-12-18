@@ -8,8 +8,8 @@ import {
 
 // El pago en el enlace del pedido (/pedido/[token], docs/plan-cobro-pedidos.md,
 // 4c-1): pagarlo mientras está por pagar, lo pagado y lo que queda al retirar,
-// o en qué quedó. Todavía ningún pedido se cobra de verdad (4e): se simula la
-// respuesta de la API (payment-states.ts)
+// o en qué quedó. Se simula la respuesta de la API (payment-states.ts), para
+// cada estado del pago; uno de verdad, en payments-charge.spec.ts (4e)
 
 const unpaid = payableOrder("PENDING", { status: "PENDING" });
 const paid = payableOrder("NEW", { status: "APPROVED" });

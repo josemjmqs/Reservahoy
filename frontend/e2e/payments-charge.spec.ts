@@ -145,8 +145,8 @@ test("un negocio que cobra: el cliente paga en Mercado Pago y la reserva se conf
   expect((await (await anon.get(`/public/${slug}`)).json()).deposit).toEqual({
     percent: 30,
     policy: "Se devuelve avisando 24 h antes.",
-    // Los pedidos todavía se pagan al retirar (docs/plan-cobro-pedidos.md, 4e)
-    orders: false,
+    // Los pedidos se cobran igual (docs/plan-cobro-pedidos.md, 4e)
+    orders: true,
   });
 
   // El cliente reserva: queda por pagar, con la página de pago del simulador
@@ -659,4 +659,71 @@ test("en la página pública con productos: el abono los suma y /pago los muestr
   await expect(receipt).toContainText("Filtro × 2$17.980");
   await expect(receipt).toContainText("Total$37.980");
   await expect(receipt).toContainText("Pagaste$11.394");
+});
+
+// docs/plan-cobro-pedidos.md, 4e: un pedido de solo productos en un negocio
+// que cobra. Se paga el mismo abono que una reserva, el negocio no lo ve hasta
+// que se paga, y después Pedidos muestra lo pagado. Usa el filtro de las
+// pruebas anteriores
+test("un pedido en la página pública: paga el abono en Mercado Pago, lo ve en /pago y el negocio en Pedidos", async ({
+  page,
+}) => {
+  test.skip(!charging, "el negocio no quedó cobrando (primera prueba)");
+  const customer = `Clienta Pedido ${run}`;
+  await page.goto(`/${slug}`);
+  const main = page.locator("main");
+  await main.getByRole("button", { name: /^Productos/ }).click();
+  await main.getByRole("button", { name: "Seleccionar Filtro" }).click();
+  await page
+    .locator("[data-fixed-bottom]")
+    .getByRole("button", { name: "Hacer pedido" })
+    .click();
+
+  // Filtro $8.990; el 30 % = $2.697 ahora y $6.293 al retirar
+  const form = page.locator("form");
+  await expect(form).toContainText("Ahora, con Mercado Pago$2.697");
+  await expect(form).toContainText("Al retirar$6.293");
+  await expect(form.getByText("Se devuelve avisando 24 h antes.")).toBeVisible();
+  await form.getByLabel("Nombre").fill(customer);
+  await form.getByLabel("Correo").fill(`pedido-web-${run}@test.local`);
+  await form.getByRole("button", { name: "Pagar $2.697 y pedir" }).click();
+
+  // Vuelve sin pagar: el pedido sigue por pagar y el negocio no lo ve
+  await page.waitForURL(`${FAKE_MP}/checkout/**`);
+  await page.getByRole("link", { name: "Volver sin pagar" }).click();
+  await expect(
+    page.getByRole("heading", { name: "Falta pagar tu pedido" }),
+  ).toBeVisible();
+  await expect(page).toHaveURL(/\/pago$/);
+  const open = await (await owner.get("/orders")).json();
+  expect(JSON.stringify(open)).not.toContain(customer);
+
+  // Paga desde /pago: el pedido queda recibido, con lo pagado
+  await page.getByRole("link", { name: "Pagar $2.697" }).click();
+  await page.getByRole("button", { name: "Pagar", exact: true }).click();
+  await expect(
+    page.getByRole("heading", { name: "Pedido recibido" }),
+  ).toBeVisible();
+  const receipt = page.locator("main dl");
+  await expect(receipt).toContainText("Filtro × 1$8.990");
+  await expect(receipt).toContainText("Pagaste$2.697");
+  await expect(receipt).toContainText("Al retirar$6.293");
+
+  // Su página muestra lo pagado y lo que queda al retirar
+  await page.getByRole("link", { name: "Abrir mi pedido" }).click();
+  await expect(page).toHaveURL(/\/pedido\/[\w-]+$/);
+  await expect(page.getByRole("status")).toContainText("Recibido");
+  await expect(
+    page.locator("main dl").filter({ hasText: "Pagaste con Mercado Pago" }),
+  ).toContainText("Pagaste con Mercado Pago$2.697Al retirar$6.293");
+
+  // Y el negocio lo ve en Pedidos, con el abono pagado
+  await page.context().addCookies((await owner.storageState()).cookies);
+  await page.goto("/dashboard/orders");
+  const card = page
+    .getByRole("listitem")
+    .filter({ has: page.getByText(customer, { exact: true }) });
+  await expect(card).toContainText(
+    "Abono pagado $2.697 · quedan $6.293 al retirar",
+  );
 });

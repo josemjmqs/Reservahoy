@@ -3,9 +3,9 @@ import type { OrderPayment, OrderStatus, PanelOrder } from "../src/lib/orders";
 import { loginAsDemo, loginAsReception } from "./helpers";
 
 // Lo que dice Pedidos del pago de cada pedido cobrado con Mercado Pago
-// (docs/plan-cobro-pedidos.md, 4b). Todavía ningún pedido se cobra de verdad
-// (4e): se simula la respuesta de la API en el navegador, como
-// agenda-payments.spec.ts con la Agenda
+// (docs/plan-cobro-pedidos.md, 4b). Se simula la respuesta de la API en el
+// navegador, para cada estado del pago, como agenda-payments.spec.ts con la
+// Agenda; uno de verdad, en payments-charge.spec.ts (4e)
 
 function order(
   id: string,
