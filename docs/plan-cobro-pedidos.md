@@ -1,6 +1,6 @@
 # Cobro de pedidos con Mercado Pago (PR 4 de `docs/plan-productos.md`)
 
-Estado: hechas la 4a-1 (la base), la 4a-2 (`ChargesService` cobra un pedido), la 4a-3 (los avisos de un pedido pagado), la 4b (el panel) y la 4c-1 (la página del pedido); ningún pedido se cobra todavía. Plan escrito el 18 de diciembre de 2026; el dueño aprobó las decisiones de "Por confirmar" el mismo día.
+Estado: hechas la 4a-1 (la base), la 4a-2 (`ChargesService` cobra un pedido), la 4a-3 (los avisos de un pedido pagado), la 4b (el panel), la 4c-1 (la página del pedido) y la 4c-2 (`/pago` y los correos); ningún pedido se cobra todavía. Plan escrito el 18 de diciembre de 2026; el dueño aprobó las decisiones de "Por confirmar" el mismo día.
 
 Hoy un pedido de solo productos (`/[slug]`, "Hacer pedido") se paga en el local aunque el negocio cobre las reservas en línea. Este PR hace que un negocio que cobra (`depositPercent`, cuenta conectada) cobre también los pedidos, con el mismo abono y las mismas reglas que una reserva (`docs/claude/pagos.md`, `ChargesService`). Es el cambio con más riesgo de los productos: `ChargesService` hoy supone en todas partes que un pago es de una reserva.
 
@@ -96,7 +96,12 @@ Como en el PR 2 de los pagos: primero todo lo que un pedido cobrado necesita par
    - Cancelar uno pagado avisa que la devolución depende de la política del negocio.
 
    e2e en `order-pay-link.spec.ts` y la página en cada estado del pago en `mobile-viewports.spec.ts`, con la API simulada (`ORDER_PAYMENT_STATES` de `payment-states.ts`).
-6. **4c-2, la vuelta de Mercado Pago y el correo.** `/pago` para un pedido (`lib/payment-return.ts` guarda si es reserva o pedido, y el comprobante es el del pedido) y los correos de un pedido nuevo con lo pagado: "Recibimos tu pedido", "listo para retirar" y el aviso a quienes manejan los pedidos, que hoy dicen "Se paga al retirar" (`orderLines`). e2e de `/pago` con un pedido en `payment-return.spec.ts` y `mobile-viewports.spec.ts`.
+6. **4c-2 (hecha), la vuelta de Mercado Pago y el correo.**
+   - `lib/payment-return.ts` guarda `kind: "order"` para un pedido (sin `kind`, una reserva, como se guardaron hasta ahora; la 4d lo guarda al pedir). `/pago` revisa entonces `POST /public/orders/:token/payment` y muestra el comprobante de "Pedido recibido", sin hora (`OrderPayment`): "Falta pagar tu pedido" con "Pagar $X" y "Ya pagué, revisar", "Pedido recibido" con lo pagado y lo que queda al retirar y "Abrir mi pedido", o en qué quedó ("El pedido se canceló" con "Volver a pedir", pagado sin pedido, devuelto). Sin nada guardado dice "No encontramos tu pago en este navegador", para reserva o pedido.
+   - Los correos con lo pagado (`orderLines` con `OrderPaid`, de `OrderNoticesService`): "Recibimos tu pedido" y "listo para retirar" dicen "Pagaste $X con Mercado Pago; quedan $Y para pagar al retirar" (o "Lo pagaste entero"); el pedido nuevo a quienes lo entregan, lo que queda por cobrar. El de pedido cancelado por el cliente ya no dice "Se paga al retirar": si estaba pagado, que la devolución la hace un dueño.
+   - Al revisarlo a 280 px, el precio de un producto de nombre largo se salía del margen del comprobante (`BookingReceipt`, también en la confirmación de la página pública): la etiqueta toma lo que sobra, con un mínimo del 30%.
+
+   e2e de `/pago` con un pedido en `payment-return.spec.ts` (también la fila a 280 px) y en cada estado en `mobile-viewports.spec.ts`.
 7. **4d, el formulario.** En la página pública, con un negocio que cobra: el abono y lo que queda al retirar (`depositFor`), la política y "Pagar $X y pedir", que lleva a Mercado Pago. El formulario ya lee `payment` en la respuesta, aunque el backend todavía no lo mande. Se revisa en los tres estilos y desde 280 px.
 8. **4e, encender el cobro.**
    - `PublicOrdersService.create` cobra.
