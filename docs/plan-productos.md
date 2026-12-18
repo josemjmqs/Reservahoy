@@ -200,7 +200,7 @@ El plan detallado, con sus partes y lo que falta decidir, está en `docs/plan-co
      - privacidad y términos con su fecha, porque se empiezan a guardar los pedidos.
 
      En una demo el pedido se prueba entero y no se guarda (403), como una reserva. Va con el skill, en los tres estilos y desde 280 px. e2e en `product-order.spec.ts` (un pedido de solo productos que después se ve en el panel) y las pantallas en `mobile-viewports.spec.ts`.
-4. **Cobro de pedidos** con Mercado Pago, en ocho partes (4a-1 a 4e; hecha la 4a-1): `docs/plan-cobro-pedidos.md`.
+4. **Cobro de pedidos** con Mercado Pago, en ocho partes (4a-1 a 4e; hechas la 4a-1 y la 4a-2): `docs/plan-cobro-pedidos.md`.
 
 Cada PR se puede desplegar solo: el panel manda campos nuevos solo si hacen falta, para que un backend anterior no los rechace durante el despliegue.
 
