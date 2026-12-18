@@ -1,4 +1,4 @@
-import type { OrderStatus } from '@prisma/client';
+import { OrderStatus, type Prisma } from '@prisma/client';
 
 // Cambios de estado de un pedido (docs/plan-productos.md, "Pedidos"): desde
 // qué estados se llega a cada uno. Cualquier otro cambio responde 409.
@@ -19,10 +19,26 @@ export const ORDER_FROM: Record<OrderStatus, readonly OrderStatus[]> = {
 // impide borrar los datos del cliente
 export const OPEN_ORDER: readonly OrderStatus[] = ['NEW', 'READY'];
 
-// Lo que el cliente cancela con su enlace: solo uno recibido. Listo para
-// retirar, el negocio ya lo preparó (o encargó lo que faltaba): para cancelarlo
-// habla con el negocio, que lo cancela desde el panel
-export const CUSTOMER_CANCELLABLE_ORDER: readonly OrderStatus[] = ['NEW'];
+// Lo que el cliente cancela con su enlace: uno por pagar o recibido. Listo
+// para retirar, el negocio ya lo preparó (o encargó lo que faltaba): para
+// cancelarlo habla con el negocio, que lo cancela desde el panel
+export const CUSTOMER_CANCELLABLE_ORDER: readonly OrderStatus[] = [
+  'PENDING',
+  'NEW',
+];
+
+// Los estados que el panel pide y pone (GET /orders, PATCH /orders/:id/status):
+// todos menos por pagar, que el negocio no ve
+export const PANEL_ORDER_STATUSES: readonly OrderStatus[] = Object.values(
+  OrderStatus,
+).filter((s) => s !== 'PENDING');
+
+// Los pedidos que el negocio vio: los que nunca tuvieron cobro y los que se
+// pagaron. Uno que venció o se canceló sin pagarse no está en el panel, la
+// planilla ni la lista de cancelados (docs/plan-cobro-pedidos.md, "Datos")
+export const SEEN_ORDER = {
+  NOT: { payment: { is: { paidAt: null } } },
+} satisfies Prisma.OrderWhereInput;
 
 export const canMoveOrder = (from: OrderStatus, to: OrderStatus) =>
   ORDER_FROM[to].includes(from);

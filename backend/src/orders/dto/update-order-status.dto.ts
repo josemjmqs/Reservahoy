@@ -1,8 +1,9 @@
-import { OrderStatus } from '@prisma/client';
+import type { OrderStatus } from '@prisma/client';
 import { IsIn, IsOptional, IsString, MaxLength } from 'class-validator';
+import { PANEL_ORDER_STATUSES } from '../order-status';
 
 export class UpdateOrderStatusDto {
-  @IsIn(Object.values(OrderStatus))
+  @IsIn(PANEL_ORDER_STATUSES)
   status: OrderStatus;
 
   // Motivo opcional al cancelar (se ignora en los demás); el aviso al cliente

@@ -6,15 +6,17 @@ import {
   HttpStatus,
   Injectable,
   NotFoundException,
+  Optional,
 } from '@nestjs/common';
 import { AvailabilityService } from '../availability/availability.service';
 import { kindFeatures } from '../business/kind-features';
 import { productLines } from '../bookings/booking-products';
+import { ChargesService } from '../bookings/charges.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { resolveProductLines } from '../products/product-lines';
 import { CreateOrderDto } from './dto/create-order.dto';
 import { OrderNoticesService } from './order-notices.service';
-import { CUSTOMER_CANCELLABLE_ORDER, orderMoveError } from './order-status';
+import { orderMoveError } from './order-status';
 import { orderTotal } from './order-total';
 import { pickupHours, weeklyHourGroups } from './weekly-hours';
 
@@ -23,14 +25,21 @@ export const ORDERS_PER_EMAIL_PER_HOUR = 3;
 
 // Pedidos desde la página pública (docs/plan-productos.md, PR 3a-2): crearlo,
 // verlo y cancelarlo con su enlace (`manageToken`, como una reserva), con sus
-// avisos (OrderNoticesService, PR 3b). Sin cobro (PR 4): se paga en el local
+// avisos (OrderNoticesService, PR 3b). Todavía sin cobro: se paga en el local
+// hasta la 4e de docs/plan-cobro-pedidos.md, aunque ChargesService ya sabe
+// cobrar un pedido
 @Injectable()
 export class PublicOrdersService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly availability: AvailabilityService,
     private readonly notices: OrderNoticesService,
-  ) {}
+    // Opcional solo para las pruebas que no cobran
+    @Optional() private readonly charges?: ChargesService,
+  ) {
+    // Un pedido pagado avisa como uno nuevo: recién ahí el negocio lo ve
+    charges?.setOrderAnnouncer((orderId) => this.notices.received(orderId));
+  }
 
   async create(slug: string, dto: CreateOrderDto) {
     const business = await this.prisma.business.findUnique({
@@ -173,26 +182,39 @@ export class PublicOrdersService {
     };
   }
 
-  // Solo mientras esté recibido (CUSTOMER_CANCELLABLE_ORDER). Solo quien lo
-  // pasa a cancelado avisa a quienes manejan los pedidos (update condicional):
-  // sale una vez aunque se cancele dos veces al mismo tiempo
+  // Solo mientras esté por pagar o recibido (CUSTOMER_CANCELLABLE_ORDER). Solo
+  // quien lo pasa a cancelado avisa a quienes manejan los pedidos (update
+  // condicional): sale una vez aunque se cancele dos veces al mismo tiempo
   async cancel(token: string) {
+    const found = await this.prisma.order.findUnique({
+      where: { manageToken: token },
+      select: { id: true, status: true },
+    });
+    if (!found) throw new NotFoundException('Pedido no encontrado');
+    // Por pagar: primero la order de Mercado Pago, para que ya no se pueda
+    // pagar. El negocio nunca lo vio: sin avisos. Si justo se pagó, ya está
+    // recibido y se cancela como tal; un pago que llegue después queda sin
+    // pedido (UNMATCHED)
+    if (found.status === 'PENDING') {
+      await this.charges?.release({ productOrderId: found.id });
+      const { count } = await this.prisma.order.updateMany({
+        where: { id: found.id, status: 'PENDING' },
+        data: { status: 'CANCELLED', closedAt: new Date() },
+      });
+      if (count === 1) return { status: 'CANCELLED' as const };
+    }
     const { count } = await this.prisma.order.updateMany({
-      where: {
-        manageToken: token,
-        status: { in: [...CUSTOMER_CANCELLABLE_ORDER] },
-      },
+      where: { id: found.id, status: 'NEW' },
       data: { status: 'CANCELLED', closedAt: new Date() },
     });
     if (count === 1) {
       void this.notices.cancelledByCustomer(token);
       return { status: 'CANCELLED' as const };
     }
-    const order = await this.prisma.order.findUnique({
-      where: { manageToken: token },
+    const order = await this.prisma.order.findUniqueOrThrow({
+      where: { id: found.id },
       select: { status: true },
     });
-    if (!order) throw new NotFoundException('Pedido no encontrado');
     if (order.status === 'READY') {
       throw new ConflictException(
         'El pedido ya está listo para retirar: para cancelarlo, comunícate con el negocio',

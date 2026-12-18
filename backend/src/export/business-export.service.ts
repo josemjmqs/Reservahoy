@@ -3,6 +3,7 @@ import { BookingStatus, OrderStatus, PaymentStatus } from '@prisma/client';
 import { DateTime } from 'luxon';
 import { assertOwner, getMembership } from '../auth/membership';
 import { isErasedEmail } from '../customers/erased';
+import { SEEN_ORDER } from '../orders/order-status';
 import { orderTotal } from '../orders/order-total';
 import { PrismaService } from '../prisma/prisma.service';
 import { toCsv } from './csv';
@@ -184,8 +185,9 @@ export class BusinessExportService {
       DateTime.fromJSDate(d)
         .setZone(business.timezone)
         .toFormat('yyyy-MM-dd HH:mm');
+    // Sin los que no se pagaron: el negocio nunca los vio
     const orders = await this.prisma.order.findMany({
-      where: { businessId: business.id },
+      where: { businessId: business.id, ...SEEN_ORDER },
       orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
       select: {
         status: true,
