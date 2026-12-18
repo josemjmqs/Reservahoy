@@ -2,10 +2,17 @@
 // GET /orders y las reglas de sus cambios de estado, iguales a las del backend
 // (orders/order-status.ts y orders.service.ts; shared-rules.spec.ts)
 import type { BookingProductLine } from "./booking-products";
+import { formatPrice } from "./payments";
+import type { BookingPaymentStatus } from "./types";
 
 // PENDING: por pagar (docs/plan-cobro-pedidos.md); el panel no lo ve ni lo
 // mueve, y GET /orders no lo manda
-export type OrderStatus = "PENDING" | "NEW" | "READY" | "PICKED_UP" | "CANCELLED";
+export type OrderStatus =
+  | "PENDING"
+  | "NEW"
+  | "READY"
+  | "PICKED_UP"
+  | "CANCELLED";
 
 export interface PanelOrder {
   id: string;
@@ -21,6 +28,73 @@ export interface PanelOrder {
   customer: { name: string; email: string | null; phone: string | null };
   products: BookingProductLine[];
   total: number;
+  // Si se cobró con Mercado Pago (docs/plan-cobro-pedidos.md). null si se
+  // paga al retirar; falta en un backend anterior
+  payment?: OrderPayment | null;
+}
+
+export interface OrderPayment {
+  status: BookingPaymentStatus;
+  // Lo cobrado y la suma de los productos, en pesos
+  amount: number;
+  total: number;
+  paidAt: string | null;
+  // Lo devuelto desde Mercado Pago (una devolución parcial deja el pago
+  // APPROVED)
+  refundedAmount: number;
+}
+
+// Pagado con Mercado Pago (y no devuelto ni desconocido): cancelarlo no lo
+// devuelve, así que el diálogo lo dice
+export const paidAmount = (o: PanelOrder) =>
+  o.payment?.status === "APPROVED" ? o.payment.amount : null;
+
+// El pago de un pedido, bajo el total: lo pagado y lo que queda al retirar, o
+// en qué quedó. Como paymentLine de la Agenda (lib/agenda.ts), pero el panel
+// nunca ve un pedido por pagar ni uno que venció sin pagarse (SEEN_ORDER del
+// backend): esos no dicen nada
+export function orderPaymentLine(o: PanelOrder) {
+  const p = o.payment;
+  if (!p) return null;
+  const amount = formatPrice(p.amount);
+  const refunded = p.refundedAmount
+    ? ` · se le devolvieron ${formatPrice(p.refundedAmount)}`
+    : "";
+  switch (p.status) {
+    case "APPROVED":
+      if (refunded)
+        return { tone: "text-gray-600", text: `Pagó ${amount}${refunded}` };
+      // Cancelado después de pagar: la devolución la hace un dueño desde su
+      // cuenta de Mercado Pago (Reservahoy no tiene el dinero)
+      if (o.status === "CANCELLED")
+        return {
+          tone: "text-amber-700",
+          text: `Pagó ${amount} · la devolución, si corresponde, se hace desde Mercado Pago`,
+        };
+      return {
+        tone: "text-green-700",
+        text:
+          p.amount < p.total
+            ? `Abono pagado ${amount} · quedan ${formatPrice(p.total - p.amount)} al retirar`
+            : `Pagado ${amount}`,
+      };
+    case "UNMATCHED":
+      return {
+        tone: "text-red-700",
+        text: refunded
+          ? `Pagó ${amount} cuando el pedido ya estaba cancelado${refunded}`
+          : `Pagó ${amount} cuando el pedido ya estaba cancelado: devuélveselo desde Mercado Pago`,
+      };
+    case "REFUNDED":
+      return { tone: "text-gray-600", text: `Pago de ${amount} devuelto` };
+    case "CHARGED_BACK":
+      return {
+        tone: "text-red-700",
+        text: `Pago de ${amount} revertido en Mercado Pago`,
+      };
+    default:
+      return null;
+  }
 }
 
 // Desde qué estados se llega a cada uno: a listo solo desde recibido, de

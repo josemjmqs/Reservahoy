@@ -3,7 +3,8 @@
 import { useEffect, useRef, useState } from "react";
 import { productLine } from "@/lib/booking-products";
 import { canEmail, isErasedEmail } from "@/lib/customers";
-import type { PanelOrder } from "@/lib/orders";
+import { isOwner, useMe } from "@/lib/me";
+import { paidAmount, type PanelOrder } from "@/lib/orders";
 import { formatPrice } from "@/lib/payments";
 import { Button, Textarea } from "./ui";
 
@@ -22,6 +23,9 @@ export function CancelOrderDialog({
   const ref = useRef<HTMLDialogElement>(null);
   const [reason, setReason] = useState("");
   const [busy, setBusy] = useState(false);
+  const owner = isOwner(useMe());
+  // Pagado con Mercado Pago: cancelar no lo devuelve (docs/plan-cobro-pedidos.md)
+  const paid = order ? paidAmount(order) : null;
   const email = order?.customer.email ?? null;
   const erased = order !== null && isErasedEmail(email);
   const mute = order !== null && !canEmail(email);
@@ -83,6 +87,16 @@ export function CancelOrderDialog({
             <p className="mt-3 text-sm text-gray-600 wrap-anywhere">
               Le enviaremos un correo a <strong>{email}</strong> avisándole que
               lo cancelaste. No se puede deshacer.
+            </p>
+          )}
+          {paid !== null && (
+            <p className="mt-3 rounded-control bg-amber-50 px-3 py-2 text-sm text-amber-900">
+              {order.customer.name} pagó{" "}
+              <strong className="tabular-nums">{formatPrice(paid)}</strong> con
+              Mercado Pago y cancelar no se lo devuelve.{" "}
+              {owner
+                ? "Si corresponde según tu política, devuélveselo desde tu cuenta de Mercado Pago. El correo le dirá lo que pagó y tu política."
+                : "Les avisaremos a los dueños para que vean si corresponde devolverlo."}
             </p>
           )}
           {/* El motivo va en el correo: sin correo no se pide */}

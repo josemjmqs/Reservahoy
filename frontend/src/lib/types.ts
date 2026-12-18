@@ -109,7 +109,11 @@ export interface BookingResult {
 }
 
 export type BookingStatus =
-  "PENDING" | "CONFIRMED" | "COMPLETED" | "CANCELLED" | "NO_SHOW";
+  | "PENDING"
+  | "CONFIRMED"
+  | "COMPLETED"
+  | "CANCELLED"
+  | "NO_SHOW";
 export type SettableStatus = Exclude<BookingStatus, "PENDING">;
 
 // Se puede marcar Completada (y avisar al cliente) desde una reserva activa o
@@ -161,21 +165,31 @@ export interface BookingPayment {
   refundedAmount?: number;
 }
 
-// Un pago que llegó sin reserva (UNMATCHED) y que ningún dueño marcó como
-// resuelto: GET /agenda/unmatched, solo los dueños
-export interface UnmatchedPayment {
+// Un pago que llegó sin reserva o sin pedido (UNMATCHED) y que ningún dueño
+// marcó como resuelto: GET /agenda/unmatched, solo los dueños
+export type UnmatchedPayment = UnmatchedBookingPayment | UnmatchedOrderPayment;
+
+interface UnmatchedCommon {
   id: string;
-  // "order": el pago de un pedido, sin hora ni servicios
-  // (docs/plan-cobro-pedidos.md); la Agenda los mostrará con la 4b. Falta en
-  // un backend anterior
-  kind?: "booking" | "order";
   amount: number;
   refundedAmount: number;
   paidAt: string | null;
+  customer: { name: string; email: string | null; phone: string | null };
+}
+
+// La hora la tomó otro, o se canceló antes del pago. `kind` falta en un
+// backend anterior
+export interface UnmatchedBookingPayment extends UnmatchedCommon {
+  kind?: "booking";
   startsAt: string;
   member: { displayName: string };
-  customer: { name: string; email: string | null; phone: string | null };
   services: string[];
+}
+
+// El pedido se canceló antes del pago (docs/plan-cobro-pedidos.md)
+export interface UnmatchedOrderPayment extends UnmatchedCommon {
+  kind: "order";
+  products: { name: string; quantity: number }[];
 }
 
 export interface ManagedBooking {

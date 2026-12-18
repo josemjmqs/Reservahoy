@@ -42,6 +42,17 @@ const ORDER_SELECT = {
       product: { select: { name: true } },
     },
   },
+  // Si se cobró con Mercado Pago (docs/plan-cobro-pedidos.md), como el pago
+  // de cada reserva en la Agenda. null si se paga al retirar
+  payment: {
+    select: {
+      status: true,
+      amount: true,
+      total: true,
+      paidAt: true,
+      refundedAmount: true,
+    },
+  },
 } satisfies Prisma.OrderSelect;
 
 type OrderRow = Prisma.OrderGetPayload<{ select: typeof ORDER_SELECT }>;
