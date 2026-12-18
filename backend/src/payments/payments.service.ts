@@ -385,11 +385,10 @@ export class PaymentsService {
           orderId: { not: null },
           status: { in: ['PENDING', 'EXPIRED', 'CANCELLED'] },
           createdAt: { gte: new Date(Date.now() - ORDER_TTL_MIN * 60_000) },
-          // Los de una reserva; los de un pedido, con la 4a-3 de
-          // docs/plan-cobro-pedidos.md
-          bookingId: { not: null },
         },
-        orderBy: { booking: { startsAt: 'asc' } },
+        // Las reservas por su hora; los pedidos (sin hora), por cuándo se
+        // pidieron
+        orderBy: [{ booking: { startsAt: 'asc' } }, { createdAt: 'asc' }],
         select: {
           amount: true,
           business: { select: { timezone: true } },
@@ -404,8 +403,36 @@ export class PaymentsService {
               },
             },
           },
+          productOrder: {
+            select: {
+              customer: { select: { name: true, email: true, phone: true } },
+              items: {
+                orderBy: { position: 'asc' },
+                select: {
+                  quantity: true,
+                  product: { select: { name: true } },
+                },
+              },
+            },
+          },
         },
       });
+      const unpaidOrders = open.flatMap(({ amount, productOrder: o }) =>
+        o
+          ? [
+              {
+                amount,
+                products: o.items.map((i) => ({
+                  name: i.product.name,
+                  quantity: i.quantity,
+                })),
+                customerName: o.customer.name,
+                customerEmail: o.customer.email,
+                customerPhone: o.customer.phone,
+              },
+            ]
+          : [],
+      );
       const unpaid = open.flatMap(({ amount, business, booking }) =>
         booking
           ? [
@@ -444,6 +471,7 @@ export class PaymentsService {
             recipientName: o.displayName,
             businessName: o.business.name,
             unpaid,
+            unpaidOrders,
           }),
         ),
       );

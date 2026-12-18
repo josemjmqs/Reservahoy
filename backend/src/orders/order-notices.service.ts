@@ -28,6 +28,8 @@ const ORDER_FOR_NOTICE = {
   business: {
     select: { name: true, slug: true, phone: true, address: true },
   },
+  // Si se cobró con Mercado Pago (docs/plan-cobro-pedidos.md)
+  payment: { select: { status: true, amount: true, policyText: true } },
 } satisfies Prisma.OrderSelect;
 
 type NoticeOrder = Prisma.OrderGetPayload<{ select: typeof ORDER_FOR_NOTICE }>;
@@ -85,36 +87,97 @@ export class OrderNoticesService {
     });
   }
 
-  // Cancelado desde el panel, al cliente, con el motivo si lo hay
-  cancelledByBusiness(orderId: string) {
+  // Cancelado desde el panel, al cliente, con el motivo si lo hay y lo
+  // pagado. Uno pagado que no canceló un dueño (recepción), también a los
+  // dueños, que son quienes devuelven
+  cancelledByBusiness(
+    orderId: string,
+    by: { memberId: string; owner: boolean },
+  ) {
     return this.safely(
       'pedido cancelado por el negocio',
       { id: orderId },
       async (order) => {
-        await this.notifications.orderCancelledByBusiness({
-          ...this.customerData(order),
-          businessSlug: order.business.slug,
-          reason: order.cancelReason,
-        });
+        const paid = paidOf(order);
+        await Promise.all([
+          this.notifications.orderCancelledByBusiness({
+            ...this.customerData(order),
+            businessSlug: order.business.slug,
+            reason: order.cancelReason,
+            paid: paid ?? undefined,
+          }),
+          paid && !by.owner
+            ? this.paidCancellation(order, paid, by.memberId)
+            : null,
+        ]);
       },
     );
   }
 
-  // Cancelado por el cliente con su enlace, a quienes manejan los pedidos
+  // Cancelado por el cliente con su enlace, a quienes manejan los pedidos. Si
+  // lo había pagado, los dueños reciben en cambio el aviso con lo pagado y la
+  // política (paidOrderCancelledForOwner), aunque no tengan los avisos de
+  // reservas nuevas
   cancelledByCustomer(manageToken: string) {
     return this.safely(
       'pedido cancelado por el cliente',
       { manageToken },
       async (order) => {
-        const staff = await this.staff(order.businessId);
-        await Promise.all(
-          staff.map((m) =>
+        const paid = paidOf(order);
+        const staff = (await this.staff(order.businessId)).filter(
+          (m) => !paid || m.role !== 'OWNER',
+        );
+        await Promise.all([
+          ...staff.map((m) =>
             this.notifications.orderCancelledByCustomer(
               this.staffData(order, m),
             ),
           ),
-        );
+          paid ? this.paidCancellation(order, paid, null) : null,
+        ]);
       },
+    );
+  }
+
+  // A cada dueño activo: un pedido pagado se canceló, con lo pagado y la
+  // política. `memberId`: quién lo canceló desde el panel (null: el cliente)
+  private async paidCancellation(
+    order: NoticeOrder,
+    paid: { amount: number; policy: string },
+    memberId: string | null,
+  ) {
+    const [owners, by] = await Promise.all([
+      this.prisma.member.findMany({
+        where: {
+          businessId: order.businessId,
+          role: 'OWNER',
+          active: true,
+          userId: { not: null },
+        },
+        select: { displayName: true, user: { select: { email: true } } },
+      }),
+      memberId
+        ? this.prisma.member.findUnique({
+            where: { id: memberId },
+            select: { displayName: true },
+          })
+        : null,
+    ]);
+    await Promise.all(
+      owners.map((o) =>
+        this.notifications.paidOrderCancelledForOwner({
+          to: o.user!.email,
+          recipientName: o.displayName,
+          businessName: order.business.name,
+          customerName: order.customer.name,
+          customerEmail: order.customer.email,
+          customerPhone: order.customer.phone,
+          products: productLines(order.items),
+          amount: paid.amount,
+          policy: paid.policy,
+          cancelledBy: memberId ? (by?.displayName ?? 'Recepción') : null,
+        }),
+      ),
     );
   }
 
@@ -147,7 +210,11 @@ export class OrderNoticesService {
         role: { in: rolesWith('orders') },
         newBookingsScope: 'ALL',
       },
-      select: { id: true, user: { select: { email: true, name: true } } },
+      select: {
+        id: true,
+        role: true,
+        user: { select: { email: true, name: true } },
+      },
     });
   }
 
@@ -185,4 +252,13 @@ export class OrderNoticesService {
       notes: order.notes,
     };
   }
+}
+
+// Lo pagado con Mercado Pago y la política, si el pedido está pagado (uno
+// devuelto o desconocido ya no se dice pagado, como en las reservas)
+function paidOf(order: NoticeOrder) {
+  const p = order.payment;
+  return p?.status === 'APPROVED'
+    ? { amount: p.amount, policy: p.policyText }
+    : null;
 }

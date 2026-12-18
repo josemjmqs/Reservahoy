@@ -5,7 +5,7 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import type { OrderStatus, Prisma } from '@prisma/client';
-import { can, getMembership } from '../auth/membership';
+import { can, getMembership, isOwner } from '../auth/membership';
 import { productLines } from '../bookings/booking-products';
 import { PrismaService } from '../prisma/prisma.service';
 import { UpdateOrderStatusDto } from './dto/update-order-status.dto';
@@ -65,19 +65,19 @@ export class OrdersService {
     private readonly notices: OrderNoticesService,
   ) {}
 
-  private async ordersBusinessId(userId: string): Promise<string> {
+  private async ordersMembership(userId: string) {
     const m = await getMembership(this.prisma, userId);
     if (!can(m, 'orders')) {
       throw new ForbiddenException('No puedes ver ni manejar los pedidos');
     }
-    return m.businessId;
+    return m;
   }
 
   // Sin estado, los abiertos, el más antiguo primero (el que lleva más
   // esperando); retirados o cancelados, los últimos que se cerraron. Nunca
   // uno que no se pagó (SEEN_ORDER)
   async list(userId: string, status?: OrderStatus) {
-    const businessId = await this.ordersBusinessId(userId);
+    const { businessId } = await this.ordersMembership(userId);
     const open = !status || OPEN_ORDER.includes(status);
     const orders = await this.prisma.order.findMany({
       where: {
@@ -103,7 +103,8 @@ export class OrdersService {
     id: string,
     { status, reason }: UpdateOrderStatusDto,
   ) {
-    const businessId = await this.ordersBusinessId(userId);
+    const m = await this.ordersMembership(userId);
+    const { businessId } = m;
     const now = new Date();
     const data: Prisma.OrderUpdateManyMutationInput = { status };
     if (status === 'READY') data.readyAt = now;
@@ -133,7 +134,12 @@ export class OrdersService {
       );
     }
     if (status === 'READY') void this.notices.ready(id);
-    if (status === 'CANCELLED') void this.notices.cancelledByBusiness(id);
+    if (status === 'CANCELLED') {
+      void this.notices.cancelledByBusiness(id, {
+        memberId: m.memberId,
+        owner: isOwner(m),
+      });
+    }
     return toView(
       await this.prisma.order.findUniqueOrThrow({
         where: { id },

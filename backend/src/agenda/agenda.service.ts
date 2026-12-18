@@ -266,9 +266,11 @@ export class AgendaService {
   }
 
   // Pagos que llegaron sin reserva (UNMATCHED: la hora la tomó otro o se
-  // canceló antes) y que ningún dueño marcó como resueltos. La Agenda los
-  // muestra fijos hasta que el dueño devuelva el pago o le dé otra hora. Solo
-  // los dueños: traen datos de clientes de todo el negocio
+  // canceló antes) o sin pedido (se canceló antes) y que ningún dueño marcó
+  // como resueltos. La Agenda los muestra fijos hasta que el dueño devuelva el
+  // pago o le dé otra hora. Solo los dueños: traen datos de clientes de todo
+  // el negocio. `kind` dice de qué es cada uno: los de un pedido traen los
+  // productos en vez de la hora, quien atiende y los servicios
   async unmatched(userId: string) {
     const m = await getMembership(this.prisma, userId);
     assertOwner(m);
@@ -277,9 +279,6 @@ export class AgendaService {
         businessId: m.businessId,
         status: 'UNMATCHED',
         resolvedAt: null,
-        // Los de una reserva; los de un pedido llegan con la 4a-3 de
-        // docs/plan-cobro-pedidos.md
-        bookingId: { not: null },
       },
       orderBy: { paidAt: 'asc' },
       select: {
@@ -298,20 +297,36 @@ export class AgendaService {
             },
           },
         },
+        productOrder: {
+          select: {
+            customer: { select: { name: true, email: true, phone: true } },
+            items: {
+              orderBy: { position: 'asc' },
+              select: { quantity: true, product: { select: { name: true } } },
+            },
+          },
+        },
       },
     });
-    return payments.flatMap(({ booking, ...p }) =>
+    return payments.map(({ booking, productOrder, ...p }) =>
       booking
-        ? [
-            {
-              ...p,
-              startsAt: booking.startsAt,
-              member: booking.member,
-              customer: booking.customer,
-              services: booking.items.map((i) => i.service.name),
-            },
-          ]
-        : [],
+        ? {
+            ...p,
+            kind: 'booking' as const,
+            startsAt: booking.startsAt,
+            member: booking.member,
+            customer: booking.customer,
+            services: booking.items.map((i) => i.service.name),
+          }
+        : {
+            ...p,
+            kind: 'order' as const,
+            customer: productOrder!.customer,
+            products: productOrder!.items.map((i) => ({
+              name: i.product.name,
+              quantity: i.quantity,
+            })),
+          },
     );
   }
 
