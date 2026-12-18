@@ -129,9 +129,11 @@ Se guarda un dato nuevo de los clientes: qué productos suman a una reserva (des
 
 ## Cobro de pedidos (PR 4)
 
-- `Payment.bookingId` pasa a opcional y se suma `orderId` opcional, con un `CHECK` de que va exactamente uno.
+El plan detallado, con sus partes y lo que falta decidir, está en `docs/plan-cobro-pedidos.md`. En resumen:
+
+- `Payment.bookingId` pasa a opcional y se suma `productOrderId` opcional (no `orderId`: `Payment.orderId` ya es la order de Mercado Pago), con un `CHECK` de que va exactamente uno.
 - Un pedido de un negocio que cobra nace `PENDING` con su `Payment` y la order de Mercado Pago. No retiene una hora, pero vence igual (`ORDER_TTL_MIN`): sin pago, pasa a `CANCELLED`.
-- El aviso de Mercado Pago, la vuelta (`/pago`), "Confirmar sin pago", las devoluciones, los contracargos y los pagos sin pedido siguen las reglas de las reservas (`ChargesService`), ahora para los dos casos. Es el cambio con más riesgo del plan: se hace aparte y con sus pruebas de integración.
+- El aviso de Mercado Pago, la vuelta (`/pago`), las devoluciones, los contracargos y los pagos sin pedido siguen las reglas de las reservas (`ChargesService`), ahora para los dos casos. Es el cambio con más riesgo del plan: se hace aparte y con sus pruebas de integración.
 - El abono (`depositPercent`) vale igual para un pedido: el dueño no elige un porcentaje distinto.
 
 ## Pruebas
@@ -198,7 +200,7 @@ Se guarda un dato nuevo de los clientes: qué productos suman a una reserva (des
      - privacidad y términos con su fecha, porque se empiezan a guardar los pedidos.
 
      En una demo el pedido se prueba entero y no se guarda (403), como una reserva. Va con el skill, en los tres estilos y desde 280 px. e2e en `product-order.spec.ts` (un pedido de solo productos que después se ve en el panel) y las pantallas en `mobile-viewports.spec.ts`.
-4. **Cobro de pedidos** con Mercado Pago.
+4. **Cobro de pedidos** con Mercado Pago, en cinco partes (4a a 4e): `docs/plan-cobro-pedidos.md`.
 
 Cada PR se puede desplegar solo: el panel manda campos nuevos solo si hacen falta, para que un backend anterior no los rechace durante el despliegue.
 

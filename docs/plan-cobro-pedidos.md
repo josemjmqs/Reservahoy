@@ -1,0 +1,110 @@
+# Cobro de pedidos con Mercado Pago (PR 4 de `docs/plan-productos.md`)
+
+Estado: sin implementar. Plan escrito el 18 de diciembre de 2026, con las decisiones de "Por confirmar" propuestas y pendientes del dueño.
+
+Hoy un pedido de solo productos (`/[slug]`, "Hacer pedido") se paga en el local aunque el negocio cobre las reservas en línea. Este PR hace que un negocio que cobra (`depositPercent`, cuenta conectada) cobre también los pedidos, con el mismo abono y las mismas reglas que una reserva (`docs/claude/pagos.md`, `ChargesService`). Es el cambio con más riesgo de los productos: `ChargesService` hoy supone en todas partes que un pago es de una reserva.
+
+## Qué entra y qué no
+
+Entra:
+
+- Un pedido de un negocio que cobra nace por pagar, con su `Payment` y la order de Mercado Pago. El cliente paga el abono (o el total) y el resto al retirar.
+- El aviso de Mercado Pago, la vuelta a `/pago`, el vencimiento, cancelar uno por pagar, desconectar y reconectar la cuenta, las devoluciones, los contracargos y los pagos que llegan sin pedido, igual que con las reservas.
+- La página del pedido (`/pedido/[token]`) con el pago: "Pagar $X" y "Ya pagué, revisar", o lo pagado y lo que queda en el local.
+- En el panel, el pago de cada pedido, el diálogo de cancelar uno pagado y los pagos sin pedido junto a los pagos sin hora.
+
+No entra:
+
+- Un porcentaje distinto para los pedidos (decidido en `docs/plan-productos.md`: vale el mismo `depositPercent`).
+- Devolver desde Reservahoy: como en las reservas, la devolución la hace un dueño desde su cuenta de Mercado Pago.
+- Cobrar en el panel un pedido que ya está hecho (por ejemplo, mandar un enlace de pago al cliente).
+
+## Cómo funciona
+
+- **Cuánto se cobra.** `depositFor` sobre los productos del pedido (`bookingAmounts([], products)`): todos tienen precio, así que el total siempre se sabe. Vale el mínimo de Mercado Pago: un pedido de menos de $1.000 no se cobra en línea y se paga al retirar (`MIN_CHARGE`). Un abono menor sube a $1.000.
+- **Por pagar.** El pedido nace `PENDING` (estado nuevo de `OrderStatus`, con el mismo sentido que en `Booking`). Su `Payment` vence como el de una reserva: la order a los 15 minutos (`ORDER_TTL_MIN`) y el pago a los 20 (`HOLD_MS`). No retiene nada, pero se cierra igual: así un pedido no queda por pagar para siempre.
+- **Al pagar.** El pedido pasa a `NEW` (recibido) y recién ahí salen el correo al cliente y el aviso de pedido nuevo (correo y push) a quienes manejan los pedidos (`OrderNoticesService.created`, registrado en `ChargesService` como `setAnnouncer` lo hace para las reservas).
+- **Sin pago a tiempo.** El pago queda `EXPIRED` y el pedido `CANCELLED`, sin avisos (el negocio nunca lo vio).
+- **Pago tardío.** Si el pago llega después de vencer, el pedido vuelve a `NEW` y se avisa como si recién se hubiera pagado. A diferencia de una reserva, no hay una hora que otro pudo tomar. Queda sin pedido (`UNMATCHED`) solo si alguien lo canceló antes del pago: el cliente con su enlace mientras estaba por pagar, o el negocio después de confirmarlo sin pago (ver "Por confirmar").
+- **Uno por pagar por cliente.** Uno por pagar por correo y negocio, como las reservas (`releaseCustomerPending`): si vuelve a pedir, el anterior se suelta.
+- **Cancelar.**
+  - El cliente cancela un pedido por pagar o recibido con su enlace (`CUSTOMER_CANCELLABLE_ORDER` suma `PENDING`). Uno por pagar cancela primero la order; si justo se pagó, queda pagado y se cancela igual.
+  - Si cancela uno pagado (con su enlace, o lo cancela recepción desde el panel), se avisa por correo a todos los dueños con lo pagado y la política, una vez (`notifyPaidCancellation` para pedidos).
+  - Desde el panel, el diálogo de cancelar uno pagado dice lo pagado. A un dueño le dice que lo devuelva desde Mercado Pago y a recepción, que se avisará a los dueños.
+- **Retirado.** Marcar "Retirado" en uno pagado no cambia el pago. La tarjeta dice "Abono pagado $X, quedan $Y" o "Pagado".
+- **Devoluciones y contracargos.** `settle` no cambia: depende del pago, no de lo que se pagó.
+
+## Datos
+
+- `Payment.bookingId` pasa a opcional y se suma **`Payment.productOrderId String? @unique`** (con su relación a `Order`), más un `CHECK` en la migración: exactamente uno de los dos. **No `orderId`, como decía `docs/plan-productos.md`: `Payment.orderId` ya existe y es el id de la order de Mercado Pago.**
+- `OrderStatus` suma `PENDING`. Los cambios de estado del panel (`ORDER_FROM`) no lo incluyen: el negocio no mueve un pedido por pagar.
+- `GET /orders`, la franja de la Agenda, el aviso de pedidos y la planilla CSV de pedidos no muestran los pedidos por pagar ni los que vencieron sin pagarse: el negocio solo ve un pedido desde que se pagó. Un pedido pagado y cancelado sí aparece, con su pago.
+- Borrar a un cliente (`POST /customers/:id/erase`) con un pedido `PENDING` responde 409, como con uno `NEW` o `READY`. Vence en 20 minutos.
+- Borrar el negocio: los pagos ya se borran en cascada desde el negocio. Se revisa en `business-deletion.int-spec.ts` que un pago de un pedido también se vaya.
+
+## Código
+
+- `ChargesService` (`bookings/charges.service.ts`) atiende los dos casos. Cada pago tiene un "dueño", la reserva o el pedido, y lo que depende de él va en un solo lugar:
+  - confirmar al pagar: reserva `PENDING → CONFIRMED` o pedido `PENDING → NEW`;
+  - cerrar sin pago (`close`): reserva o pedido `PENDING → CANCELLED`;
+  - el pago tardío (`EXPIRED`): con una reserva puede chocar con `booking_no_overlap`, con un pedido no;
+  - los correos (`announce` y `announceOrder`), el pago sin pedido y la cancelación pagada.
+
+  El resto (el aviso de Mercado Pago, `sync`, `expire`, `cancelOrPaid`, `settle`, `matches`, `releaseOpenCharges`, `recheckSince` y `resume`) ya trabaja sobre el `Payment` y casi no cambia.
+- `release(bookingId)` y `confirmUnpaid(bookingId)` reciben a quién pertenece el pago (`{ bookingId }` o `{ productOrderId }`).
+- A Mercado Pago van solo el monto y "Pedido en {negocio}", nunca los productos ni los datos del cliente.
+- `PublicOrdersService.create` pide el cobro (`ChargesService.quote` con los montos de los productos) y responde `payment: { amount, total, checkoutUrl }` como crear una reserva. `POST /public/orders/:token/payment` revisa el pago, como `POST /public/bookings/:token/payment`.
+- `GET /agenda/unmatched` suma los pagos sin pedido (con los productos en vez del servicio y la hora). El aviso de la Agenda pasa a decir "pagos sin hora o sin pedido".
+
+## Por confirmar (decisiones del dueño)
+
+1. **El panel no ve los pedidos por pagar** (propuesto). Una reserva por pagar aparece en la Agenda porque retiene una hora. Un pedido no retiene nada: mostrarlo antes del pago llenaría la lista de pedidos que nunca se pagan. La consecuencia es que **no hay "Confirmar sin pago" para los pedidos**: si el cliente quiere pagar en el local, lo dice al negocio, y no hay cómo anotar ese pedido desde el panel (tampoco hoy). La alternativa es mostrarlos con "Por pagar" y ofrecer "Confirmar sin pago", como en la Agenda, con más casos en el backend (`WAIVED`, y un pago tardío de uno confirmado sin pago).
+2. **El cliente puede cancelar un pedido pagado mientras está recibido** (propuesto, como una reserva pagada dentro del plazo): se avisa a los dueños y ellos deciden la devolución según su política. La alternativa es que uno pagado solo lo cancele el negocio.
+3. **Recepción ve lo pagado y puede cancelar un pedido pagado** (propuesto): maneja los pedidos y el mostrador. Como el profesional con una reserva pagada, al cancelarlo se avisa a los dueños, que son quienes devuelven. Los pagos sin pedido (`GET /agenda/unmatched`) siguen siendo solo de los dueños.
+4. **El mismo abono que las reservas** (ya decidido en `docs/plan-productos.md`). Un negocio que cobra el 100% de las reservas cobra el 100% de los pedidos.
+
+## Partes
+
+Como en el PR 2 de los pagos: primero todo lo que un pedido cobrado necesita para atenderse, y al final lo que hace que un cliente pague. Hasta la última parte, ningún pedido se cobra.
+
+1. **4a, el pago de un pedido en la base y en `ChargesService`.**
+   - La migración (`productOrderId`, `bookingId` opcional con el `CHECK`, `PENDING` en `OrderStatus`).
+   - `ChargesService` para los dos casos.
+   - `GET /orders`, la franja, la planilla y el borrado de un cliente, sin los por pagar.
+
+   `PublicOrdersService.create` todavía no cobra: las pruebas crean el pedido por pagar con su pago directo con Prisma y le crean la order con `start`. Pruebas de integración en `charges.service.int-spec.ts` (o un `order-charges.int-spec.ts` aparte, si el archivo crece demasiado), contra el Mercado Pago simulado que ya usa:
+   - pagar, vencer, el pago tardío;
+   - cancelar uno por pagar, y el pago que llega justo al cancelar;
+   - desconectar y reconectar;
+   - devolución y contracargo;
+   - sin pedido, con los correos una vez;
+   - y que una reserva sigue igual.
+2. **4b, el panel.**
+   - El pago en cada tarjeta de Pedidos (`paymentLine` como en la Agenda).
+   - El diálogo de cancelar uno pagado, para el dueño y para recepción.
+   - El aviso de pagos sin pedido en la Agenda.
+
+   e2e en `orders.spec.ts` con la API simulada (como `agenda-payments.spec.ts`).
+3. **4c, lo que ve el cliente después de pagar.**
+   - `/pedido/[token]` con el pago ("Por pagar" con "Pagar $X" y "Ya pagué, revisar", lo pagado y lo que queda al retirar, o en qué quedó).
+   - `/pago` para un pedido: `lib/payment-return.ts` guarda si es reserva o pedido, y el comprobante es el del pedido.
+   - El correo "Recibimos tu pedido" con lo pagado.
+
+   Va con el skill `frontend-design:frontend-design`. e2e con la API simulada (`payment-states.ts`) y las pantallas en `mobile-viewports.spec.ts` (también en WebKit).
+4. **4d, el formulario.**
+   - En la página pública, con un negocio que cobra: el abono y lo que queda al retirar (`depositFor`), la política y "Pagar $X y pedir", que lleva a Mercado Pago. El formulario ya lee `payment` en la respuesta, aunque el backend todavía no lo mande.
+
+   Se revisa en los tres estilos y desde 280 px.
+5. **4e, encender el cobro.**
+   - `PublicOrdersService.create` cobra.
+   - `/terminos#pagos` pasa de "Pagos al reservar" a "Pagos al reservar y al pedir"; `/privacidad`, si hace falta, y su fecha.
+   - Un correo a los negocios que cobran, si se decide que hace falta avisar (el cobro de pedidos lo activa el ajuste que ya tienen).
+
+   e2e en `payments-charge.spec.ts`: un pedido pagado contra el Mercado Pago simulado, de la página pública a `/pago` y al panel.
+
+Cada parte se mergea sola y en este orden. Después de 4d y antes de 4e, el frontend ya sabe mostrar un pedido cobrado, así que encender el cobro no deja a ningún cliente con un pedido por pagar sin cómo pagarlo.
+
+## Preguntas abiertas
+
+- Si hace falta avisar por correo a los negocios que ya cobran las reservas antes de cobrar también sus pedidos. Los términos ya dicen que el cobro se calcula sobre servicios y productos; este cambio es nuevo para los pedidos.
+- Si conviene que el dueño pueda apagar el cobro solo para los pedidos (hoy, no: un solo ajuste).
