@@ -1,6 +1,6 @@
 # Plazo para cancelar una reserva
 
-Estado: 1a hecha (el plazo en el backend, en `/reserva/[token]` y en el correo de confirmación, con 2 horas para todos los negocios); falta 1b (el ajuste del dueño y el aviso antes de reservar). La regla de los pedidos ya está hecha (ver "Pedidos", al final).
+Estado: hecho (1a: el plazo en el backend, en `/reserva/[token]` y en el correo de confirmación; 1b: el ajuste del dueño en Ajustes y el aviso antes de reservar). Quedan las "Preguntas abiertas". La regla de los pedidos ya está hecha (ver "Pedidos", al final).
 
 ## Qué entra y qué no
 
@@ -59,7 +59,7 @@ No entra:
    e2e en `cancel-by-link.spec.ts` (hasta cuándo, con el negocio demo, y fuera del plazo, con `null` y una por pagar, con la API simulada por `bookingIn` de `e2e/payment-states.ts`), y la página fuera del plazo en `mobile-viewports.spec.ts` (también en WebKit).
 
    Como quedó: fuera del plazo la página dice "Ya no se puede cancelar por el enlace: si necesitas cancelarla, comunícate con {negocio}." (con `null`, "Las reservas no se cancelan por el enlace: …") y el teléfono debajo. Una por pagar no muestra "Puedes cancelarla hasta…": ya dice hasta cuándo pagar. El correo de confirmación dice "Puedes cancelarla con ese enlace hasta el {día} a las {hora}"; si se hizo ya dentro del plazo, o el negocio no deja cancelar con el enlace, enlaza a "ver mi reserva" y dice que se hable con el negocio. Sin `cancelNoticeMinutes` (un backend anterior mientras se despliega), la página deja cancelar hasta que empieza, como antes.
-2. **1b, el ajuste del dueño y el aviso antes de reservar**:
+2. **1b (hecha), el ajuste del dueño y el aviso antes de reservar**:
    - `cancelNoticeMinutes` en `PATCH /business`, solo dueños, con los valores de `CANCEL_NOTICE_OPTIONS` (otro valor, 400);
    - el panel lo manda solo si cambió;
    - el selector en Ajustes;
@@ -68,6 +68,8 @@ No entra:
    Pruebas:
    - integración, incluido recepción y profesional con 403 en `reception-permissions.int-spec.ts` y `staff-permissions.int-spec.ts`;
    - e2e del ajuste y del aviso en el formulario.
+
+   Como quedó: "Cancelaciones" es una tarjeta propia de Ajustes (`CancelNoticeSettings`, solo dueños) con un `<select>` que se guarda al elegir (como las notificaciones), así el plazo se manda solo cuando cambia; sin el campo en `GET /business` (un backend anterior) no aparece. Las etiquetas salen de `cancelNoticeLabel` (`lib/cancel-notice.ts`). El 403 del profesional quedó en `business.service.int-spec.ts`, donde están los demás de `PATCH /business` (`staff-permissions.int-spec.ts` no arma `BusinessService`). El formulario de reserva dice, antes del botón, "Puedes cancelar hasta 2 horas antes con el enlace que te enviaremos.", "Esta reserva no se puede cancelar con el enlace: …" con `null`, o "Como falta poco para esta hora, no podrás cancelarla con el enlace: …" si al elegir la hora ya estaba dentro del plazo (`CancelNotice` de `[slug]/page.tsx`, con la hora en que se eligió, porque la regla de pureza no deja usar `Date.now()` en el render). e2e en `cancel-notice.spec.ts`.
 
 ## Preguntas abiertas
 
