@@ -21,6 +21,7 @@ import type {
   UnmatchedPaymentOwnerEmailData,
 } from '../notifications/notifications.service';
 import { PaymentsService } from '../payments/payments.service';
+import { fakeMercadoPago, SELLER } from '../payments/testing';
 import { encryptToken } from '../payments/token-cipher';
 import type { PrismaService } from '../prisma/prisma.service';
 import { noPush } from '../push/testing';
@@ -79,97 +80,14 @@ const notifications = {
   },
 } as unknown as NotificationsService;
 
-// Mercado Pago simulado: las orders que se crearon y lo que respondería
-const SELLER = '777';
-interface FakeOrder {
-  id: string;
-  status: string;
-  reference: string;
-  amount: number;
-  userId: string;
-  // Devoluciones hechas desde la cuenta del negocio
-  refunds?: number[];
-  // Cómo va un contracargo: in_process (por defecto), settled o reimbursed
-  chargeback?: string;
-}
-const mp = {
-  orders: new Map<string, FakeOrder>(),
-  created: [] as Record<string, unknown>[],
-  down: false,
-  unauthorized: false,
-  // Lo que pasa justo al cancelar (para simular un pago en ese momento)
-  onCancel: null as ((o: FakeOrder) => void) | null,
-};
-const orderJson = (o: FakeOrder) => ({
-  id: o.id,
-  status: o.status,
-  status_detail:
-    o.status === 'processed'
-      ? o.refunds?.length
-        ? 'partially_refunded'
-        : 'accredited'
-      : o.status === 'charged_back'
-        ? (o.chargeback ?? 'in_process')
-        : null,
-  user_id: o.userId,
-  external_reference: o.reference,
-  total_amount: String(o.amount),
-  currency: 'CLP',
-  checkout_url: `https://mp.test/checkout/${o.id}`,
-  transactions: {
-    payments:
-      o.status === 'created' || o.status === 'canceled'
-        ? []
-        : [{ id: `PAY-${o.id}`, status: o.status }],
-    refunds: (o.refunds ?? []).map((amount, i) => ({
-      id: `REF${i}-${o.id}`,
-      transaction_id: `PAY-${o.id}`,
-      amount: amount.toFixed(2),
-      status: 'processed',
-    })),
-  },
-});
-const mpError = (status: number, code: string) =>
-  Response.json({ errors: [{ code }] }, { status });
-
-function fakeHttp(url: string, init?: RequestInit): Response {
-  if (mp.down) throw new TypeError('fetch failed');
-  if (mp.unauthorized) return mpError(401, 'invalid_credentials');
-  const path = url.replace('https://api.mercadopago.com/v1/orders', '');
-  const method = init?.method ?? 'GET';
-  if (method === 'POST' && path === '') {
-    const body = JSON.parse(init?.body as string) as {
-      external_reference: string;
-      total_amount: string;
-    };
-    mp.created.push(body);
-    const o: FakeOrder = {
-      id: `ORD${mp.orders.size + 1}-${run}`,
-      status: 'created',
-      reference: body.external_reference,
-      amount: Number(body.total_amount),
-      userId: SELLER,
-    };
-    mp.orders.set(o.id, o);
-    return Response.json(orderJson(o), { status: 201 });
-  }
-  const [, id, action] = path.split('/');
-  const o = mp.orders.get(id);
-  if (!o) return mpError(404, 'order_not_found');
-  if (action === 'cancel') {
-    mp.onCancel?.(o);
-    if (o.status === 'canceled') return mpError(409, 'order_already_canceled');
-    if (o.status !== 'created') return mpError(409, 'cannot_cancel_order');
-    o.status = 'canceled';
-  }
-  return Response.json(orderJson(o));
-}
+// Mercado Pago simulado
+const run = Date.now().toString(36);
+const { mp, http } = fakeMercadoPago(run);
 
 const storage = { urlFor: () => null } as unknown as StorageService;
 const availability = new AvailabilityService(db, storage);
 const payments = new PaymentsService(db, notifications, config(ENV));
-payments.http = (async (url: string, init?: RequestInit) =>
-  fakeHttp(url, init)) as unknown as typeof fetch;
+payments.http = http;
 const charges = new ChargesService(db, payments, notifications, config(ENV));
 const bookings = new BookingsService(
   db,
@@ -181,7 +99,6 @@ const bookings = new BookingsService(
 const manage = new ManageBookingService(db, charges);
 const agenda = new AgendaService(db, notifications, charges);
 
-const run = Date.now().toString(36);
 const tz = 'America/Santiago';
 const slug = `int-charge-${run}`;
 const day = DateTime.now().setZone(tz).plus({ weeks: 2 }).startOf('week');
@@ -1419,7 +1336,7 @@ describe('Mercado Pago rechaza el token con reservas por pagar', () => {
     // Sin token: la hora se libera al vencer, y cancelar no anula la order
     await charges.expire((await paymentOf(expired.id)).id);
     await charges.expire((await paymentOf(old.id)).id);
-    await charges.release(cancelled.id);
+    await charges.release({ bookingId: cancelled.id });
     await prisma.booking.update({
       where: { id: cancelled.id },
       data: { status: 'CANCELLED' },
