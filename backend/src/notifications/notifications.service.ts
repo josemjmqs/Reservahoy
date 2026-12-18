@@ -369,6 +369,13 @@ export interface OrderEmailLine {
   unitPrice: number;
 }
 
+// Lo pagado con Mercado Pago de un pedido (docs/plan-cobro-pedidos.md) y su
+// total: lo que falta se paga al retirar
+export interface OrderPaid {
+  amount: number;
+  total: number;
+}
+
 interface OrderCustomerEmailData {
   // Un cliente borrado no recibe nada (send)
   to: string | null;
@@ -377,6 +384,8 @@ interface OrderCustomerEmailData {
   businessPhone: string | null;
   products: OrderEmailLine[];
   total: number;
+  // Si se pagó con Mercado Pago; sin esto, se paga al retirar
+  paid?: OrderPaid | null;
 }
 
 // Pedido recibido o listo para retirar: dónde y cuándo retirarlo, y su enlace
@@ -387,7 +396,10 @@ export interface OrderPickupEmailData extends OrderCustomerEmailData {
   hours: string[];
 }
 
-export interface OrderCancelledEmailData extends OrderCustomerEmailData {
+export interface OrderCancelledEmailData extends Omit<
+  OrderCustomerEmailData,
+  'paid'
+> {
   businessSlug: string;
   reason: string | null;
   // Si lo había pagado con Mercado Pago: lo pagado y la política que aceptó
@@ -443,17 +455,41 @@ export interface OrderForStaffEmailData {
   products: OrderEmailLine[];
   total: number;
   notes: string | null;
+  // Si se pagó con Mercado Pago; sin esto, se paga al retirar
+  paid?: OrderPaid | null;
 }
 
-// Cada producto con su cantidad y lo que suma, y el total. Hasta el cobro de
-// pedidos (PR 4) se paga en el local
-function orderLines(products: OrderEmailLine[], total: number) {
+// Cada producto con su cantidad y lo que suma, y el total con lo que se pagó
+// con Mercado Pago y lo que queda al retirar. A quien pidió (customer) o a
+// quienes lo entregan (staff), que cobran lo que queda
+function orderLines(
+  products: OrderEmailLine[],
+  total: number,
+  paid: OrderPaid | null | undefined,
+  to: 'customer' | 'staff',
+) {
   const items = products.map(
     (p) =>
       `<li>${escapeHtml(productLine(p))}: ${clp(p.unitPrice * p.quantity)}</li>`,
   );
   return `<ul>${items.join('')}</ul>
-    <p>Total: <strong>${clp(total)}</strong>. Se paga al retirar.</p>`;
+    <p>Total: <strong>${clp(total)}</strong>. ${orderPaidLine(paid, to)}</p>`;
+}
+
+function orderPaidLine(
+  paid: OrderPaid | null | undefined,
+  to: 'customer' | 'staff',
+) {
+  if (!paid) return 'Se paga al retirar.';
+  const remaining = paid.total - paid.amount;
+  if (to === 'customer') {
+    return remaining > 0
+      ? `Pagaste ${clp(paid.amount)} con Mercado Pago; quedan <strong>${clp(remaining)}</strong> para pagar al retirar.`
+      : 'Lo pagaste entero con Mercado Pago.';
+  }
+  return remaining > 0
+    ? `Pagó ${clp(paid.amount)} con Mercado Pago; quedan <strong>${clp(remaining)}</strong> por cobrar al retirar.`
+    : 'Lo pagó entero con Mercado Pago: no hay nada que cobrar al retirar.';
 }
 
 // Dónde retirarlo: la dirección (con Google Maps) y el horario
@@ -724,7 +760,7 @@ export class NotificationsService {
       html: `
           <p>Hola ${escapeHtml(data.customerName)},</p>
           <p><strong>${escapeHtml(data.businessName)}</strong> recibió tu pedido:</p>
-          ${orderLines(data.products, data.total)}
+          ${orderLines(data.products, data.total, data.paid, 'customer')}
           <p>Te avisaremos por correo cuando esté listo para retirar.</p>
           ${pickupLines(data.businessAddress, data.hours)}
           <p>Si necesitas verlo o cancelarlo: <a href="${link}">ver mi pedido</a>.</p>
@@ -744,7 +780,7 @@ export class NotificationsService {
           <p>Hola ${escapeHtml(data.customerName)},</p>
           <p>Tu pedido en <strong>${escapeHtml(data.businessName)}</strong> está
           listo. Puedes pasar a retirarlo cuando quieras, dentro del horario.</p>
-          ${orderLines(data.products, data.total)}
+          ${orderLines(data.products, data.total, data.paid, 'customer')}
           ${pickupLines(data.businessAddress, data.hours)}
           <p><a href="${link}">Ver mi pedido</a></p>
           ${questionsLine(data.businessPhone)}
@@ -799,17 +835,29 @@ export class NotificationsService {
       html: `
           <p>Hola ${escapeHtml(data.recipientName)},</p>
           <p>${escapeHtml(data.customerName)} canceló su pedido en <strong>${escapeHtml(data.businessName)}</strong>:</p>
-          ${this.orderForStaffBody(data)}
+          ${this.orderForStaffBody(data, true)}
         `,
     });
   }
 
-  private orderForStaffBody(data: OrderForStaffEmailData) {
+  // cancelled: ya no se retira. Si estaba pagado, la devolución la hace un
+  // dueño (a ellos les llega paidOrderCancelledForOwner)
+  private orderForStaffBody(data: OrderForStaffEmailData, cancelled = false) {
     const contact = [data.customerEmail, data.customerPhone]
       .filter(Boolean)
       .map((c) => escapeHtml(c!))
       .join(' · ');
-    return `${orderLines(data.products, data.total)}
+    const lines = cancelled
+      ? `<ul>${productItems(data.products)
+          .map((p) => `<li>${p}</li>`)
+          .join('')}</ul>
+        ${
+          data.paid
+            ? `<p>Había pagado ${clp(data.paid.amount)} con Mercado Pago. Si corresponde devolverlo, lo hace un dueño desde la cuenta de Mercado Pago del negocio.</p>`
+            : ''
+        }`
+      : orderLines(data.products, data.total, data.paid, 'staff');
+    return `${lines}
       <ul>
         <li>${escapeHtml(data.customerName)}${contact && ` · ${contact}`}</li>
         ${data.notes ? `<li>Nota: ${escapeHtml(data.notes)}</li>` : ''}

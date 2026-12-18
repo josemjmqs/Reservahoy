@@ -1105,9 +1105,61 @@ describe('NotificationsService: pedidos de productos', () => {
     expect(calls[0].html).toContain('Nota: Lo retira &lt;mi&gt; hermano');
     expect(calls[0].html).toContain('https://reservahoy.cl/dashboard/orders');
     expect(calls[0].html).toContain('https://reservahoy.cl/dashboard/settings');
+    expect(calls[0].html).toContain('Se paga al retirar');
     expect(calls[1].subject).toBe('Pedido cancelado: Clienta');
     expect(calls[1].html).toContain('Clienta canceló su pedido');
+    expect(calls[1].html).toContain('<li>Filtro &lt;de&gt; aceite × 2</li>');
     expect(calls[1].html).not.toContain('Nota:');
+    // Cancelado: ya no se retira ni se cobra
+    expect(calls[1].html).not.toContain('retirar');
+    expect(calls[1].html).not.toContain('Mercado Pago');
+  });
+
+  // Cobro de pedidos (docs/plan-cobro-pedidos.md, 4c-2): lo pagado y lo que
+  // queda al retirar, en vez de "Se paga al retirar"
+  describe('pagado con Mercado Pago', () => {
+    const deposit = { amount: 9900, total: 32980 };
+    const whole = { amount: 32980, total: 32980 };
+
+    it('recibido y listo: lo pagado y lo que queda al retirar', async () => {
+      const { service, calls } = setup([]);
+      await service.orderReceived({ ...pickup, paid: deposit });
+      await service.orderReady({ ...pickup, paid: deposit });
+      for (const { html } of calls) {
+        expect(html).toContain(
+          'Total: <strong>$32.980</strong>. Pagaste $9.900 con Mercado Pago; quedan <strong>$23.080</strong> para pagar al retirar.',
+        );
+        expect(html).not.toContain('Se paga al retirar');
+      }
+    });
+
+    it('pagado entero: nada que pagar al retirar', async () => {
+      const { service, calls } = setup([]);
+      await service.orderReceived({ ...pickup, paid: whole });
+      expect(calls[0].html).toContain('Lo pagaste entero con Mercado Pago.');
+      expect(calls[0].html).not.toContain('al retirar.');
+    });
+
+    it('al negocio: lo pagado y lo que queda por cobrar', async () => {
+      const { service, calls } = setup([]);
+      await service.newOrderForStaff({ ...staff, paid: deposit });
+      await service.newOrderForStaff({ ...staff, paid: whole });
+      expect(calls[0].html).toContain(
+        'Pagó $9.900 con Mercado Pago; quedan <strong>$23.080</strong> por cobrar al retirar.',
+      );
+      expect(calls[1].html).toContain(
+        'Lo pagó entero con Mercado Pago: no hay nada que cobrar al retirar.',
+      );
+    });
+
+    it('cancelado por el cliente: lo había pagado y la devolución la hace un dueño', async () => {
+      const { service, calls } = setup([]);
+      await service.orderCancelledByCustomer({ ...staff, paid: deposit });
+      expect(calls[0].html).toContain(
+        'Había pagado $9.900 con Mercado Pago. Si corresponde devolverlo, lo hace un dueño',
+      );
+      expect(calls[0].html).not.toContain('por cobrar');
+    });
   });
 
   it('un cliente borrado no recibe nada', async () => {

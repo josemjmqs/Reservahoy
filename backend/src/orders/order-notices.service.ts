@@ -29,7 +29,9 @@ const ORDER_FOR_NOTICE = {
     select: { name: true, slug: true, phone: true, address: true },
   },
   // Si se cobró con Mercado Pago (docs/plan-cobro-pedidos.md)
-  payment: { select: { status: true, amount: true, policyText: true } },
+  payment: {
+    select: { status: true, amount: true, total: true, policyText: true },
+  },
 } satisfies Prisma.OrderSelect;
 
 type NoticeOrder = Prisma.OrderGetPayload<{ select: typeof ORDER_FOR_NOTICE }>;
@@ -232,6 +234,7 @@ export class OrderNoticesService {
       businessPhone: order.business.phone,
       products,
       total: orderTotal(products),
+      paid: orderPaid(order),
     };
   }
 
@@ -239,7 +242,7 @@ export class OrderNoticesService {
     order: NoticeOrder,
     member: { user: { email: string; name: string } | null },
   ) {
-    const { products, total } = this.customerData(order);
+    const { products, total, paid } = this.customerData(order);
     return {
       to: member.user!.email,
       recipientName: member.user!.name,
@@ -250,8 +253,16 @@ export class OrderNoticesService {
       products,
       total,
       notes: order.notes,
+      paid,
     };
   }
+}
+
+// Lo pagado con Mercado Pago y el total, para los correos del pedido (lo que
+// falta se paga al retirar). Como paidOf: solo si está pagado
+function orderPaid(order: NoticeOrder) {
+  const p = order.payment;
+  return p?.status === 'APPROVED' ? { amount: p.amount, total: p.total } : null;
 }
 
 // Lo pagado con Mercado Pago y la política, si el pedido está pagado (uno
