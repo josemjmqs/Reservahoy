@@ -622,12 +622,14 @@ export default function PublicPage({
     }
   }
 
-  // Un pedido de solo productos: se paga al retirar, aunque el negocio cobre
-  // las reservas (el cobro de pedidos es el PR 4)
+  // Un pedido de solo productos. Si el negocio cobra los pedidos
+  // (deposit.orders), queda por pagar y sigue en Mercado Pago, que vuelve a
+  // /pago; si no, se paga al retirar
   async function submitOrder(e: React.FormEvent) {
     e.preventDefault();
     setError("");
     setLoading(true);
+    let leaving = false;
     try {
       const result = await api<OrderResult>(`/public/${slug}/orders`, {
         method: "POST",
@@ -639,12 +641,24 @@ export default function PublicPage({
           ...(notes.trim() && { notes: notes.trim() }),
         }),
       });
+      if (result.payment?.checkoutUrl && business) {
+        savePaymentReturn({
+          kind: "order",
+          token: result.manageToken,
+          slug,
+          brandColor: business.brandColor,
+          showcase: isShowcase(business),
+        });
+        leaving = true;
+        window.location.assign(result.payment.checkoutUrl);
+        return;
+      }
       setOrderDone(result);
       window.scrollTo({ top: 0 });
     } catch (err) {
       setError(err instanceof Error ? err.message : "Error inesperado");
     } finally {
-      setLoading(false);
+      if (!leaving) setLoading(false);
     }
   }
 
@@ -784,6 +798,22 @@ export default function PublicPage({
     Math.round((charge.total * business.deposit.percent) / 100) < MIN_CHARGE;
   const unpriced = selected.some((s) => s.price === null);
   const policy = business.deposit?.policy.trim();
+  // Lo mismo para un pedido de solo productos, si el negocio cobra también
+  // los pedidos (deposit.orders, docs/plan-cobro-pedidos.md): todos tienen
+  // precio, así que el total siempre se sabe
+  const orderDeposit =
+    business.deposit?.orders &&
+    depositFor(bookingAmounts([], chosenProducts), business.deposit.percent);
+  const orderCharge =
+    orderDeposit && orderDeposit.amount > 0 ? orderDeposit : null;
+  const orderAtPickup = orderCharge
+    ? orderCharge.total - orderCharge.amount
+    : 0;
+  const orderAtMinimum =
+    !!orderCharge &&
+    !!business.deposit &&
+    Math.round((orderCharge.total * business.deposit.percent) / 100) <
+      MIN_CHARGE;
 
   // Cambia la cantidad de un producto (0 lo quita). Uno nuevo va al final, si
   // no se llegó al máximo de productos distintos. No cambia la hora: los
@@ -1405,16 +1435,48 @@ export default function PublicPage({
                     </dd>
                   </div>
                 ))}
-                <div className="mt-2 flex items-baseline justify-between gap-3 border-t border-dashed border-brand/30 pt-3">
-                  <dt className="text-gray-700">Total, al retirar</dt>
-                  <dd className="shrink-0 font-semibold tabular-nums text-gray-900">
-                    {formatPrice(productsTotal)}
-                  </dd>
-                </div>
+                {orderCharge ? (
+                  // Cuánto se paga ahora y al retirar, tras el corte
+                  <>
+                    <div className="mt-1 flex items-baseline justify-between gap-3">
+                      <dt className="text-gray-700">Total</dt>
+                      <dd className="shrink-0 tabular-nums text-gray-700">
+                        {formatPrice(orderCharge.total)}
+                      </dd>
+                    </div>
+                    <div className="mt-2 flex items-baseline justify-between gap-3 border-t border-dashed border-brand/30 pt-3">
+                      <dt className="text-gray-700">Ahora, con Mercado Pago</dt>
+                      <dd className="shrink-0 font-semibold tabular-nums text-gray-900">
+                        {formatPrice(orderCharge.amount)}
+                      </dd>
+                    </div>
+                    {orderAtPickup > 0 && (
+                      <div className="flex items-baseline justify-between gap-3">
+                        <dt className="text-gray-700">Al retirar</dt>
+                        <dd className="shrink-0 tabular-nums text-gray-700">
+                          {formatPrice(orderAtPickup)}
+                        </dd>
+                      </div>
+                    )}
+                  </>
+                ) : (
+                  <div className="mt-2 flex items-baseline justify-between gap-3 border-t border-dashed border-brand/30 pt-3">
+                    <dt className="text-gray-700">Total, al retirar</dt>
+                    <dd className="shrink-0 font-semibold tabular-nums text-gray-900">
+                      {formatPrice(productsTotal)}
+                    </dd>
+                  </div>
+                )}
               </dl>
+              {orderAtMinimum && (
+                <p className="mt-1 text-gray-600">
+                  Es el pago mínimo de Mercado Pago.
+                </p>
+              )}
               <p className="mt-2 text-gray-600">
-                Lo pagas en el local cuando lo retires. Te avisaremos por
-                correo cuando esté listo.
+                {orderCharge
+                  ? "Te avisaremos por correo cuando esté listo para retirar."
+                  : "Lo pagas en el local cuando lo retires. Te avisaremos por correo cuando esté listo."}
               </p>
             </div>
             <div className="flex flex-col gap-3">
@@ -1454,13 +1516,35 @@ export default function PublicPage({
                   onChange={(e) => setNotes(e.target.value)}
                 />
               </Field>
+              {orderCharge && policy && (
+                <div className="mt-1 text-sm">
+                  <p className="font-medium text-gray-900">
+                    Política de devolución
+                  </p>
+                  <p className="mt-0.5 whitespace-pre-line break-words text-gray-600">
+                    {policy}
+                  </p>
+                </div>
+              )}
               {error && <p className="text-sm text-red-600">{error}</p>}
               <Button
                 disabled={loading}
                 className="mt-1 h-11 w-full bg-brand text-brand-fg hover:bg-brand-hover"
               >
-                {loading ? "Enviando pedido..." : "Hacer pedido"}
+                {orderCharge
+                  ? loading
+                    ? "Abriendo Mercado Pago..."
+                    : `Pagar ${formatPrice(orderCharge.amount)} y pedir`
+                  : loading
+                    ? "Enviando pedido..."
+                    : "Hacer pedido"}
               </Button>
+              {orderCharge && (
+                <p className="text-sm text-gray-600">
+                  Tienes {PAY_WINDOW_MIN} minutos para pagar en Mercado Pago.
+                  Si no, el pedido se cancela.
+                </p>
+              )}
               <p className="text-xs text-gray-500">
                 Al hacer el pedido aceptas que {business.name} use tus datos
                 para gestionarlo. Más información en la{" "}
