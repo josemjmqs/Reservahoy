@@ -1,6 +1,6 @@
 # Cobro de pedidos con Mercado Pago (PR 4 de `docs/plan-productos.md`)
 
-Estado: hechas la 4a-1 (la base), la 4a-2 (`ChargesService` cobra un pedido), la 4a-3 (los avisos de un pedido pagado), la 4b (el panel), la 4c-1 (la página del pedido) y la 4c-2 (`/pago` y los correos); ningún pedido se cobra todavía. Plan escrito el 18 de diciembre de 2026; el dueño aprobó las decisiones de "Por confirmar" el mismo día.
+Estado: hechas la 4a-1 (la base), la 4a-2 (`ChargesService` cobra un pedido), la 4a-3 (los avisos de un pedido pagado), la 4b (el panel), la 4c-1 (la página del pedido), la 4c-2 (`/pago` y los correos) y la 4d (el formulario); ningún pedido se cobra todavía. Plan escrito el 18 de diciembre de 2026; el dueño aprobó las decisiones de "Por confirmar" el mismo día.
 
 Hoy un pedido de solo productos (`/[slug]`, "Hacer pedido") se paga en el local aunque el negocio cobre las reservas en línea. Este PR hace que un negocio que cobra (`depositPercent`, cuenta conectada) cobre también los pedidos, con el mismo abono y las mismas reglas que una reserva (`docs/claude/pagos.md`, `ChargesService`). Es el cambio con más riesgo de los productos: `ChargesService` hoy supone en todas partes que un pago es de una reserva.
 
@@ -102,9 +102,14 @@ Como en el PR 2 de los pagos: primero todo lo que un pedido cobrado necesita par
    - Al revisarlo a 280 px, el precio de un producto de nombre largo se salía del margen del comprobante (`BookingReceipt`, también en la confirmación de la página pública): la etiqueta toma lo que sobra, con un mínimo del 30%.
 
    e2e de `/pago` con un pedido en `payment-return.spec.ts` (también la fila a 280 px) y en cada estado en `mobile-viewports.spec.ts`.
-7. **4d, el formulario.** En la página pública, con un negocio que cobra: el abono y lo que queda al retirar (`depositFor`), la política y "Pagar $X y pedir", que lleva a Mercado Pago. El formulario ya lee `payment` en la respuesta, aunque el backend todavía no lo mande. Se revisa en los tres estilos y desde 280 px.
+7. **4d (hecha), el formulario.**
+   - `GET /public/:slug` suma `deposit.orders`: si el negocio cobra también los pedidos. Lo decide `ORDERS_CHARGED` (`orders/order-status.ts`), que vale `false` hasta la 4e. Así la página nunca ofrece pagar un pedido que el backend no va a cobrar, aunque el frontend se despliegue antes que el backend.
+   - Con `deposit.orders`, el formulario de "Hacer pedido" muestra el total, "Ahora, con Mercado Pago" y "Al retirar" (`depositFor` sobre los productos; "Es el pago mínimo de Mercado Pago." si subió a $1.000), la política y "Pagar $X y pedir", con el plazo para pagar. Si la respuesta trae `payment.checkoutUrl`, guarda el pedido para `/pago` (`kind: "order"`) y sigue a Mercado Pago; si no, el comprobante de siempre ("Se paga: Al retirar").
+   - Sin `deposit.orders` (todo negocio hasta la 4e, también los que cobran las reservas), el formulario queda igual.
+
+   e2e en `order-charge-form.spec.ts` con `deposit.orders` y la respuesta simulados (`chargeOrders` de `payment-states.ts`), y el formulario en los tres estilos en `mobile-viewports.spec.ts`.
 8. **4e, encender el cobro.**
-   - `PublicOrdersService.create` cobra.
+   - `PublicOrdersService.create` cobra y `ORDERS_CHARGED` pasa a `true` (la página pública empieza a ofrecer el pago).
    - `/terminos#pagos` pasa de "Pagos al reservar" a "Pagos al reservar y al pedir"; `/privacidad`, si hace falta, y su fecha.
    - Un correo a los negocios que cobran, si se decide que hace falta avisar.
 
