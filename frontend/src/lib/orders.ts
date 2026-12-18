@@ -178,4 +178,7 @@ export interface OrderResult {
   createdAt: string;
   products: BookingProductLine[];
   total: number;
+  // Si se cobra al pedir: el pedido queda por pagar y el cliente sigue en la
+  // página de pago de Mercado Pago (docs/plan-cobro-pedidos.md)
+  payment?: { amount: number; total: number; checkoutUrl: string } | null;
 }

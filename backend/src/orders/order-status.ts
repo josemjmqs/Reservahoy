@@ -57,3 +57,10 @@ export const orderMoveError = (from: OrderStatus, to: OrderStatus) =>
   from === to
     ? `El pedido ya está ${LABEL[from]}`
     : `El pedido está ${LABEL[from]}: no se puede marcar como ${LABEL[to]}`;
+
+// Si un negocio que cobra las reservas cobra también los pedidos
+// (docs/plan-cobro-pedidos.md). Hasta la 4e, no: se pagan al retirar. La
+// página pública lo lee en `deposit.orders` (GET /public/:slug), así nunca
+// ofrece pagar un pedido que el backend no va a cobrar, aunque el frontend se
+// despliegue antes
+export const ORDERS_CHARGED = false;

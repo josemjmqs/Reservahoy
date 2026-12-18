@@ -72,8 +72,9 @@ export interface PublicBusiness {
   closedDays?: string[];
   // Si se paga al reservar: el porcentaje sobre los servicios con precio y la
   // política que acepta el cliente; null si no. Opcional mientras responda un
-  // backend anterior (docs/plan-pagos.md, 2b)
-  deposit?: { percent: number; policy: string } | null;
+  // backend anterior (docs/plan-pagos.md, 2b). orders: si también se paga al
+  // pedir productos (docs/plan-cobro-pedidos.md); sin el campo, no
+  deposit?: { percent: number; policy: string; orders?: boolean } | null;
   // Hasta cuántos minutos antes se cancela con el enlace (0, hasta que
   // empieza; null, solo hablando con el negocio; docs/plan-cancelacion.md).
   // Sin el campo (un backend anterior), el formulario no dice nada

@@ -5,6 +5,7 @@ import type {
   BookingStatus,
   ManagedBooking,
   ManagedPayment,
+  PublicStyle,
 } from "../src/lib/types";
 import { DEMO } from "./helpers";
 
@@ -282,3 +283,34 @@ export async function fakeOrder(page: Page, ...replies: PublicOrder[]) {
     route.fulfill({ json: next() }),
   );
 }
+
+// La página pública de la demo como la de un negocio que cobra: el abono
+// (`percent`) y, con `orders`, también los pedidos (docs/plan-cobro-pedidos.md,
+// 4d). Hasta la 4e el backend manda `orders: false`. `publicStyle`: para
+// revisar el formulario en cada estilo
+export async function chargeOrders(
+  page: Page,
+  {
+    percent = 30,
+    orders = true,
+    publicStyle,
+  }: { percent?: number; orders?: boolean; publicStyle?: PublicStyle } = {},
+) {
+  const url = `**/api/public/${DEMO.slug}`;
+  await page.unroute(url);
+  await page.route(url, async (route) => {
+    const response = await route.fetch();
+    const business = (await response.json()) as Record<string, unknown>;
+    await route.fulfill({
+      response,
+      json: {
+        ...business,
+        deposit: { percent, policy: ORDER_POLICY, orders },
+        ...(publicStyle && { publicStyle }),
+      },
+    });
+  });
+}
+
+export const ORDER_POLICY =
+  "Si cancelas antes de que esté listo, te devolvemos el abono.";

@@ -20,6 +20,7 @@ import {
 } from "./helpers";
 import {
   bookingIn,
+  chargeOrders,
   fakeBooking,
   fakeOrder,
   ORDER_PAY_TOKEN,
@@ -291,6 +292,22 @@ async function orderForm(page: Page, label: string) {
   await check(page, "comprobante del pedido");
 }
 
+// El formulario de un pedido en un negocio que cobra (docs/plan-cobro-pedidos.md,
+// 4d), en los tres estilos de la página pública, sin enviarlo
+async function chargedOrderForm(page: Page) {
+  for (const publicStyle of ["CLASSIC", "SHOWCASE", "COVER"] as const) {
+    await chargeOrders(page, { publicStyle });
+    await page.goto(`/${DEMO.slug}`);
+    const main = page.locator("main");
+    await main.getByRole("button", { name: /^Peinado/ }).click();
+    await main.getByRole("button", { name: "Seleccionar Cera mate" }).click();
+    await page.locator("[data-fixed-bottom]").getByRole("button", { name: "Hacer pedido" }).click();
+    await expect(page.getByRole("button", { name: /^Pagar \$[\d.]+ y pedir$/ })).toBeVisible();
+    await check(page, `formulario del pedido con abono (${publicStyle})`);
+  }
+  await page.unroute(`**/api/public/${DEMO.slug}`);
+}
+
 // La Agenda en grilla (docs/plan-agenda-grilla.md): se desliza dentro de su
 // caja, sin ensanchar la página, y la tarjeta de una reserva (la de prueba) y
 // "Nueva reserva" desde una media hora libre caben en la pantalla
@@ -392,6 +409,7 @@ for (const width of WIDTHS) {
       await check(page, "/ con las páginas de ejemplo");
       await bookingForm(page);
       await orderForm(page, `${testInfo.project.name}-${width}`);
+      await chargedOrderForm(page);
 
       await page.goto(`/reserva/${booking.manageToken}`);
       await expect(page.getByRole("heading", { name: "Tu reserva" })).toBeVisible();
