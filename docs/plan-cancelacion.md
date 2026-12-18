@@ -1,6 +1,6 @@
 # Plazo para cancelar una reserva
 
-Estado: sin implementar. La regla de los pedidos ya está hecha (ver "Pedidos", al final).
+Estado: 1a hecha (el plazo en el backend, en `/reserva/[token]` y en el correo de confirmación, con 2 horas para todos los negocios); falta 1b (el ajuste del dueño y el aviso antes de reservar). La regla de los pedidos ya está hecha (ver "Pedidos", al final).
 
 ## Qué entra y qué no
 
@@ -42,7 +42,7 @@ No entra:
 
 ## Partes
 
-1. **1a, el plazo en el backend y en la página de la reserva**. El cliente nunca ve un botón que después falla:
+1. **1a (hecha), el plazo en el backend y en la página de la reserva**. El cliente nunca ve un botón que después falla:
    - el campo y su migración;
    - `ManageService.cancel` responde 409 fuera del plazo: "Ya no se puede cancelar por el enlace: comunícate con el negocio";
    - `GET /public/bookings/:token` trae `business.cancelNoticeMinutes`;
@@ -56,7 +56,9 @@ No entra:
    - una por pagar fuera del plazo;
    - una pagada.
 
-   e2e en `booking-flow.spec.ts` o donde hoy se cancela con el enlace, y la página fuera del plazo en `mobile-viewports.spec.ts` (también en WebKit).
+   e2e en `cancel-by-link.spec.ts` (hasta cuándo, con el negocio demo, y fuera del plazo, con `null` y una por pagar, con la API simulada por `bookingIn` de `e2e/payment-states.ts`), y la página fuera del plazo en `mobile-viewports.spec.ts` (también en WebKit).
+
+   Como quedó: fuera del plazo la página dice "Ya no se puede cancelar por el enlace: si necesitas cancelarla, comunícate con {negocio}." (con `null`, "Las reservas no se cancelan por el enlace: …") y el teléfono debajo. Una por pagar no muestra "Puedes cancelarla hasta…": ya dice hasta cuándo pagar. El correo de confirmación dice "Puedes cancelarla con ese enlace hasta el {día} a las {hora}"; si se hizo ya dentro del plazo, o el negocio no deja cancelar con el enlace, enlaza a "ver mi reserva" y dice que se hable con el negocio. Sin `cancelNoticeMinutes` (un backend anterior mientras se despliega), la página deja cancelar hasta que empieza, como antes.
 2. **1b, el ajuste del dueño y el aviso antes de reservar**:
    - `cancelNoticeMinutes` en `PATCH /business`, solo dueños, con los valores de `CANCEL_NOTICE_OPTIONS` (otro valor, 400);
    - el panel lo manda solo si cambió;
