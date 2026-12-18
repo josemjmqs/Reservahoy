@@ -101,6 +101,7 @@ const PUBLIC_ROUTES = [
   "POST /public/bookings/:token/cancel",
   "POST /public/:slug/orders",
   "GET /public/orders/:token",
+  "POST /public/orders/:token/payment",
   "POST /public/orders/:token/cancel",
   "POST /payments/webhook",
   "GET /invitations/:token",

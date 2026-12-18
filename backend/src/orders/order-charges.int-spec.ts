@@ -241,6 +241,68 @@ describe('cobrar un pedido', () => {
   });
 });
 
+describe('el enlace del pedido', () => {
+  it('por pagar: el pago con la dirección para pagar, sin su id', async () => {
+    const { order, checkoutUrl } = await pendingOrder();
+    const view = await publicOrders.get(order.manageToken);
+    expect(view.status).toBe('PENDING');
+    expect(view.payment).toEqual({
+      status: 'PENDING',
+      amount: 3000,
+      total: 10000,
+      policyText: 'Se devuelve si no se preparó.',
+      checkoutUrl,
+      expiresAt: expect.any(Date) as Date,
+      paidAt: null,
+      refundedAmount: 0,
+    });
+    expect(view).not.toHaveProperty('paymentId');
+  });
+
+  it('"Ya pagué, revisar" lo revisa en Mercado Pago: queda recibido y avisa una vez', async () => {
+    const { order, payment } = await pendingOrder();
+    // Sin pagar todavía: sigue por pagar
+    expect((await publicOrders.syncPayment(order.manageToken)).status).toBe(
+      'PENDING',
+    );
+    await pay(payment.id);
+    const view = await publicOrders.syncPayment(order.manageToken);
+    expect(view.status).toBe('NEW');
+    expect(view.payment).toMatchObject({
+      status: 'APPROVED',
+      checkoutUrl: null,
+      paidAt: expect.any(Date) as Date,
+    });
+    expect(view).not.toHaveProperty('paymentId');
+    await publicOrders.syncPayment(order.manageToken);
+    expect(announced()).toEqual([['received', order.id]]);
+  });
+
+  it('un pedido sin cobro se revisa sin llamar a Mercado Pago', async () => {
+    const customer = await prisma.customer.create({
+      data: { businessId, email: `sin-cobro-${run}@test.local`, name: 'Luis' },
+    });
+    const order = await prisma.order.create({
+      data: {
+        businessId,
+        customerId: customer.id,
+        items: {
+          create: { productId, position: 0, quantity: 1, unitPrice: 5000 },
+        },
+      },
+    });
+    mp.down = true;
+    const view = await publicOrders.syncPayment(order.manageToken);
+    expect(view).toMatchObject({ status: 'NEW', payment: null });
+  });
+
+  it('un enlace que no existe responde 404', async () => {
+    await expect(publicOrders.syncPayment('no-existe')).rejects.toThrow(
+      'Pedido no encontrado',
+    );
+  });
+});
+
 describe('vencimiento', () => {
   it('sin pagar: cancela la order y el pedido, sin avisos', async () => {
     const { payment, order } = await pendingOrder();

@@ -129,9 +129,23 @@ export class PublicOrdersService {
     return { ...order, products: lines, total: orderTotal(lines) };
   }
 
-  // Lo que ve el cliente con su enlace: el estado, lo que pidió y dónde
-  // retirarlo. Sin sus datos ni las notas
+  // Lo que ve el cliente con su enlace: el estado, lo que pidió, dónde
+  // retirarlo y el pago. Sin sus datos ni las notas
   async get(token: string) {
+    const { paymentId: _, ...view } = await this.findByToken(token);
+    return view;
+  }
+
+  // El cliente volvió de Mercado Pago (/pago) o pregunta por su pago: se
+  // revisa en Mercado Pago antes de responder el pedido. Como el de las
+  // reservas (ManageBookingService.syncPayment)
+  async syncPayment(token: string) {
+    const { paymentId } = await this.findByToken(token);
+    if (paymentId) await this.charges?.sync(paymentId);
+    return this.get(token);
+  }
+
+  private async findByToken(token: string) {
     const order = await this.prisma.order.findUnique({
       where: { manageToken: token },
       select: {
@@ -161,11 +175,27 @@ export class PublicOrdersService {
             kind: true,
           },
         },
+        // El pago, si se cobró al pedir. La dirección para pagar solo
+        // mientras está por pagar
+        payment: {
+          select: {
+            id: true,
+            status: true,
+            amount: true,
+            total: true,
+            policyText: true,
+            checkoutUrl: true,
+            expiresAt: true,
+            paidAt: true,
+            refundedAmount: true,
+          },
+        },
       },
     });
     if (!order) throw new NotFoundException('Pedido no encontrado');
     const {
       items,
+      payment,
       business: { id: businessId, ...business },
       ...rest
     } = order;
@@ -179,6 +209,17 @@ export class PublicOrdersService {
       },
       products,
       total: orderTotal(products),
+      payment: payment && {
+        status: payment.status,
+        amount: payment.amount,
+        total: payment.total,
+        policyText: payment.policyText,
+        checkoutUrl: payment.status === 'PENDING' ? payment.checkoutUrl : null,
+        expiresAt: payment.expiresAt,
+        paidAt: payment.paidAt,
+        refundedAmount: payment.refundedAmount,
+      },
+      paymentId: payment?.id ?? null,
     };
   }
 
