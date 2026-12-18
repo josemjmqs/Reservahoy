@@ -18,7 +18,16 @@ import {
   workdayFrom,
   slotButtons,
 } from "./helpers";
-import { bookingIn, fakeBooking, PAY_TOKEN, PAYMENT_STATES, savePaymentReturn } from "./payment-states";
+import {
+  bookingIn,
+  fakeBooking,
+  fakeOrder,
+  ORDER_PAY_TOKEN,
+  ORDER_PAYMENT_STATES,
+  PAY_TOKEN,
+  PAYMENT_STATES,
+  savePaymentReturn,
+} from "./payment-states";
 
 // Cada página se ve completa en celulares de todo tamaño, sin zoom.
 // - Anchos: 280 (pantalla de afuera de un plegable), 320 (iPhone SE de primera
@@ -35,8 +44,8 @@ import { bookingIn, fakeBooking, PAY_TOKEN, PAYMENT_STATES, savePaymentReturn } 
 //   proyectos `chromium` y `webkit` de playwright.config.ts
 // - Los diálogos (horas, color, completar y cancelar una reserva) caben en la
 //   pantalla, también de lado
-// - La vuelta de Mercado Pago (/pago, en los dos estilos) y la página de la
-//   reserva, en cada estado del pago (simulado: payment-states.ts)
+// - La vuelta de Mercado Pago (/pago, en los dos estilos) y las páginas de la
+//   reserva y del pedido, en cada estado del pago (simulado: payment-states.ts)
 // En los teléfonos de verdad, OverflowWatch avisa a Sentry lo que esto no vio
 
 const WIDTHS = [280, 320, 360, 412];
@@ -472,6 +481,15 @@ for (const width of WIDTHS) {
       await page.goto(`/reserva/${PAY_TOKEN}`);
       await expect(page.getByText(/^Ya no se puede cancelar por el enlace/)).toBeVisible();
       await check(page, "reserva fuera del plazo para cancelar");
+    });
+
+    test("pedido, en cada estado del pago", async ({ page }) => {
+      for (const state of ORDER_PAYMENT_STATES) {
+        await fakeOrder(page, state.order);
+        await page.goto(`/pedido/${ORDER_PAY_TOKEN}`);
+        await expect(page.getByText(state.pedido).first()).toBeVisible();
+        await check(page, `pedido ${state.name}`);
+      }
     });
 
     test("panel del profesional", async ({ page }) => {

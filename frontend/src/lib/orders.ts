@@ -3,7 +3,7 @@
 // (orders/order-status.ts y orders.service.ts; shared-rules.spec.ts)
 import type { BookingProductLine } from "./booking-products";
 import { formatPrice } from "./payments";
-import type { BookingPaymentStatus } from "./types";
+import type { BookingPaymentStatus, ManagedPayment } from "./types";
 
 // PENDING: por pagar (docs/plan-cobro-pedidos.md); el panel no lo ve ni lo
 // mueve, y GET /orders no lo manda
@@ -164,6 +164,9 @@ export interface PublicOrder {
     // Opcional mientras responda un backend anterior
     hours?: { days: string; from: string; to: string }[];
   };
+  // El cobro al pedir, si hubo; la dirección para pagar solo mientras está
+  // por pagar. Opcional mientras responda un backend anterior
+  payment?: ManagedPayment | null;
 }
 
 // POST /public/:slug/orders: el pedido recién hecho, para el comprobante de la

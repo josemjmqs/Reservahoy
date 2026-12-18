@@ -337,6 +337,7 @@ describe('PublicOrdersService.get', () => {
             { days: 'Sábado', from: '10:00', to: '14:00' },
           ],
         },
+        payment: null,
       });
     } finally {
       await prisma.workingHours.deleteMany({ where: { memberId: owner.id } });

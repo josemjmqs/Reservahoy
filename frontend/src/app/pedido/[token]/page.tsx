@@ -4,11 +4,11 @@ import { use, useEffect, useState } from "react";
 import { api } from "@/lib/api";
 import { PhoneLink } from "@/components/PhoneLink";
 import { CheckIcon, MapPinIcon } from "@/components/icons";
-import { Button, Card } from "@/components/ui";
+import { Button, buttonClass, Card } from "@/components/ui";
 import { formatTime } from "@/lib/format";
 import { mapsUrl } from "@/lib/maps";
 import { productLine } from "@/lib/booking-products";
-import { formatPrice } from "@/lib/payments";
+import { formatPrice, payBy } from "@/lib/payments";
 import {
   CUSTOMER_CANCELLABLE_ORDER,
   OPEN_ORDER,
@@ -17,8 +17,10 @@ import {
 
 // El enlace de un pedido de productos (docs/plan-productos.md, 3d), el que
 // llega en el correo: en qué va, qué pidió, dónde y cuándo retirarlo, y
-// cancelarlo mientras esté recibido (CUSTOMER_CANCELLABLE_ORDER; listo, ya lo
-// prepararon: se habla con el negocio). Como /reserva/[token]
+// cancelarlo mientras esté por pagar o recibido (CUSTOMER_CANCELLABLE_ORDER;
+// listo, ya lo prepararon: se habla con el negocio). Si se cobra al pedir, el
+// pago: pagarlo mientras está por pagar, lo pagado y lo que queda al retirar,
+// o en qué quedó (docs/plan-cobro-pedidos.md, 4c-1). Como /reserva/[token]
 
 // Lo que el cliente espera: que pase de recibido a listo y que lo retire. Un
 // pedido cancelado no sigue estos pasos
@@ -59,6 +61,16 @@ function At({
   );
 }
 
+// El pedido y, si está por pagar, su pago revisado en Mercado Pago (el
+// cliente pudo pagar después de la última vez que se supo)
+async function load(token: string): Promise<PublicOrder> {
+  const order = await api<PublicOrder>(`/public/orders/${token}`);
+  if (order.payment?.status !== "PENDING") return order;
+  return api<PublicOrder>(`/public/orders/${token}/payment`, {
+    method: "POST",
+  }).catch(() => order);
+}
+
 export default function ManageOrderPage({
   params,
 }: {
@@ -69,15 +81,42 @@ export default function ManageOrderPage({
   const [notFound, setNotFound] = useState(false);
   const [error, setError] = useState("");
   const [cancelling, setCancelling] = useState(false);
+  // Cuándo se cargó o revisó: la regla de pureza no permite Date.now() en el render
+  const [now, setNow] = useState(() => Date.now());
+  const [checking, setChecking] = useState(false);
+  // Se revisó el pago a pedido del cliente y sigue sin pagar
+  const [stillPending, setStillPending] = useState(false);
 
   useEffect(() => {
-    api<PublicOrder>(`/public/orders/${token}`)
+    load(token)
       .then(setOrder)
       .catch(() => setNotFound(true));
   }, [token]);
 
+  async function recheck() {
+    setError("");
+    setChecking(true);
+    try {
+      const next = await api<PublicOrder>(`/public/orders/${token}/payment`, {
+        method: "POST",
+      });
+      setOrder(next);
+      setNow(Date.now());
+      setStillPending(next.payment?.status === "PENDING");
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Error inesperado");
+    } finally {
+      setChecking(false);
+    }
+  }
+
   async function cancel() {
-    if (!confirm("¿Seguro que quieres cancelar este pedido?")) return;
+    // Pagado: lo que pasa con el abono lo decide la política del negocio
+    const paid = order?.payment?.status === "APPROVED";
+    const question = paid
+      ? `¿Seguro que quieres cancelar este pedido? La devolución de los ${formatPrice(order.payment!.amount)} que pagaste depende de la política de ${order.business.name}.`
+      : "¿Seguro que quieres cancelar este pedido?";
+    if (!confirm(question)) return;
     setError("");
     setCancelling(true);
     try {
@@ -117,12 +156,26 @@ export default function ManageOrderPage({
       <h1 className="mt-1 text-2xl font-semibold tracking-tight">Tu pedido</h1>
 
       <Card className="mt-5 p-5">
-        <Status order={order} />
+        <Status order={order}>
+          {order.status === "PENDING" &&
+            order.payment?.status === "PENDING" && (
+              <PayNow
+                order={order}
+                now={now}
+                checking={checking}
+                stillPending={stillPending}
+                onRecheck={recheck}
+              />
+            )}
+        </Status>
 
         <div className="mt-5 border-t border-gray-100 pt-4 text-sm">
           <dl className="flex flex-col gap-1">
             {order.products.map((p, i) => (
-              <div key={i} className="flex items-baseline justify-between gap-3">
+              <div
+                key={i}
+                className="flex items-baseline justify-between gap-3"
+              >
                 <dt className="min-w-0 wrap-anywhere text-gray-900">
                   {productLine(p)}
                 </dt>
@@ -138,7 +191,11 @@ export default function ManageOrderPage({
               </dd>
             </div>
           </dl>
-          {open && <p className="mt-2 text-gray-600">Se paga al retirar.</p>}
+          {order.payment ? (
+            <PaymentSummary order={order} />
+          ) : (
+            open && <p className="mt-2 text-gray-600">Se paga al retirar.</p>
+          )}
         </div>
 
         {/* Dónde y cuándo: solo mientras falta retirarlo. El contacto, siempre */}
@@ -209,14 +266,19 @@ export default function ManageOrderPage({
 }
 
 // Lo primero que se busca: si ya se puede pasar a buscar. El estado como
-// frase, con cuándo pasó, y los pasos que faltan
-function Status({ order }: { order: PublicOrder }) {
+// frase, con cuándo pasó, y los pasos que faltan. Por pagar, en lugar de los
+// pasos, lo que hay que hacer ahora (children: pagar)
+function Status({
+  order,
+  children,
+}: {
+  order: PublicOrder;
+  children?: React.ReactNode;
+}) {
   const tz = order.business.timezone;
   const { status } = order;
 
   // Los mismos nombres que el seguimiento, el correo y el panel
-  // Por pagar: la página con el pago llega en la 4c-1 de
-  // docs/plan-cobro-pedidos.md; todavía no se crean pedidos así
   const title = {
     PENDING: "Por pagar",
     NEW: "Recibido",
@@ -226,50 +288,197 @@ function Status({ order }: { order: PublicOrder }) {
   }[status];
 
   return (
-    <div role="status">
-      <p
-        className={`text-3xl leading-tight font-semibold tracking-tight text-balance ${
-          status === "READY"
-            ? "text-green-800"
-            : status === "CANCELLED"
-              ? "text-gray-600"
-              : "text-ink"
-        }`}
-      >
-        {title}
-      </p>
-      <p className="mt-1.5 text-sm text-gray-600">
-        {status === "NEW" && (
-          <>
-            Lo pediste <At iso={order.createdAt} timeZone={tz} />. Te
-            avisaremos por correo cuando esté listo para retirar.
-          </>
-        )}
-        {status === "READY" && order.readyAt && (
-          <>
-            Desde <At iso={order.readyAt} timeZone={tz} />.
-          </>
-        )}
-        {(status === "PICKED_UP" || status === "CANCELLED") &&
-          order.closedAt && (
+    <div>
+      {/* El estado se anuncia cuando cambia (al revisar el pago); los botones
+          de pagar quedan fuera */}
+      <div role="status">
+        <p
+          className={`text-3xl leading-tight font-semibold tracking-tight text-balance ${
+            status === "READY"
+              ? "text-green-800"
+              : status === "CANCELLED"
+                ? "text-gray-600"
+                : "text-ink"
+          }`}
+        >
+          {title}
+        </p>
+        <p className="mt-1.5 text-sm text-gray-600">
+          {status === "NEW" && (
             <>
-              <At iso={order.closedAt} timeZone={tz} start />.
+              Lo pediste <At iso={order.createdAt} timeZone={tz} />. Te
+              avisaremos por correo cuando esté listo para retirar.
             </>
           )}
-      </p>
-      {status === "CANCELLED" && order.cancelReason && (
-        <p className="mt-1 text-sm text-gray-600 wrap-anywhere">
-          Motivo: {order.cancelReason}
+          {status === "READY" && order.readyAt && (
+            <>
+              Desde <At iso={order.readyAt} timeZone={tz} />.
+            </>
+          )}
+          {(status === "PICKED_UP" || status === "CANCELLED") &&
+            order.closedAt && (
+              <>
+                <At iso={order.closedAt} timeZone={tz} start />.
+              </>
+            )}
         </p>
-      )}
-      {order.pickupAt && status !== "CANCELLED" && status !== "PICKED_UP" && (
-        <p className="mt-1 text-sm text-gray-600">
-          Lo retiras <At iso={order.pickupAt} timeZone={tz} />.
-        </p>
-      )}
+        {status === "CANCELLED" && order.cancelReason && (
+          <p className="mt-1 text-sm text-gray-600 wrap-anywhere">
+            Motivo: {order.cancelReason}
+          </p>
+        )}
+        {order.pickupAt && status !== "CANCELLED" && status !== "PICKED_UP" && (
+          <p className="mt-1 text-sm text-gray-600">
+            Lo retiras <At iso={order.pickupAt} timeZone={tz} />.
+          </p>
+        )}
+      </div>
 
-      {status !== "CANCELLED" && <Steps status={status} />}
+      {children}
+      {status !== "CANCELLED" && status !== "PENDING" && (
+        <Steps status={status} />
+      )}
     </div>
+  );
+}
+
+// Por pagar: hasta cuándo, pagar en Mercado Pago o revisar si ya se pagó.
+// Pasado el plazo para pagar, solo revisar (el pago pudo llegar a último
+// minuto); el pedido se cancela cuando vence
+function PayNow({
+  order,
+  now,
+  checking,
+  stillPending,
+  onRecheck,
+}: {
+  order: PublicOrder;
+  now: number;
+  checking: boolean;
+  stillPending: boolean;
+  onRecheck: () => void;
+}) {
+  const payment = order.payment!;
+  const deadline = payBy(payment.expiresAt);
+  const canPay = Boolean(payment.checkoutUrl) && now < deadline;
+  const whole = payment.amount === payment.total;
+  return (
+    <div className="mt-1.5 text-sm">
+      <p className="text-gray-600">
+        {canPay ? (
+          <>
+            {order.business.name} lo recibe cuando pagues
+            {whole ? "" : " el abono"}. Tienes hasta las{" "}
+            <span className="time">
+              {formatTime(
+                new Date(deadline).toISOString(),
+                order.business.timezone,
+              )}
+            </span>{" "}
+            para pagar con Mercado Pago; si no, el pedido se cancela.
+          </>
+        ) : (
+          "Se acabó el tiempo para pagar. Si alcanzaste a pagar, lo veremos en unos minutos."
+        )}
+      </p>
+      <div className="mt-4 flex flex-wrap gap-2">
+        {canPay && (
+          <a
+            href={payment.checkoutUrl!}
+            className={buttonClass(
+              "primary",
+              "inline-flex h-10 items-center whitespace-nowrap",
+            )}
+          >
+            Pagar {formatPrice(payment.amount)}
+          </a>
+        )}
+        <button
+          type="button"
+          onClick={onRecheck}
+          disabled={checking}
+          className={buttonClass(
+            "secondary",
+            "inline-flex h-10 items-center whitespace-nowrap",
+          )}
+        >
+          {checking ? "Revisando..." : "Ya pagué, revisar"}
+        </button>
+      </div>
+      {stillPending && !checking && (
+        <p className="mt-2 text-gray-600">
+          Todavía no vemos el pago. Si acabas de pagar, espera unos segundos y
+          vuelve a revisar.
+        </p>
+      )}
+    </div>
+  );
+}
+
+// Bajo el total, en lugar de "Se paga al retirar": lo que se paga ahora o se
+// pagó, lo devuelto y lo que queda al retirar, y la política de devolución. Si
+// el pago terminó de otra forma, en qué quedó
+function PaymentSummary({ order }: { order: PublicOrder }) {
+  const payment = order.payment!;
+  const { name } = order.business;
+  const amount = formatPrice(payment.amount);
+  const pending = payment.status === "PENDING";
+  const atPickup = payment.total - payment.amount;
+  const cancelled = order.status === "CANCELLED";
+
+  const note: Partial<Record<typeof payment.status, string>> = {
+    EXPIRED:
+      "No se recibió el pago a tiempo y el pedido se canceló. No se te cobró nada.",
+    CANCELLED: "El pedido se canceló antes del pago. No se te cobró nada.",
+    WAIVED: "No se te cobró nada.",
+    UNMATCHED: `Recibimos tu pago de ${amount} cuando el pedido ya estaba cancelado. ${name} te devolverá el dinero.`,
+    REFUNDED: `${name} te devolvió el pago de ${amount}.`,
+    CHARGED_BACK: `El pago de ${amount} se revirtió en Mercado Pago.`,
+  };
+  if (!pending && payment.status !== "APPROVED")
+    return <p className="mt-2 text-gray-600">{note[payment.status]}</p>;
+
+  return (
+    <>
+      <dl className="mt-2 flex flex-col gap-1">
+        <div className="flex items-baseline justify-between gap-3">
+          <dt className="text-gray-700">
+            {pending ? "Por pagar ahora" : "Pagaste con Mercado Pago"}
+          </dt>
+          <dd className="shrink-0 tabular-nums text-gray-900">{amount}</dd>
+        </div>
+        {Boolean(payment.refundedAmount) && (
+          <div className="flex items-baseline justify-between gap-3">
+            <dt className="text-gray-700">Te devolvieron</dt>
+            <dd className="shrink-0 tabular-nums text-gray-700">
+              {formatPrice(payment.refundedAmount!)}
+            </dd>
+          </div>
+        )}
+        {atPickup > 0 && !cancelled && order.status !== "PICKED_UP" && (
+          <div className="flex items-baseline justify-between gap-3">
+            <dt className="text-gray-700">Al retirar</dt>
+            <dd className="shrink-0 tabular-nums text-gray-700">
+              {formatPrice(atPickup)}
+            </dd>
+          </div>
+        )}
+      </dl>
+      {cancelled && !pending && (
+        <p className="mt-2 text-gray-600">
+          Si corresponde devolverte el pago según la política, {name} lo hace
+          desde su cuenta de Mercado Pago.
+        </p>
+      )}
+      {payment.policyText && order.status !== "PICKED_UP" && (
+        <div className="mt-3">
+          <p className="font-medium text-gray-900">Política de devolución</p>
+          <p className="mt-0.5 whitespace-pre-line break-words text-gray-600">
+            {payment.policyText}
+          </p>
+        </div>
+      )}
+    </>
   );
 }
 
@@ -311,7 +520,11 @@ function Steps({ status }: { status: PublicOrder["status"] }) {
             </span>
             <span
               className={`text-xs ${
-                i === current ? "font-medium text-ink" : reached ? "text-gray-700" : "text-muted"
+                i === current
+                  ? "font-medium text-ink"
+                  : reached
+                    ? "text-gray-700"
+                    : "text-muted"
               }`}
             >
               {step.label}
