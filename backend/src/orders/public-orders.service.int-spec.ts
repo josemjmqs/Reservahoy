@@ -5,7 +5,7 @@ import {
   HttpException,
   NotFoundException,
 } from '@nestjs/common';
-import { PrismaClient } from '@prisma/client';
+import { PrismaClient, type BusinessKind } from '@prisma/client';
 import { AvailabilityService } from '../availability/availability.service';
 import { deleteBusiness } from '../business/business-deletion';
 import type { PrismaService } from '../prisma/prisma.service';
@@ -46,7 +46,7 @@ let otherProductId: string;
 // Un negocio con un dueño, verificado o no
 async function business(
   x: string,
-  opts: { verified?: boolean; demo?: boolean } = {},
+  opts: { verified?: boolean; demo?: boolean; kind?: BusinessKind } = {},
 ) {
   const user = await prisma.user.create({
     data: {
@@ -63,7 +63,7 @@ async function business(
       demo: opts.demo ?? false,
       phone: '+56 9 1111 2222',
       address: 'Av. Siempre Viva 742',
-      kind: 'MECHANIC',
+      kind: opts.kind ?? 'MECHANIC',
       members: {
         create: [{ role: 'OWNER', displayName: 'Dueña', userId: user.id }],
       },
@@ -232,6 +232,25 @@ describe('PublicOrdersService.create', () => {
       response: { code: 'DEMO_READ_ONLY' },
     });
     expect(await prisma.order.count({ where: { businessId: demoId } })).toBe(0);
+    expect(calls).toEqual([]);
+  });
+
+  it('en canchas los productos van con el arriendo: responde 400 y no guarda nada', async () => {
+    const courtsId = await business('courts', { kind: 'COURTS' });
+    const ball = await product({ name: 'Pelota', price: 2000 }, courtsId);
+    await expect(
+      orders.create(
+        slug('courts'),
+        dto('courts', { products: [{ productId: ball.id, quantity: 1 }] }),
+      ),
+    ).rejects.toThrow(
+      new BadRequestException(
+        'En este negocio los productos se suman a una reserva',
+      ),
+    );
+    expect(await prisma.order.count({ where: { businessId: courtsId } })).toBe(
+      0,
+    );
     expect(calls).toEqual([]);
   });
 

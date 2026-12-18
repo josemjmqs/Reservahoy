@@ -160,7 +160,7 @@ export const DEFAULT_VOCABULARY: Vocabulary = {
   productsIntro:
     "Los productos son lo que vendes y tus clientes retiran, como un repuesto o un shampoo: no tienen duración ni ocupan tu agenda.",
   productsInBooking:
-    "Aparecen en tu página y tus clientes los suman a su reserva.",
+    "Aparecen en tu página: tus clientes los suman a su reserva o los piden solos para retirar.",
   productNamePlaceholder: "Ej. Filtro de aceite",
   productCategoryPlaceholder: "Ej. Repuestos",
   productSubcategoryPlaceholder: "Ej. Filtros",
@@ -185,7 +185,8 @@ export const DEFAULT_VOCABULARY: Vocabulary = {
     "Ningún profesional hace todos estos servicios en una misma visita. Quita alguno o resérvalos por separado.",
   noServicesAvailable: "Sin servicios disponibles.",
   unpricedServicesNote: "Los servicios sin precio se pagan en el local.",
-  productsPublicNote: "Súmalos a tu reserva y los retiras en el local.",
+  productsPublicNote:
+    "Súmalos a tu reserva o pídelos solos y los retiras en el local.",
   productsNeedService: "Elige al menos un servicio para reservar.",
   allBookingsHint: "Las de cualquier profesional.",
   ownBookings: "Solo las que atiendo yo",

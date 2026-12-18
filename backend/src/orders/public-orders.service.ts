@@ -1,4 +1,5 @@
 import {
+  BadRequestException,
   ConflictException,
   ForbiddenException,
   HttpException,
@@ -7,6 +8,7 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { AvailabilityService } from '../availability/availability.service';
+import { kindFeatures } from '../business/kind-features';
 import { productLines } from '../bookings/booking-products';
 import { PrismaService } from '../prisma/prisma.service';
 import { resolveProductLines } from '../products/product-lines';
@@ -33,9 +35,15 @@ export class PublicOrdersService {
   async create(slug: string, dto: CreateOrderDto) {
     const business = await this.prisma.business.findUnique({
       where: { slug },
-      select: { id: true, demo: true },
+      select: { id: true, demo: true, kind: true },
     });
     if (!business) throw new NotFoundException('Negocio no encontrado');
+    // En canchas los productos van con el arriendo (kindFeatures)
+    if (!kindFeatures(business.kind).productOrders) {
+      throw new BadRequestException(
+        'En este negocio los productos se suman a una reserva',
+      );
+    }
     // Como una reserva: en la demo se prueba todo, pero no se guarda (si no,
     // cualquiera vería en el panel demo los datos de quien pidió)
     if (business.demo) {

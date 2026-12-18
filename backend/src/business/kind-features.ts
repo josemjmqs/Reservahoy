@@ -38,6 +38,11 @@ export interface KindFeatures {
   // (bookable al editar). En canchas no: una cancha no se vuelve persona ni
   // una persona cancha. El panel no ofrece la casilla y el PATCH responde 400
   switchBookable: boolean;
+  // Pedidos de solo productos desde la página pública (docs/plan-productos.md,
+  // 3e). En canchas no: los productos (pelota, petos) se llevan con el
+  // arriendo; la página sigue pidiendo un arriendo y crear un pedido responde
+  // 400. Tampoco sale la pestaña Pedidos (sellsProducts de /auth/me)
+  productOrders: boolean;
 }
 
 const DEFAULTS: KindFeatures = {
@@ -49,6 +54,7 @@ const DEFAULTS: KindFeatures = {
   cardSelects: false,
   servicePhotos: true,
   switchBookable: true,
+  productOrders: true,
 };
 
 const BY_KIND: Partial<Record<BusinessKind, Partial<KindFeatures>>> = {
@@ -61,6 +67,7 @@ const BY_KIND: Partial<Record<BusinessKind, Partial<KindFeatures>>> = {
     cardSelects: true,
     servicePhotos: false,
     switchBookable: false,
+    productOrders: false,
   },
 };
 

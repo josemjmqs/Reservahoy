@@ -411,7 +411,7 @@ describe('acceso desactivado', () => {
     }
   });
 
-  it('/auth/me dice si el negocio vende productos: con uno activo o con pedidos', async () => {
+  it('/auth/me dice si el negocio vende productos: con uno activo (no en canchas) o con pedidos', async () => {
     const product = await prisma.product.create({
       data: {
         name: 'Filtro',
@@ -419,6 +419,10 @@ describe('acceso desactivado', () => {
         active: false,
         businessId: ownerMember.businessId,
       },
+    });
+    const { kind: before } = await prisma.business.findUniqueOrThrow({
+      where: { id: ownerMember.businessId },
+      select: { kind: true },
     });
     try {
       const sells = async () =>
@@ -429,6 +433,16 @@ describe('acceso desactivado', () => {
         data: { active: true },
       });
       expect(await sells()).toBe(true);
+      // En canchas los productos van con el arriendo: sin pedidos, sin pestaña
+      await prisma.business.update({
+        where: { id: ownerMember.businessId },
+        data: { kind: 'COURTS' },
+      });
+      expect(await sells()).toBe(false);
+      await prisma.business.update({
+        where: { id: ownerMember.businessId },
+        data: { kind: before },
+      });
       // Sin productos activos, pero con un pedido de antes
       await prisma.product.update({
         where: { id: product.id },
@@ -466,6 +480,10 @@ describe('acceso desactivado', () => {
         },
       });
       await prisma.product.delete({ where: { id: product.id } });
+      await prisma.business.update({
+        where: { id: ownerMember.businessId },
+        data: { kind: before },
+      });
     }
   });
 

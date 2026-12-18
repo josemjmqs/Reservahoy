@@ -20,6 +20,7 @@ import { LoginDto } from './dto/login.dto';
 import { getMembership } from './membership';
 import { signSession, type SessionUser } from './session';
 import { kindDefaults } from '../business/kind-defaults';
+import { kindFeatures } from '../business/kind-features';
 import { DEFAULT_DEMO_KIND, type DemoKind } from '../business/demos';
 
 const VERIFY_TTL_MS = 24 * 60 * 60 * 1000; // 24 horas
@@ -157,7 +158,11 @@ export class AuthService {
           // Si vende productos (uno activo) o ya tiene pedidos: el panel
           // muestra la pestaña Pedidos y su planilla solo entonces
           // (docs/plan-productos.md, 3c)
-          sellsProducts: products.length > 0 || orders.length > 0,
+          // (en canchas los productos van con el arriendo: sin pedidos)
+          sellsProducts:
+            orders.length > 0 ||
+            (products.length > 0 &&
+              kindFeatures(business.kind).productOrders),
         },
       },
     };

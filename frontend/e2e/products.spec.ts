@@ -80,7 +80,7 @@ test("Productos va dentro de Servicios y muestra el catálogo del seed por categ
   ).toHaveAttribute("aria-current", "page");
   // Avisa que se ven en la página pública y se suman a una reserva
   await expect(
-    page.getByText("Aparecen en tu página y tus clientes los suman a su reserva."),
+    page.getByText("Aparecen en tu página: tus clientes los suman a su reserva o los piden solos para retirar."),
   ).toBeVisible();
 
   // Del seed: agrupados con su camino y cuántos trae cada grupo

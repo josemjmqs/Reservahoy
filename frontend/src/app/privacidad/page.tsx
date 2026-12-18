@@ -7,7 +7,7 @@ export const metadata = { title: 'Política de privacidad' };
 export default function PrivacyPage() {
   const contact = <a href={`mailto:${CONTACT_EMAIL}`}>{CONTACT_EMAIL}</a>;
   return (
-    <LegalPage title="Política de privacidad" updated="17 de diciembre de 2026">
+    <LegalPage title="Política de privacidad" updated="18 de diciembre de 2026">
       <p>
         Reservahoy es una plataforma que permite a negocios recibir reservas
         online. Esta política explica qué datos personales se tratan, para qué,
@@ -47,6 +47,13 @@ export default function PrivacyPage() {
           te avisa que tu servicio está listo, el correo puede incluir fotos que
           el negocio adjunta; esas fotos se envían y no se guardan en
           Reservahoy.
+        </li>
+        <li>
+          <strong>Clientes que piden productos:</strong> nombre, correo,
+          teléfono (opcional), notas que escribas al pedir (opcional) y los
+          datos del pedido (productos con su cantidad y precio, estado, cuándo
+          se pidió, cuándo quedó listo y cuándo se retiró o se canceló, y el
+          motivo si el negocio lo cancela).
         </li>
         <li>
           <strong>Pagos al reservar:</strong> si el negocio cobra al reservar,
@@ -102,9 +109,9 @@ export default function PrivacyPage() {
       <h2>Para qué los usamos y con qué base</h2>
       <ul>
         <li>
-          Gestionar, confirmar y cancelar reservas, y avisar al
-          negocio y a su equipo: es lo necesario para la reserva que pediste o
-          para el servicio que el negocio contrató.
+          Gestionar, confirmar y cancelar reservas y pedidos, y avisar al
+          negocio y a su equipo: es lo necesario para la reserva o el pedido
+          que hiciste o para el servicio que el negocio contrató.
         </li>
         <li>
           Cobrar el abono o el total de una reserva cuando el negocio lo pide,
@@ -190,17 +197,17 @@ export default function PrivacyPage() {
       <ul>
         <li>
           Mientras la cuenta del negocio esté activa, guardamos sus datos, los
-          de su equipo y los de sus clientes y reservas.
+          de su equipo y los de sus clientes, reservas y pedidos.
         </li>
         <li>
           Si el negocio cierra su cuenta, borramos todo (negocio, equipo,
-          clientes, reservas, pagos, fotos y mensajes de ayuda) dentro de 30
+          clientes, reservas, pedidos, pagos, fotos y mensajes de ayuda) dentro de 30
           días.
         </li>
         <li>
           Si un cliente pide que se borren sus datos, el negocio los borra desde
-          su panel: su nombre, correo y teléfono y las notas de sus reservas. Sus
-          reservas y pagos se conservan, sin esos datos.
+          su panel: su nombre, correo y teléfono y las notas de sus reservas y
+          pedidos. Sus reservas, pedidos y pagos se conservan, sin esos datos.
         </li>
         <li>
           Si el negocio desconecta su cuenta de Mercado Pago, borramos el
