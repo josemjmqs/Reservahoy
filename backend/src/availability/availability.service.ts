@@ -7,6 +7,7 @@ import {
 import { DateTime } from 'luxon';
 import { agendaDate } from '../agenda/agenda-day';
 import { kindFeatures } from '../business/kind-features';
+import { ORDERS_CHARGED } from '../orders/order-status';
 import { PaymentsService } from '../payments/payments.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { PRODUCT_ORDER } from '../products/product-order';
@@ -237,10 +238,14 @@ export class AvailabilityService {
       // Si se paga al reservar: el porcentaje sobre los servicios con precio y
       // los productos (depositFor) y la política del negocio, que el cliente
       // acepta. null si no se cobra (sin porcentaje, sin cuenta conectada o
-      // cobros apagados)
+      // cobros apagados). orders: si también se paga al pedir (ORDERS_CHARGED)
       deposit:
         charges && depositPercent !== null
-          ? { percent: depositPercent, policy: paymentPolicy ?? '' }
+          ? {
+              percent: depositPercent,
+              policy: paymentPolicy ?? '',
+              orders: ORDERS_CHARGED,
+            }
           : null,
       logoUrl: this.storage.urlFor(logoKey),
       // Original con su proporción, para la Vitrina (null en logos anteriores)
