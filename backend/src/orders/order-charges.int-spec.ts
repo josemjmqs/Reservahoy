@@ -7,9 +7,14 @@ import { ChargesService, HOLD_MS } from '../bookings/charges.service';
 import { deleteBusiness } from '../business/business-deletion';
 import { CustomersService } from '../customers/customers.service';
 import { BusinessExportService } from '../export/business-export.service';
-import type { NotificationsService } from '../notifications/notifications.service';
+import type {
+  NotificationsService,
+  PaymentAccountDisconnectedEmailData,
+  UnmatchedOrderPaymentCustomerEmailData,
+  UnmatchedOrderPaymentOwnerEmailData,
+} from '../notifications/notifications.service';
 import { PaymentsService } from '../payments/payments.service';
-import { fakeMercadoPago, SELLER } from '../payments/testing';
+import { fakeMercadoPago } from '../payments/testing';
 import { encryptToken } from '../payments/token-cipher';
 import type { PrismaService } from '../prisma/prisma.service';
 import type { StorageService } from '../storage/storage.service';
@@ -32,12 +37,30 @@ const ENV: Record<string, string> = {
   MP_WEBHOOK_SECRET: 'secreto-avisos',
 };
 const config = { get: (k: string) => ENV[k] } as unknown as ConfigService;
+// Los correos se anotan; salen sin esperar (until)
+const sent: { kind: string; data: unknown }[] = [];
+const record =
+  (kind: string) =>
+  (data: unknown): Promise<void> => {
+    sent.push({ kind, data });
+    return Promise.resolve();
+  };
 const notifications = {
-  paymentAccountDisconnected: () => Promise.resolve(),
+  paymentAccountDisconnected: record('paymentAccountDisconnected'),
+  unmatchedOrderPaymentForCustomer: record('unmatchedOrderPaymentForCustomer'),
+  unmatchedOrderPaymentForOwner: record('unmatchedOrderPaymentForOwner'),
 } as unknown as NotificationsService;
+const ofKind = <T>(kind: string) =>
+  sent.filter((s) => s.kind === kind).map((s) => s.data as T);
+async function until(check: () => boolean) {
+  for (let i = 0; i < 100 && !check(); i++) {
+    await new Promise((r) => setTimeout(r, 20));
+  }
+}
 
 const run = Date.now().toString(36);
-const { mp, http } = fakeMercadoPago(run);
+const SELLER = `order-charges-${run}`;
+const { mp, http } = fakeMercadoPago(run, SELLER);
 const payments = new PaymentsService(db, notifications, config);
 payments.http = http;
 const charges = new ChargesService(db, payments, notifications, config);
@@ -151,6 +174,7 @@ beforeAll(async () => {
 
 beforeEach(async () => {
   calls.length = 0;
+  sent.length = 0;
   mp.created.length = 0;
   mp.down = false;
   mp.unauthorized = false;
@@ -280,8 +304,50 @@ describe('cancelar un pedido por pagar con el enlace', () => {
 
     (await mpOrder(payment.id)).status = 'processed';
     expect(await charges.sync(payment.id)).toBe('UNMATCHED');
+    // El aviso repetido no vuelve a avisar
+    expect(await charges.sync(payment.id)).toBe('UNMATCHED');
     expect((await orderRow(order.id)).status).toBe('CANCELLED');
     expect(announced()).toHaveLength(0);
+
+    // Al cliente y a los dueños, una vez, con los productos
+    await until(() => sent.length === 2);
+    const products = [{ name: 'Pan amasado', quantity: 2 }];
+    const email = (
+      await prisma.customer.findUniqueOrThrow({
+        where: { id: order.customerId },
+      })
+    ).email;
+    expect(
+      ofKind<UnmatchedOrderPaymentCustomerEmailData>(
+        'unmatchedOrderPaymentForCustomer',
+      ),
+    ).toEqual([
+      {
+        to: email,
+        businessName: 'Almacén Luna',
+        businessPhone: null,
+        customerName: 'Clienta Pérez',
+        products,
+        amount: 3000,
+      },
+    ]);
+    expect(
+      ofKind<UnmatchedOrderPaymentOwnerEmailData>(
+        'unmatchedOrderPaymentForOwner',
+      ),
+    ).toEqual([
+      {
+        to: `order-charge-owner-${run}@test.local`,
+        recipientName: 'Ana',
+        businessName: 'Almacén Luna',
+        customerName: 'Clienta Pérez',
+        customerEmail: email,
+        customerPhone: '+56911112222',
+        products,
+        amount: 3000,
+      },
+    ]);
+    expect(sent).toHaveLength(2);
   });
 
   it('si se paga justo al cancelar, queda pagado y se cancela como recibido', async () => {
@@ -345,6 +411,23 @@ describe('la cuenta de Mercado Pago', () => {
       where: { businessId },
     });
     expect(disconnectedAt).not.toBeNull();
+    // El correo a los dueños nombra el pedido que se estaba pagando
+    await until(() => sent.length === 1);
+    const [notice] = ofKind<PaymentAccountDisconnectedEmailData>(
+      'paymentAccountDisconnected',
+    );
+    expect(notice.unpaid).toEqual([]);
+    expect(notice.unpaidOrders).toContainEqual({
+      amount: 3000,
+      products: [{ name: 'Pan amasado', quantity: 2 }],
+      customerName: 'Clienta Pérez',
+      customerEmail: (
+        await prisma.customer.findUniqueOrThrow({
+          where: { id: order.customerId },
+        })
+      ).email,
+      customerPhone: '+56911112222',
+    });
     await charges.expire(payment.id);
     expect((await orderRow(order.id)).status).toBe('CANCELLED');
 

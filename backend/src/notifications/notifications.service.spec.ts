@@ -1116,3 +1116,133 @@ describe('NotificationsService: pedidos de productos', () => {
     expect(calls).toEqual([]);
   });
 });
+
+// Cobro de pedidos (docs/plan-cobro-pedidos.md, 4a-3)
+describe('NotificationsService: pedidos pagados', () => {
+  const products = [
+    { name: 'Filtro <de> aceite', quantity: 2 },
+    { name: 'Aceite 5W-30', quantity: 1 },
+  ];
+  const owner = {
+    to: 'duena@test.local',
+    recipientName: 'Ana',
+    businessName: 'Taller & Co',
+    customerName: 'Clienta <b>',
+    customerEmail: 'clienta@test.local',
+    customerPhone: '+56 9 8765 4321',
+    products,
+    amount: 9000,
+  };
+
+  it('pago sin pedido, al cliente: lo pagado, los productos y que el negocio sabe', async () => {
+    const { service, calls } = setup([]);
+    await service.unmatchedOrderPaymentForCustomer({
+      to: 'clienta@test.local',
+      businessName: 'Taller & Co',
+      businessPhone: '+56 9 1111 2222',
+      customerName: 'Clienta <b>',
+      products,
+      amount: 9000,
+    });
+    const html = calls[0].html ?? '';
+    expect(calls[0].subject).toBe(
+      'Tu pago en Taller & Co: el pedido no quedó confirmado',
+    );
+    expect(html).toContain('Hola Clienta &lt;b&gt;');
+    expect(html).toContain('<strong>$9.000</strong>');
+    expect(html).toContain('Filtro &lt;de&gt; aceite × 2, Aceite 5W-30 × 1');
+    expect(html).toContain('el pedido se canceló antes');
+    expect(html).toContain('https://wa.me/56911112222');
+    expect(html).not.toContain('<b>');
+  });
+
+  it('pago sin pedido, a los dueños: los datos del cliente y la Agenda', async () => {
+    const { service, calls } = setup([]);
+    await service.unmatchedOrderPaymentForOwner(owner);
+    const html = calls[0].html ?? '';
+    expect(calls[0].to).toBe('duena@test.local');
+    expect(calls[0].subject).toBe('Pago sin pedido: Clienta <b> pagó $9.000');
+    expect(html).toContain('<li>Filtro &lt;de&gt; aceite × 2</li>');
+    expect(html).toContain(
+      'Clienta &lt;b&gt; · clienta@test.local · +56 9 8765 4321',
+    );
+    expect(html).toContain('href="http://localhost:3001/dashboard/agenda"');
+    expect(html).not.toContain('<b>');
+  });
+
+  it('pedido pagado cancelado, a los dueños: por el cliente o por recepción', async () => {
+    const { service, calls } = setup([]);
+    const data = {
+      ...owner,
+      policy: 'Se devuelve si no se preparó.',
+      cancelledBy: null,
+    };
+    await service.paidOrderCancelledForOwner(data);
+    await service.paidOrderCancelledForOwner({
+      ...data,
+      customerEmail: null,
+      cancelledBy: 'Rita',
+    });
+    const html = calls[0].html ?? '';
+    expect(calls[0].subject).toBe(
+      'Pedido pagado cancelado: Clienta <b> había pagado $9.000',
+    );
+    expect(html).toContain(
+      'Clienta &lt;b&gt; canceló con su enlace un pedido que había pagado',
+    );
+    expect(html).toContain('Pagó <strong>$9.000</strong>');
+    expect(html).toContain('Se devuelve si no se preparó.');
+    expect(html).toContain('La política que aceptó al pedir');
+    expect(html).toContain('href="http://localhost:3001/dashboard/orders"');
+    expect(calls[1].html).toContain(
+      'Rita canceló desde Pedidos un pedido que Clienta &lt;b&gt; había pagado',
+    );
+    expect(calls[1].html).toContain('Clienta &lt;b&gt; · +56 9 8765 4321');
+  });
+
+  it('cancelado por el negocio, al cliente: lo pagado y la política al pedir', async () => {
+    const { service, calls } = setup([]);
+    await service.orderCancelledByBusiness({
+      to: 'clienta@test.local',
+      customerName: 'Clienta',
+      businessName: 'Taller & Co',
+      businessPhone: null,
+      products: products.map((p) => ({ ...p, unitPrice: 1000 })),
+      total: 3000,
+      businessSlug: 'taller',
+      reason: null,
+      paid: { amount: 9000, policy: 'Se devuelve si no se preparó.' },
+    });
+    expect(calls[0].html).toContain(
+      'Habías pagado <strong>$9.000</strong> con Mercado Pago',
+    );
+    expect(calls[0].html).toContain('la política que aceptaste al pedir');
+  });
+
+  it('Mercado Pago rechazó la conexión: nombra los pedidos que se estaban pagando', async () => {
+    const { service, calls } = setup([]);
+    const order = { ...owner, customerName: 'Clienta <b>' };
+    const { to, recipientName, businessName } = owner;
+    await service.paymentAccountDisconnected({
+      to,
+      recipientName,
+      businessName,
+      unpaid: [],
+      unpaidOrders: [order],
+    });
+    await service.paymentAccountDisconnected({
+      to,
+      recipientName,
+      businessName,
+      unpaidOrders: [order, { ...order, customerPhone: null }],
+    });
+    const html = calls[0].html ?? '';
+    expect(html).toContain('Un pedido se estaba pagando');
+    expect(html).not.toContain('reserva se estaba pagando');
+    expect(html).toContain(
+      'Filtro &lt;de&gt; aceite × 2, Aceite 5W-30 × 1: Clienta &lt;b&gt; · clienta@test.local · +56 9 8765 4321 · $9.000',
+    );
+    expect(html).not.toContain('<b>');
+    expect(calls[1].html).toContain('2 pedidos se estaban pagando');
+  });
+});

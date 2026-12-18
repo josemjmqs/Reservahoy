@@ -13,6 +13,7 @@ import type {
 } from '../notifications/notifications.service';
 import type { PrismaService } from '../prisma/prisma.service';
 import { OrdersService } from '../orders/orders.service';
+import type { OrderNoticesService } from '../orders/order-notices.service';
 import { noOrderNotices } from '../orders/testing';
 import { noPush } from '../push/testing';
 import { ProductsService } from '../products/products.service';
@@ -330,6 +331,40 @@ describe('pedidos de recepción', () => {
     }
     expect(ids(await orders.list(ritaUserId, 'PICKED_UP'))).toEqual([orderId]);
     expect(await orders.list(ritaUserId)).toEqual([]);
+  });
+
+  // Decisión 3 de docs/plan-cobro-pedidos.md: recepción puede cancelar uno
+  // pagado, y como no devuelve, el aviso dice que no fue un dueño
+  // (OrderNoticesService avisa entonces a los dueños)
+  it('cancela un pedido, y el aviso dice quién y que no es dueña', async () => {
+    const by: unknown[] = [];
+    const recording = new OrdersService(db, {
+      cancelledByBusiness: (_id: string, who: unknown) => {
+        by.push(who);
+        return Promise.resolve();
+      },
+    } as unknown as OrderNoticesService);
+    const customer = await prisma.customer.findFirstOrThrow({
+      where: { businessId },
+    });
+    const open = () =>
+      prisma.order.create({
+        data: { businessId, customerId: customer.id },
+        select: { id: true },
+      });
+    const ritas = await open();
+    const owners = await open();
+    await recording.updateStatus(ritaUserId, ritas.id, { status: 'CANCELLED' });
+    await recording.updateStatus(ownerUserId, owners.id, {
+      status: 'CANCELLED',
+    });
+    const owner = await prisma.member.findFirstOrThrow({
+      where: { businessId, userId: ownerUserId },
+    });
+    expect(by).toEqual([
+      { memberId: ritaId, owner: false },
+      { memberId: owner.id, owner: true },
+    ]);
   });
 });
 
