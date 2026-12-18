@@ -139,6 +139,9 @@ export class AvailabilityService {
         demo: true,
         depositPercent: true,
         paymentPolicy: true,
+        // Hasta cuándo puede cancelar con el enlace: el formulario lo dice
+        // antes de reservar (docs/plan-cancelacion.md)
+        cancelNoticeMinutes: true,
         timezone: true,
         phone: true,
         address: true,

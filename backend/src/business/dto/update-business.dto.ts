@@ -2,6 +2,7 @@ import { BusinessKind, PublicStyle } from '@prisma/client';
 import { Transform } from 'class-transformer';
 import {
   IsEnum,
+  IsIn,
   IsInt,
   IsOptional,
   IsString,
@@ -12,6 +13,7 @@ import {
   MinLength,
   ValidateIf,
 } from 'class-validator';
+import { CANCEL_NOTICE_OPTIONS } from '../../bookings/cancel-notice';
 
 const trim = ({ value }: { value: unknown }) =>
   typeof value === 'string' ? value.trim() : value;
@@ -122,4 +124,14 @@ export class UpdateBusinessDto {
   @IsString()
   @MaxLength(500)
   paymentPolicy?: string | null;
+
+  // Hasta cuántos minutos antes el cliente puede cancelar con su enlace: una
+  // de las opciones de Ajustes (CANCEL_NOTICE_OPTIONS); null, solo hablando
+  // con el negocio (docs/plan-cancelacion.md)
+  @IsOptional()
+  @ValidateIf((_, v) => v !== null)
+  @IsIn(CANCEL_NOTICE_OPTIONS.filter((m) => m !== null), {
+    message: 'Plazo para cancelar no válido',
+  })
+  cancelNoticeMinutes?: number | null;
 }

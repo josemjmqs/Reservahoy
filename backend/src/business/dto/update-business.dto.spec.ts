@@ -143,4 +143,23 @@ describe('UpdateBusinessDto', () => {
     );
     expect((await parse({ name: ' a ' })).errors).toEqual(['name']);
   });
+
+  // El plazo para cancelar con el enlace (docs/plan-cancelacion.md)
+  it.each([0, 120, 720, 1440, 2880, null])(
+    'acepta el plazo para cancelar %p',
+    async (cancelNoticeMinutes) => {
+      const { dto, errors } = await parse({ cancelNoticeMinutes });
+      expect(errors).toEqual([]);
+      expect(dto.cancelNoticeMinutes).toBe(cancelNoticeMinutes);
+    },
+  );
+
+  it.each([60, -120, 121, 99999, '120', 1.5])(
+    'rechaza el plazo para cancelar %p',
+    async (cancelNoticeMinutes) => {
+      expect((await parse({ cancelNoticeMinutes })).errors).toEqual([
+        'cancelNoticeMinutes',
+      ]);
+    },
+  );
 });
