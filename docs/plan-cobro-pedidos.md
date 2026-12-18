@@ -1,6 +1,6 @@
 # Cobro de pedidos con Mercado Pago (PR 4 de `docs/plan-productos.md`)
 
-Estado: hechas la 4a-1 (la base), la 4a-2 (`ChargesService` cobra un pedido) y la 4a-3 (los avisos de un pedido pagado); ningún pedido se cobra todavía. Plan escrito el 18 de diciembre de 2026; el dueño aprobó las decisiones de "Por confirmar" el mismo día.
+Estado: hechas la 4a-1 (la base), la 4a-2 (`ChargesService` cobra un pedido), la 4a-3 (los avisos de un pedido pagado) y la 4b (el panel); ningún pedido se cobra todavía. Plan escrito el 18 de diciembre de 2026; el dueño aprobó las decisiones de "Por confirmar" el mismo día.
 
 Hoy un pedido de solo productos (`/[slug]`, "Hacer pedido") se paga en el local aunque el negocio cobre las reservas en línea. Este PR hace que un negocio que cobra (`depositPercent`, cuenta conectada) cobre también los pedidos, con el mismo abono y las mismas reglas que una reserva (`docs/claude/pagos.md`, `ChargesService`). Es el cambio con más riesgo de los productos: `ChargesService` hoy supone en todas partes que un pago es de una reserva.
 
@@ -83,12 +83,12 @@ Como en el PR 2 de los pagos: primero todo lo que un pedido cobrado necesita par
    - el correo de la cuenta rechazada lista también los pedidos cuya order se podía pagar (`unpaidOrders`).
 
    Pruebas: `orders/order-charges.int-spec.ts`, `order-notices.service.int-spec.ts`, `reception-permissions.int-spec.ts` y `notifications.service.spec.ts`.
-4. **4b, el panel.**
-   - El pago en cada tarjeta de Pedidos (`paymentLine` como en la Agenda).
-   - El diálogo de cancelar uno pagado, para el dueño y para recepción.
-   - El aviso de pagos sin hora o sin pedido en la Agenda.
+4. **4b (hecha), el panel.**
+   - `GET /orders` trae el `payment` de cada pedido, y cada tarjeta de Pedidos lo dice (`orderPaymentLine` de `lib/orders.ts`, como `paymentLine` en la Agenda): "Abono pagado $X · quedan $Y al retirar", "Pagado $X", lo devuelto, o en qué quedó.
+   - El diálogo de cancelar uno pagado (`paidAmount`) dice lo pagado: al dueño, que lo devuelva desde Mercado Pago; a recepción, que se avisará a los dueños.
+   - El aviso de la Agenda suma los pagos sin pedido, con los productos; el título dice "sin hora", "sin pedido" o los dos.
 
-   e2e en `orders.spec.ts` con la API simulada (como `agenda-payments.spec.ts`).
+   e2e en `order-payments.spec.ts` y `agenda-payments.spec.ts`, con la API simulada.
 5. **4c-1, `/pedido/[token]` con el pago.** "Por pagar" con "Pagar $X" y "Ya pagué, revisar" (`POST /public/orders/:token/payment`, como el de las reservas), lo pagado y lo que queda al retirar, o en qué quedó. Va con el skill `frontend-design:frontend-design`. e2e con la API simulada (`payment-states.ts`) y la página en `mobile-viewports.spec.ts` (también en WebKit).
 6. **4c-2, la vuelta de Mercado Pago y el correo.** `/pago` para un pedido (`lib/payment-return.ts` guarda si es reserva o pedido, y el comprobante es el del pedido) y los correos de un pedido nuevo con lo pagado: "Recibimos tu pedido", "listo para retirar" y el aviso a quienes manejan los pedidos, que hoy dicen "Se paga al retirar" (`orderLines`). e2e de `/pago` con un pedido en `payment-return.spec.ts` y `mobile-viewports.spec.ts`.
 7. **4d, el formulario.** En la página pública, con un negocio que cobra: el abono y lo que queda al retirar (`depositFor`), la política y "Pagar $X y pedir", que lleva a Mercado Pago. El formulario ya lee `payment` en la respuesta, aunque el backend todavía no lo mande. Se revisa en los tres estilos y desde 280 px.

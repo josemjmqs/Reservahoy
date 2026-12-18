@@ -12,6 +12,7 @@ import {
   canMoveOrder,
   elapsed,
   ORDER_LABELS,
+  orderPaymentLine,
   type OrderStatus,
   type PanelOrder,
 } from "@/lib/orders";
@@ -63,6 +64,7 @@ export function OrderCard({
     ? []
     : [o.customer.email, o.customer.phone].filter(Boolean);
   const moves = MOVES.filter((m) => canMoveOrder(o.status, m.to));
+  const payment = orderPaymentLine(o);
   return (
     <li className="rounded-card border border-line bg-white p-4">
       <div className="flex items-start justify-between gap-3">
@@ -96,6 +98,9 @@ export function OrderCard({
         <span>Total</span>
         <span className="tabular-nums">{formatPrice(o.total)}</span>
       </p>
+      {payment && (
+        <p className={`mt-1 text-sm ${payment.tone}`}>{payment.text}</p>
+      )}
 
       {o.notes && (
         <p className="mt-2 text-sm whitespace-pre-line text-gray-600 wrap-anywhere">

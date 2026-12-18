@@ -8,11 +8,7 @@ import { capitalize, formatTime } from "@/lib/format";
 import { can, isOwner, useMe, useVocabulary } from "@/lib/me";
 import { formatPrice } from "@/lib/payments";
 import { syncDrafts } from "@/lib/photo-drafts";
-import {
-  AGENDA_TZ as TZ,
-  agendaDay,
-  agendaDay as nextDay,
-} from "@/lib/agenda";
+import { AGENDA_TZ as TZ, agendaDay, agendaDay as nextDay } from "@/lib/agenda";
 import { agendaToday } from "@/lib/agenda-day";
 import { AgendaBookingCard } from "@/components/AgendaBookingCard";
 import { AgendaGrid, type AgendaGridData } from "@/components/AgendaGrid";
@@ -25,12 +21,9 @@ import { useBookingActions } from "@/components/useBookingActions";
 import { RefreshIcon } from "@/components/icons";
 import { Button, Input } from "@/components/ui";
 import { isErasedEmail } from "@/lib/customers";
+import { productLine } from "@/lib/booking-products";
 import { fill } from "@/lib/vocabulary";
-import type {
-  AgendaBooking,
-  TeamMember,
-  UnmatchedPayment,
-} from "@/lib/types";
+import type { AgendaBooking, TeamMember, UnmatchedPayment } from "@/lib/types";
 
 function iso(d: Date) {
   const p = (n: number) => String(n).padStart(2, "0");
@@ -41,6 +34,19 @@ function iso(d: Date) {
 // crear la fecha, así que no vuelve igual
 function isDay(s: string) {
   return /^\d{4}-\d{2}-\d{2}$/.test(s) && iso(new Date(`${s}T12:00:00`)) === s;
+}
+
+// El título del aviso de pagos sin hora o sin pedido: "Un pago sin hora",
+// "2 pagos sin pedido" o, si hay de los dos, "3 pagos sin hora o sin pedido"
+function unmatchedTitle(list: UnmatchedPayment[]) {
+  const orders = list.filter((p) => p.kind === "order").length;
+  const what =
+    orders === 0
+      ? "sin hora"
+      : orders === list.length
+        ? "sin pedido"
+        : "sin hora o sin pedido";
+  return list.length === 1 ? `Un pago ${what}` : `${list.length} pagos ${what}`;
 }
 
 const fetchAgenda = (date: string, memberId: string) =>
@@ -223,8 +229,7 @@ function AgendaContent() {
     let stale = false;
     api<UnmatchedPayment[]>("/agenda/unmatched")
       .then((list) => {
-        // Hasta la 4b de docs/plan-cobro-pedidos.md, solo los de reservas
-        if (!stale) setUnmatched(list.filter((p) => p.kind !== "order"));
+        if (!stale) setUnmatched(list);
       })
       .catch(() => {});
     return () => {
@@ -339,7 +344,9 @@ function AgendaContent() {
   async function resolveUnmatched(p: UnmatchedPayment) {
     if (
       !window.confirm(
-        `¿Ya le devolviste el pago a ${p.customer.name} o le diste otra hora? El aviso dejará de aparecer.`,
+        p.kind === "order"
+          ? `¿Ya le devolviste el pago a ${p.customer.name}? El aviso dejará de aparecer.`
+          : `¿Ya le devolviste el pago a ${p.customer.name} o le diste otra hora? El aviso dejará de aparecer.`,
       )
     )
       return;
@@ -544,14 +551,14 @@ function AgendaContent() {
             id="unmatched-title"
             className="text-base font-semibold tracking-tight text-amber-900"
           >
-            {unmatched.length === 1
-              ? "Un pago sin hora"
-              : `${unmatched.length} pagos sin hora`}
+            {unmatchedTitle(unmatched)}
           </h2>
           <p className="mt-1 text-sm text-amber-900">
-            Pagaron con Mercado Pago cuando la hora ya no estaba. Devuélveles el
-            pago desde tu cuenta de Mercado Pago o dales otra hora, y márcalo
-            como resuelto.
+            {unmatched.some((p) => p.kind !== "order")
+              ? unmatched.some((p) => p.kind === "order")
+                ? "Pagaron con Mercado Pago cuando la hora ya no estaba o el pedido ya se había cancelado. Devuélveles el pago desde tu cuenta de Mercado Pago o dales otra hora, y márcalo como resuelto."
+                : "Pagaron con Mercado Pago cuando la hora ya no estaba. Devuélveles el pago desde tu cuenta de Mercado Pago o dales otra hora, y márcalo como resuelto."
+              : "Pagaron con Mercado Pago un pedido que ya se había cancelado. Devuélveles el pago desde tu cuenta de Mercado Pago y márcalo como resuelto."}
           </p>
           <ul className="mt-3 flex flex-col gap-2">
             {unmatched.map((p) => (
@@ -563,10 +570,17 @@ function AgendaContent() {
                   {p.customer.name} pagó{" "}
                   <span className="tabular-nums">{formatPrice(p.amount)}</span>
                 </p>
-                <p className="mt-0.5 text-sm text-gray-600">
-                  {p.services.join(" + ")} · {capitalize(nextDay(p.startsAt))},{" "}
-                  <span className="time">{time(p.startsAt)}</span> · con{" "}
-                  {p.member.displayName}
+                <p className="mt-0.5 text-sm text-gray-600 wrap-anywhere">
+                  {p.kind === "order" ? (
+                    <>Pedido: {p.products.map(productLine).join(", ")}</>
+                  ) : (
+                    <>
+                      {p.services.join(" + ")} ·{" "}
+                      {capitalize(nextDay(p.startsAt))},{" "}
+                      <span className="time">{time(p.startsAt)}</span> · con{" "}
+                      {p.member.displayName}
+                    </>
+                  )}
                 </p>
                 {!isErasedEmail(p.customer.email) && (
                   <p className="mt-0.5 text-sm text-gray-600 wrap-anywhere">

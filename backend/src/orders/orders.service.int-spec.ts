@@ -180,6 +180,35 @@ describe('OrdersService.list', () => {
         { name: 'Aceite 5W-30', quantity: 1, unitPrice: 15000 },
       ],
       total: 2 * 8990 + 15000,
+      payment: null,
+    });
+  });
+
+  // Cobrado con Mercado Pago (docs/plan-cobro-pedidos.md, 4b): el panel dice
+  // lo pagado, como la Agenda con cada reserva
+  it('trae el pago de cada pedido cobrado', async () => {
+    const o = await order('NEW');
+    const paidAt = new Date();
+    await prisma.payment.create({
+      data: {
+        businessId,
+        productOrderId: o.id,
+        status: 'APPROVED',
+        amount: 9900,
+        total: 2 * 8990 + 15000,
+        policyText: 'Sin devolución',
+        expiresAt: new Date(),
+        paidAt,
+        refundedAmount: 1000,
+      },
+    });
+    const [listed] = await orders.list(users.owner);
+    expect(listed.payment).toEqual({
+      status: 'APPROVED',
+      amount: 9900,
+      total: 2 * 8990 + 15000,
+      paidAt,
+      refundedAmount: 1000,
     });
   });
 

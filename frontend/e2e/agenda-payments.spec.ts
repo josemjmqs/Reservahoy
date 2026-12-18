@@ -190,3 +190,60 @@ test("el aviso de pagos sin hora: lo devuelto y marcarlo como resuelto", async (
     expect.stringContaining("/api/agenda/unmatched/e2e-sin-hora-1/resolve"),
   ]);
 });
+
+// Un pedido cancelado antes de que llegara el pago (docs/plan-cobro-pedidos.md,
+// 4b): va en el mismo aviso, con los productos en vez de la hora
+test("el aviso con un pago sin pedido", async ({ page }) => {
+  await loginAsDemo(page);
+  await fakeAgenda(page);
+  const order: UnmatchedPayment = {
+    id: "e2e-sin-pedido",
+    kind: "order",
+    amount: 5000,
+    refundedAmount: 0,
+    paidAt: new Date().toISOString(),
+    customer: { name: "Sin Pedido", email: "pide@test.local", phone: null },
+    products: [
+      { name: "Shampoo sin sulfatos", quantity: 2 },
+      { name: "Cera mate", quantity: 1 },
+    ],
+  };
+  let list: UnmatchedPayment[] = [
+    unmatched("e2e-sin-hora-1", "Sin Hora", 0),
+    order,
+  ];
+  await page.route(/\/api\/agenda\/unmatched$/, (route) =>
+    route.fulfill({ json: list }),
+  );
+  await page.goto(`/dashboard/agenda?date=${DATE}`);
+
+  const notice = page.getByRole("region", {
+    name: "2 pagos sin hora o sin pedido",
+  });
+  await expect(notice).toContainText(
+    "cuando la hora ya no estaba o el pedido ya se había cancelado",
+  );
+  const item = notice
+    .getByRole("listitem")
+    .filter({ hasText: "Sin Pedido pagó" });
+  await expect(item).toContainText(
+    "Pedido: Shampoo sin sulfatos × 2, Cera mate × 1",
+  );
+  await expect(item).toContainText("pide@test.local");
+  page.once("dialog", (dialog) => {
+    expect(dialog.message()).toBe(
+      "¿Ya le devolviste el pago a Sin Pedido? El aviso dejará de aparecer.",
+    );
+    return dialog.dismiss();
+  });
+  await item.getByRole("button", { name: "Marcar como resuelto" }).click();
+
+  // Solo de pedidos
+  list = [order];
+  await page.reload();
+  await expect(
+    page.getByRole("region", { name: "Un pago sin pedido" }),
+  ).toContainText(
+    "Pagaron con Mercado Pago un pedido que ya se había cancelado",
+  );
+});
