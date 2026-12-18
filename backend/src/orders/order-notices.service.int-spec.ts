@@ -174,9 +174,14 @@ const customerData = {
   businessPhone: '+56 9 1111 2222',
   products,
   total,
+  // Se paga al retirar
+  paid: null,
 };
 const hours = ['Lunes a viernes: 09:00 a 18:00', 'Sábado: 10:00 a 14:00'];
-const staffData = (key: 'owner' | 'reception'): OrderForStaffEmailData => ({
+const staffData = (
+  key: 'owner' | 'reception',
+  paid: { amount: number; total: number } | null = null,
+): OrderForStaffEmailData => ({
   to: mail(key),
   recipientName: `Nombre ${key}`,
   businessName: 'Taller Notices',
@@ -186,6 +191,7 @@ const staffData = (key: 'owner' | 'reception'): OrderForStaffEmailData => ({
   products,
   total,
   notes: 'Lo retira mi hermano',
+  paid,
 });
 const byRecipient = (a: { to: string }, b: { to: string }) =>
   a.to.localeCompare(b.to);
@@ -240,6 +246,8 @@ describe('OrderNoticesService', () => {
           ...customerData,
           businessSlug: `int-order-notices-${run}`,
           reason: 'No llegó el repuesto',
+          // Sin pagar: nada que devolver
+          paid: undefined,
         },
       ],
     );
@@ -327,8 +335,25 @@ describe('OrderNoticesService con un pedido pagado', () => {
       ).sort(byRecipient),
     ).toEqual(owners(null));
     expect(ofKind<OrderForStaffEmailData>('orderCancelledByCustomer')).toEqual([
-      staffData('reception'),
+      staffData('reception', { amount: 9000, total }),
     ]);
+  });
+
+  // docs/plan-cobro-pedidos.md, 4c-2: lo pagado, para decir lo que queda al
+  // retirar
+  it('recibido y listo: al cliente y a quienes lo entregan, con lo pagado', async () => {
+    await notices.received(orderId);
+    await notices.ready(orderId);
+    const paid = { amount: 9000, total };
+    expect(
+      ofKind<OrderPickupEmailData>('orderReceived').map((d) => d.paid),
+    ).toEqual([paid]);
+    expect(
+      ofKind<OrderPickupEmailData>('orderReady').map((d) => d.paid),
+    ).toEqual([paid]);
+    expect(
+      ofKind<OrderForStaffEmailData>('newOrderForStaff').sort(byRecipient),
+    ).toEqual([staffData('owner', paid), staffData('reception', paid)]);
   });
 
   it('cancelado por recepción: al cliente con lo pagado, y a los dueños diciendo quién', async () => {

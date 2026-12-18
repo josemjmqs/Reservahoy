@@ -86,8 +86,11 @@ export function BookingReceipt({
       {rows.length > 0 && (
         <dl className="divide-y divide-line px-6 text-sm">
           {rows.map((r) => (
+            // La etiqueta toma lo que sobra y se parte en líneas; el valor
+            // (un precio) queda entero, salvo que no quepa (una dirección
+            // larga), y la etiqueta nunca baja del 30%
             <div key={r.label} className="flex justify-between gap-4 py-3">
-              <dt className="text-gray-600">{r.label}</dt>
+              <dt className="min-w-[30%] flex-1 text-gray-600">{r.label}</dt>
               <dd className="min-w-0 text-right font-medium">{r.value}</dd>
             </div>
           ))}

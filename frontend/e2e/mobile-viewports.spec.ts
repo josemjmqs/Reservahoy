@@ -483,9 +483,14 @@ for (const width of WIDTHS) {
       await check(page, "reserva fuera del plazo para cancelar");
     });
 
-    test("pedido, en cada estado del pago", async ({ page }) => {
+    test("vuelta de Mercado Pago y pedido, en cada estado del pago", async ({ page }) => {
+      await page.goto("/terminos");
       for (const state of ORDER_PAYMENT_STATES) {
         await fakeOrder(page, state.order);
+        await savePaymentReturn(page, { order: true });
+        await page.goto("/pago");
+        await expect(page.getByRole("heading", { name: state.title })).toBeVisible();
+        await check(page, `/pago pedido ${state.name}`);
         await page.goto(`/pedido/${ORDER_PAY_TOKEN}`);
         await expect(page.getByText(state.pedido).first()).toBeVisible();
         await check(page, `pedido ${state.name}`);

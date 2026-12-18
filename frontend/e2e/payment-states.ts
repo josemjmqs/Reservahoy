@@ -118,17 +118,20 @@ export async function fakeBooking(
 }
 
 // La reserva que se está pagando, guardada en este navegador como al reservar
-// (lib/payment-return.ts). `expires` en el pasado: ya venció
+// (lib/payment-return.ts). `expires` en el pasado: ya venció. `order`: un
+// pedido (ORDER_PAY_TOKEN) en vez de una reserva
 export async function savePaymentReturn(
   page: Page,
-  { showcase = false, expires = Date.now() + 60 * 60_000 } = {},
+  { showcase = false, expires = Date.now() + 60 * 60_000, order = false } = {},
 ) {
   await page.evaluate(
     ([key, value]) => localStorage.setItem(key, value),
     [
       KEY,
       JSON.stringify({
-        token: PAY_TOKEN,
+        ...(order
+          ? { kind: "order", token: ORDER_PAY_TOKEN }
+          : { token: PAY_TOKEN }),
         slug: DEMO.slug,
         brandColor: "#0f766e",
         showcase,
@@ -168,6 +171,8 @@ export const ORDER_PAY_TOKEN = "e2e-pedido-pago";
 export interface OrderPaymentState {
   name: string;
   order: PublicOrder;
+  // El título del comprobante en /pago
+  title: string;
   // Lo que dice la página del pedido sobre el pago
   pedido: string | RegExp;
 }
@@ -204,7 +209,8 @@ export function payableOrder(
     payment: {
       amount: 7500,
       total: 25000,
-      policyText: "Si cancelas antes de que esté listo, te devolvemos el abono.",
+      policyText:
+        "Si cancelas antes de que esté listo, te devolvemos el abono.",
       checkoutUrl:
         payment.status === "PENDING" ? "https://mp.test/checkout/e2e" : null,
       // El plazo para pagar termina 5 minutos antes de que venza (payBy)
@@ -225,36 +231,43 @@ export const ORDER_PAYMENT_STATES: OrderPaymentState[] = [
   {
     name: "por pagar",
     order: payableOrder("PENDING", { status: "PENDING" }),
+    title: "Falta pagar tu pedido",
     pedido: "Pagar $7.500",
   },
   {
     name: "abono pagado",
     order: payableOrder("NEW", { status: "APPROVED" }),
+    title: "Pedido recibido",
     pedido: "Pagaste con Mercado Pago",
   },
   {
     name: "devuelto en parte",
     order: payableOrder("READY", { status: "APPROVED", refundedAmount: 2000 }),
+    title: "Pedido recibido",
     pedido: "Te devolvieron",
   },
   {
     name: "cancelado pagado",
     order: payableOrder("CANCELLED", { status: "APPROVED" }),
+    title: "El pedido se canceló",
     pedido: /lo hace desde su cuenta de Mercado Pago/,
   },
   {
     name: "vencido",
     order: payableOrder("CANCELLED", { status: "EXPIRED" }),
+    title: "El pedido se canceló",
     pedido: /No se recibió el pago a tiempo/,
   },
   {
     name: "devuelto",
     order: payableOrder("CANCELLED", { status: "REFUNDED" }),
+    title: "Este pago se devolvió",
     pedido: "Peluquería Demo te devolvió el pago de $7.500.",
   },
   {
     name: "pagado sin pedido",
     order: payableOrder("CANCELLED", { status: "UNMATCHED" }),
+    title: "Pagaste, pero el pedido ya estaba cancelado",
     pedido: /cuando el pedido ya estaba cancelado/,
   },
 ];

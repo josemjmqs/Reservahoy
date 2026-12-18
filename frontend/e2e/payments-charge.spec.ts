@@ -275,7 +275,7 @@ test("en la página pública: ve el abono, vuelve sin pagar, paga y ve su reserv
   await page.goto("/pago");
   await expect(
     page.getByRole("heading", {
-      name: "No encontramos tu reserva en este navegador",
+      name: "No encontramos tu pago en este navegador",
     }),
   ).toBeVisible();
 });
