@@ -7,16 +7,21 @@ import {
   Injectable,
   NotFoundException,
   Optional,
+  ServiceUnavailableException,
 } from '@nestjs/common';
 import { AvailabilityService } from '../availability/availability.service';
 import { kindFeatures } from '../business/kind-features';
 import { productLines } from '../bookings/booking-products';
-import { ChargesService } from '../bookings/charges.service';
+import {
+  bookingAmounts,
+  ChargesService,
+  HOLD_MS,
+} from '../bookings/charges.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { resolveProductLines } from '../products/product-lines';
 import { CreateOrderDto } from './dto/create-order.dto';
 import { OrderNoticesService } from './order-notices.service';
-import { orderMoveError } from './order-status';
+import { ORDERS_CHARGED, orderMoveError } from './order-status';
 import { orderTotal } from './order-total';
 import { pickupHours, weeklyHourGroups } from './weekly-hours';
 
@@ -25,9 +30,8 @@ export const ORDERS_PER_EMAIL_PER_HOUR = 3;
 
 // Pedidos desde la página pública (docs/plan-productos.md, PR 3a-2): crearlo,
 // verlo y cancelarlo con su enlace (`manageToken`, como una reserva), con sus
-// avisos (OrderNoticesService, PR 3b). Todavía sin cobro: se paga en el local
-// hasta la 4e de docs/plan-cobro-pedidos.md, aunque ChargesService ya sabe
-// cobrar un pedido
+// avisos (OrderNoticesService, PR 3b). Un negocio que cobra las reservas cobra
+// también los pedidos, con el mismo abono (docs/plan-cobro-pedidos.md, 4e)
 @Injectable()
 export class PublicOrdersService {
   constructor(
@@ -44,7 +48,13 @@ export class PublicOrdersService {
   async create(slug: string, dto: CreateOrderDto) {
     const business = await this.prisma.business.findUnique({
       where: { slug },
-      select: { id: true, demo: true, kind: true },
+      select: {
+        id: true,
+        demo: true,
+        kind: true,
+        depositPercent: true,
+        paymentPolicy: true,
+      },
     });
     if (!business) throw new NotFoundException('Negocio no encontrado');
     // En canchas los productos van con el arriendo (kindFeatures)
@@ -88,6 +98,26 @@ export class PublicOrdersService {
       'Hay productos repetidos en el pedido',
     );
 
+    // Como una reserva (BookingsService.create): con cobro, el pedido nace por
+    // pagar con su Payment, y la order de Mercado Pago se crea después
+    if (ORDERS_CHARGED && business.depositPercent !== null && !this.charges) {
+      throw new ServiceUnavailableException(
+        'No pudimos conectar con Mercado Pago. Intenta de nuevo en unos minutos',
+      );
+    }
+    const quote = ORDERS_CHARGED
+      ? ((await this.charges?.quote(business, bookingAmounts([], products))) ??
+        null)
+      : null;
+    // Uno por pagar por correo: el anterior se suelta (las reservas, no)
+    if (quote) {
+      await this.charges!.releaseCustomerPending(
+        business.id,
+        dto.email,
+        'order',
+      );
+    }
+
     const order = await this.prisma.$transaction(async (tx) => {
       // El mismo cliente de las reservas, por su correo dentro del negocio
       const customer = await tx.customer.upsert({
@@ -102,8 +132,9 @@ export class PublicOrdersService {
           phone: dto.phone,
         },
       });
-      return tx.order.create({
+      const created = await tx.order.create({
         data: {
+          ...(quote && { status: 'PENDING' as const }),
           notes: dto.notes,
           businessId: business.id,
           customerId: customer.id,
@@ -118,15 +149,37 @@ export class PublicOrdersService {
         },
         select: { id: true, status: true, manageToken: true, createdAt: true },
       });
+      const payment =
+        quote &&
+        (await tx.payment.create({
+          data: {
+            ...quote,
+            expiresAt: new Date(Date.now() + HOLD_MS),
+            productOrderId: created.id,
+            businessId: business.id,
+          },
+        }));
+      return { ...created, paymentId: payment ? payment.id : null };
     });
-    void this.notices.received(order.id);
+    const { paymentId, ...created } = order;
     const lines = products.map((p) => ({
       name: p.name,
       quantity: p.quantity,
       unitPrice: p.price,
     }));
     // Para el comprobante de la página pública (PR 3e)
-    return { ...order, products: lines, total: orderTotal(lines) };
+    const result = { ...created, products: lines, total: orderTotal(lines) };
+    if (quote && paymentId) {
+      // Los avisos salen al pagar (setOrderAnnouncer). Si Mercado Pago falla,
+      // el pedido se cancela y responde 503
+      const checkoutUrl = await this.charges!.start(paymentId);
+      return {
+        ...result,
+        payment: { amount: quote.amount, total: quote.total, checkoutUrl },
+      };
+    }
+    void this.notices.received(order.id);
+    return result;
   }
 
   // Lo que ve el cliente con su enlace: el estado, lo que pidió, dónde

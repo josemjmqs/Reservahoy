@@ -286,8 +286,8 @@ export async function fakeOrder(page: Page, ...replies: PublicOrder[]) {
 
 // La página pública de la demo como la de un negocio que cobra: el abono
 // (`percent`) y, con `orders`, también los pedidos (docs/plan-cobro-pedidos.md,
-// 4d). Hasta la 4e el backend manda `orders: false`. `publicStyle`: para
-// revisar el formulario en cada estilo
+// 4d). La demo no cobra, así que se simula. `publicStyle`: para revisar el
+// formulario en cada estilo
 export async function chargeOrders(
   page: Page,
   {

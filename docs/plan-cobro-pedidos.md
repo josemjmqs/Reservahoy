@@ -1,6 +1,6 @@
 # Cobro de pedidos con Mercado Pago (PR 4 de `docs/plan-productos.md`)
 
-Estado: hechas la 4a-1 (la base), la 4a-2 (`ChargesService` cobra un pedido), la 4a-3 (los avisos de un pedido pagado), la 4b (el panel), la 4c-1 (la página del pedido), la 4c-2 (`/pago` y los correos) y la 4d (el formulario); ningún pedido se cobra todavía. Plan escrito el 18 de diciembre de 2026; el dueño aprobó las decisiones de "Por confirmar" el mismo día.
+Estado: hechas la 4a-1 (la base), la 4a-2 (`ChargesService` cobra un pedido), la 4a-3 (los avisos de un pedido pagado), la 4b (el panel), la 4c-1 (la página del pedido), la 4c-2 (`/pago` y los correos), la 4d (el formulario) y la 4e (encender el cobro), que el dueño revisa y mergea. Plan escrito el 18 de diciembre de 2026; el dueño aprobó las decisiones de "Por confirmar" el mismo día.
 
 Hoy un pedido de solo productos (`/[slug]`, "Hacer pedido") se paga en el local aunque el negocio cobre las reservas en línea. Este PR hace que un negocio que cobra (`depositPercent`, cuenta conectada) cobre también los pedidos, con el mismo abono y las mismas reglas que una reserva (`docs/claude/pagos.md`, `ChargesService`). Es el cambio con más riesgo de los productos: `ChargesService` hoy supone en todas partes que un pago es de una reserva.
 
@@ -65,7 +65,7 @@ No entra:
 
 ## Partes
 
-Como en el PR 2 de los pagos: primero todo lo que un pedido cobrado necesita para atenderse, y al final lo que hace que un cliente pague. Hasta la 4e, ningún pedido se cobra. Son partes chicas a propósito: `ChargesService` atiende pagos reales y cada una se puede revisar y revertir sola.
+Como en el PR 2 de los pagos: primero todo lo que un pedido cobrado necesita para atenderse, y al final lo que hace que un cliente pague. Hasta la 4e, ningún pedido se cobraba. Son partes chicas a propósito: `ChargesService` atiende pagos reales y cada una se puede revisar y revertir sola.
 
 1. **4a-1 (hecha), la base.** La migración: `Payment.productOrderId` (con su `CHECK` `payment_one_owner`: exactamente uno de `bookingId` y `productOrderId`), `bookingId` opcional y `PENDING` en `OrderStatus` (`ORDER_FROM` no entra ni sale de él, y `GET /orders` no lo manda). No cambia nada para nadie: el código que espera una reserva se salta los pagos sin ella (los pagos sin hora de la Agenda, el correo de la cuenta rechazada), y `ChargesService.apply` lanza con uno de pedido, que todavía no se crea. La vista previa de "Borrar negocio" ya cuenta los pagos de pedidos (uno por pagar bloquea; uno pagado sin retirar o sin pedido se debe). Pruebas: `payments/payment-owner.int-spec.ts` (el `CHECK` y el borrado en cascada con el pedido), `deletion-preview.int-spec.ts`, `business-deletion.int-spec.ts`, `order-status.spec.ts` y la Agenda en `charges.service.int-spec.ts`.
 2. **4a-2 (hecha), cobrar un pedido en `ChargesService`.** Lo que hace andar un pago de pedido de punta a punta, sin avisos todavía:
@@ -103,17 +103,17 @@ Como en el PR 2 de los pagos: primero todo lo que un pedido cobrado necesita par
 
    e2e de `/pago` con un pedido en `payment-return.spec.ts` (también la fila a 280 px) y en cada estado en `mobile-viewports.spec.ts`.
 7. **4d (hecha), el formulario.**
-   - `GET /public/:slug` suma `deposit.orders`: si el negocio cobra también los pedidos. Lo decide `ORDERS_CHARGED` (`orders/order-status.ts`), que vale `false` hasta la 4e. Así la página nunca ofrece pagar un pedido que el backend no va a cobrar, aunque el frontend se despliegue antes que el backend.
+   - `GET /public/:slug` suma `deposit.orders`: si el negocio cobra también los pedidos. Lo decide `ORDERS_CHARGED` (`orders/order-status.ts`), que valió `false` hasta la 4e. Así la página nunca ofrece pagar un pedido que el backend no va a cobrar, aunque el frontend se despliegue antes que el backend.
    - Con `deposit.orders`, el formulario de "Hacer pedido" muestra el total, "Ahora, con Mercado Pago" y "Al retirar" (`depositFor` sobre los productos; "Es el pago mínimo de Mercado Pago." si subió a $1.000), la política y "Pagar $X y pedir", con el plazo para pagar. Si la respuesta trae `payment.checkoutUrl`, guarda el pedido para `/pago` (`kind: "order"`) y sigue a Mercado Pago; si no, el comprobante de siempre ("Se paga: Al retirar").
-   - Sin `deposit.orders` (todo negocio hasta la 4e, también los que cobran las reservas), el formulario queda igual.
+   - Sin `deposit.orders` (todo negocio hasta la 4e, también los que cobraban las reservas), el formulario queda igual.
 
    e2e en `order-charge-form.spec.ts` con `deposit.orders` y la respuesta simulados (`chargeOrders` de `payment-states.ts`), y el formulario en los tres estilos en `mobile-viewports.spec.ts`.
-8. **4e, encender el cobro.**
-   - `PublicOrdersService.create` cobra y `ORDERS_CHARGED` pasa a `true` (la página pública empieza a ofrecer el pago).
-   - `/terminos#pagos` pasa de "Pagos al reservar" a "Pagos al reservar y al pedir"; `/privacidad`, si hace falta, y su fecha.
-   - Un correo a los negocios que cobran, si se decide que hace falta avisar.
+8. **4e (hecha), encender el cobro.** Se abre sin merge automático: el dueño revisa los textos legales y la mergea.
+   - `PublicOrdersService.create` cobra y `ORDERS_CHARGED` pasa a `true` (la página pública empieza a ofrecer el pago). En un negocio que cobra, `ChargesService.quote` sobre los productos (`bookingAmounts([], products)`): con cobro, suelta antes el pedido por pagar del mismo cliente (`releaseCustomerPending(…, 'order')`), crea el pedido `PENDING` con su `Payment` (vence a los `HOLD_MS`) en la misma transacción, y después la order (`start`); responde `payment` (`amount`, `total`, `checkoutUrl`) y no avisa a nadie hasta el pago. Si Mercado Pago no responde, el pedido se cancela y responde 503 (como una reserva). Menos de $1.000 o sin porcentaje: nace `NEW` y se paga al retirar, como antes. Si el negocio cobra pero falta `ChargesService` (no debería pasar), 503 en vez de un pedido sin cobrar.
+   - `/terminos#pagos` pasa de "Pagos al reservar" a "Pagos al reservar y al pedir": el mismo porcentaje al pedir, cancelar un pedido pagado no lo devuelve, el acceso a Mercado Pago sirve para el cobro de cada reserva o pedido, sin respuesta de Mercado Pago el pedido no se crea, y si el cliente cancela un pedido antes de pagarlo y el pago llega igual, el negocio lo devuelve. "Reservas y pedidos" dice que un pedido se paga al retirar salvo que el negocio cobre al pedir, con un enlace a esa sección. `/privacidad` nombra los pedidos en los pagos, en para qué se usan, en Mercado Pago, en lo que guarda el navegador al pagar y en lo que se conserva al desconectar. La fecha de las dos ya era el 18 de diciembre de 2026.
+   - El correo a los negocios que cobran queda como pregunta abierta (abajo): no se envía nada en este PR.
 
-   e2e en `payments-charge.spec.ts`: un pedido pagado contra el Mercado Pago simulado, de la página pública a `/pago` y al panel.
+   Pruebas: `orders/order-charges.int-spec.ts` ("pedir en un negocio que cobra": nace por pagar y avisa solo al pagar, volver a pedir suelta el anterior, Mercado Pago caído, menos de $1.000 y sin porcentaje); e2e en `payments-charge.spec.ts`: un pedido pagado contra el Mercado Pago simulado, de la página pública (volver sin pagar, que el negocio no lo ve) a `/pago`, `/pedido/[token]` y Pedidos; `legal-links.spec.ts` (la sección y su enlace).
 
 Cada parte se mergea sola y en este orden. Después de 4d y antes de 4e, el frontend ya sabe mostrar un pedido cobrado, así que encender el cobro no deja a ningún cliente con un pedido por pagar sin cómo pagarlo. Las decisiones de arriba están aprobadas.
 

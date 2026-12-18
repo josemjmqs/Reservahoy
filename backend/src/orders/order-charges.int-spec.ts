@@ -23,9 +23,9 @@ import { PublicOrdersService } from './public-orders.service';
 import { recordedOrderNotices } from './testing';
 
 // El cobro de un pedido de productos contra PostgreSQL, con Mercado Pago
-// simulado (docs/plan-cobro-pedidos.md, 4a-2). Todavía ningún pedido nace por
-// pagar desde la página pública (4e): aquí se crean con Prisma y su order con
-// ChargesService.start
+// simulado (docs/plan-cobro-pedidos.md). La mayoría crea el pedido por pagar
+// con Prisma y su order con ChargesService.start (pendingOrder); "pedir en un
+// negocio que cobra" pasa por PublicOrdersService.create (4e)
 const prisma = new PrismaClient();
 const db = prisma as unknown as PrismaService;
 const key = randomBytes(32);
@@ -99,7 +99,7 @@ const connect = () =>
     },
   });
 
-// Un pedido por pagar, como lo dejará PublicOrdersService.create en la 4e:
+// Un pedido por pagar, como lo deja PublicOrdersService.create:
 // 2 × $5.000 con abono del 30%
 async function pendingOrder(email = `order-charge-${n++}-${run}@test.local`) {
   const customer = await prisma.customer.upsert({
@@ -238,6 +238,110 @@ describe('cobrar un pedido', () => {
     expect(order.closedAt).not.toBeNull();
     expect(order.payment?.status).toBe('EXPIRED');
     expect(calls).toHaveLength(0);
+  });
+});
+
+// Pedir desde la página pública en un negocio que cobra (4e):
+// PublicOrdersService.create con el cobro encendido (ORDERS_CHARGED)
+describe('pedir en un negocio que cobra', () => {
+  const dto = (email: string, quantity = 2) => ({
+    products: [{ productId, quantity }],
+    name: 'Clienta Pérez',
+    email,
+  });
+  const mail = (k: string) => `pedir-${k}-${run}@test.local`;
+
+  it('nace por pagar, con el abono y la página de pago; avisa recién al pagar', async () => {
+    const created = await publicOrders.create(
+      `int-order-charge-${run}`,
+      dto(mail('paga')),
+    );
+    expect(created.status).toBe('PENDING');
+    expect(created).toMatchObject({
+      total: 10000,
+      payment: { amount: 3000, total: 10000 },
+    });
+    expect(created.payment!.checkoutUrl).toMatch(
+      /^https:\/\/mp\.test\/checkout\//,
+    );
+    const payment = await prisma.payment.findUniqueOrThrow({
+      where: { productOrderId: created.id },
+    });
+    expect(payment).toMatchObject({
+      status: 'PENDING',
+      amount: 3000,
+      total: 10000,
+      policyText: 'Se devuelve si no se preparó.',
+    });
+    expect(mp.created.at(-1)).toMatchObject({
+      items: [{ title: 'Pedido en Almacén Luna', unit_price: '3000' }],
+    });
+    // El negocio no se entera hasta que se paga
+    expect(calls).toEqual([]);
+
+    await pay(payment.id);
+    await publicOrders.syncPayment(created.manageToken);
+    expect((await orderRow(created.id)).status).toBe('NEW');
+    expect(announced()).toEqual([['received', created.id]]);
+  });
+
+  it('pedir de nuevo suelta el pedido anterior por pagar', async () => {
+    const email = mail('de-nuevo');
+    const first = await publicOrders.create(
+      `int-order-charge-${run}`,
+      dto(email),
+    );
+    const second = await publicOrders.create(
+      `int-order-charge-${run}`,
+      dto(email, 1),
+    );
+    expect((await orderRow(first.id)).status).toBe('CANCELLED');
+    expect((await orderRow(second.id)).status).toBe('PENDING');
+    expect(calls).toEqual([]);
+  });
+
+  it('si Mercado Pago no responde, responde 503 y el pedido queda cancelado, sin avisos', async () => {
+    mp.down = true;
+    const email = mail('caido');
+    await expect(
+      publicOrders.create(`int-order-charge-${run}`, dto(email)),
+    ).rejects.toThrow(ServiceUnavailableException);
+    const order = await prisma.order.findFirstOrThrow({
+      where: { businessId, customer: { email } },
+    });
+    expect(order.status).toBe('CANCELLED');
+    expect(calls).toEqual([]);
+  });
+
+  it('un pedido de menos de $1.000 se paga al retirar, como siempre', async () => {
+    const cheap = await prisma.product.create({
+      data: { businessId, name: 'Chicle', price: 500 },
+    });
+    const created = await publicOrders.create(`int-order-charge-${run}`, {
+      products: [{ productId: cheap.id, quantity: 1 }],
+      name: 'Clienta Pérez',
+      email: mail('barato'),
+    });
+    expect(created.status).toBe('NEW');
+    expect(created).not.toHaveProperty('payment');
+    expect(
+      await prisma.payment.count({ where: { productOrderId: created.id } }),
+    ).toBe(0);
+    await until(() => announced().length > 0);
+    expect(announced()).toEqual([['received', created.id]]);
+  });
+
+  it('sin cobro (sin porcentaje), se paga al retirar', async () => {
+    await prisma.business.update({
+      where: { id: businessId },
+      data: { depositPercent: null },
+    });
+    const created = await publicOrders.create(
+      `int-order-charge-${run}`,
+      dto(mail('sin-cobro')),
+    );
+    expect(created.status).toBe('NEW');
+    expect(created).not.toHaveProperty('payment');
   });
 });
 
