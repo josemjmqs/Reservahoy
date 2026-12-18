@@ -13,7 +13,7 @@ export const metadata = { title: 'Términos de uso' };
 
 export default function TermsPage() {
   return (
-    <LegalPage title="Términos de uso" updated="17 de diciembre de 2026">
+    <LegalPage title="Términos de uso" updated="18 de diciembre de 2026">
       <p>
         Reservahoy es operado por {OPERATOR_NAME}, persona natural (en estos
         términos, &quot;Reservahoy&quot;). Al usar Reservahoy aceptas estos

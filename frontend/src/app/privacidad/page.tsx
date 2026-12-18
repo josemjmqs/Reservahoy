@@ -7,7 +7,7 @@ export const metadata = { title: 'Política de privacidad' };
 export default function PrivacyPage() {
   const contact = <a href={`mailto:${CONTACT_EMAIL}`}>{CONTACT_EMAIL}</a>;
   return (
-    <LegalPage title="Política de privacidad" updated="17 de diciembre de 2026">
+    <LegalPage title="Política de privacidad" updated="18 de diciembre de 2026">
       <p>
         Reservahoy es una plataforma que permite a negocios recibir reservas
         online. Esta política explica qué datos personales se tratan, para qué,
