@@ -125,7 +125,7 @@ Rutas nuevas del frontend: `/pedido/[token]` (y `pedido` en `RESERVED_SLUGS`; ta
 
 ## Privacidad y términos
 
-Se guarda un dato nuevo de los clientes: qué productos suman a una reserva (desde el PR 2e) y qué piden (PR 3). Por la regla de `CLAUDE.md`, se actualizan `/privacidad` y `/terminos` y su fecha en el PR 2e, y de nuevo en el PR 3 si los pedidos cambian lo que dicen: el negocio sigue siendo el responsable y Reservahoy el encargado. No hay proveedor nuevo. En el PR 4, el cobro de pedidos entra en "Pagos al reservar" (`/terminos#pagos`).
+Se guarda un dato nuevo de los clientes: qué productos suman a una reserva (desde el PR 2e) y qué piden (PR 3). Por la regla de `CLAUDE.md`, se actualizan `/privacidad` y `/terminos` y su fecha en el PR 2e, y de nuevo en el PR 3 si los pedidos cambian lo que dicen: el negocio sigue siendo el responsable y Reservahoy el encargado. No hay proveedor nuevo. En el PR 4 (4e), el cobro de pedidos entra en "Pagos al reservar y al pedir" (`/terminos#pagos`).
 
 ## Cobro de pedidos (PR 4)
 
@@ -200,7 +200,7 @@ El plan detallado, con sus partes y lo que falta decidir, está en `docs/plan-co
      - privacidad y términos con su fecha, porque se empiezan a guardar los pedidos.
 
      En una demo el pedido se prueba entero y no se guarda (403), como una reserva. Va con el skill, en los tres estilos y desde 280 px. e2e en `product-order.spec.ts` (un pedido de solo productos que después se ve en el panel) y las pantallas en `mobile-viewports.spec.ts`.
-4. **Cobro de pedidos** con Mercado Pago, en ocho partes (4a-1 a 4e; hechas de la 4a-1 a la 4d): `docs/plan-cobro-pedidos.md`.
+4. **Cobro de pedidos** con Mercado Pago, en ocho partes (4a-1 a 4e, todas hechas; la 4e la mergea el dueño): `docs/plan-cobro-pedidos.md`.
 
 Cada PR se puede desplegar solo: el panel manda campos nuevos solo si hacen falta, para que un backend anterior no los rechace durante el despliegue.
 
