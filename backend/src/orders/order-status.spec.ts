@@ -1,5 +1,16 @@
 import { OrderStatus } from '@prisma/client';
-import { canMoveOrder, OPEN_ORDER, orderMoveError } from './order-status';
+import 'reflect-metadata';
+import { plainToInstance } from 'class-transformer';
+import { validate } from 'class-validator';
+import { ListOrdersDto } from './dto/list-orders.dto';
+import { UpdateOrderStatusDto } from './dto/update-order-status.dto';
+import {
+  canMoveOrder,
+  CUSTOMER_CANCELLABLE_ORDER,
+  OPEN_ORDER,
+  orderMoveError,
+  PANEL_ORDER_STATUSES,
+} from './order-status';
 
 const ALL = Object.values(OrderStatus);
 
@@ -36,6 +47,22 @@ describe('cambios de estado de un pedido', () => {
     expect(orderMoveError('PENDING', 'READY')).toBe(
       'El pedido está por pagar: no se puede marcar como listo para retirar',
     );
+  });
+
+  it('el panel no pide ni pone por pagar (400)', async () => {
+    expect([...PANEL_ORDER_STATUSES].sort()).toEqual(
+      ALL.filter((s) => s !== 'PENDING').sort(),
+    );
+    const errors = async (cls: typeof ListOrdersDto, status: string) =>
+      (await validate(plainToInstance(cls, { status }))).length;
+    expect(await errors(ListOrdersDto, 'PENDING')).toBe(1);
+    expect(await errors(ListOrdersDto, 'CANCELLED')).toBe(0);
+    expect(await errors(UpdateOrderStatusDto, 'PENDING')).toBe(1);
+    expect(await errors(UpdateOrderStatusDto, 'READY')).toBe(0);
+  });
+
+  it('el cliente cancela con su enlace uno por pagar o recibido', () => {
+    expect([...CUSTOMER_CANCELLABLE_ORDER].sort()).toEqual(['NEW', 'PENDING']);
   });
 
   it('los abiertos son los que puede mover el negocio', () => {

@@ -1,0 +1,435 @@
+import { ConflictException, ServiceUnavailableException } from '@nestjs/common';
+import type { ConfigService } from '@nestjs/config';
+import { PrismaClient } from '@prisma/client';
+import { randomBytes } from 'crypto';
+import { AvailabilityService } from '../availability/availability.service';
+import { ChargesService, HOLD_MS } from '../bookings/charges.service';
+import { deleteBusiness } from '../business/business-deletion';
+import { CustomersService } from '../customers/customers.service';
+import { BusinessExportService } from '../export/business-export.service';
+import type { NotificationsService } from '../notifications/notifications.service';
+import { PaymentsService } from '../payments/payments.service';
+import { fakeMercadoPago, SELLER } from '../payments/testing';
+import { encryptToken } from '../payments/token-cipher';
+import type { PrismaService } from '../prisma/prisma.service';
+import type { StorageService } from '../storage/storage.service';
+import { OrdersService } from './orders.service';
+import { PublicOrdersService } from './public-orders.service';
+import { recordedOrderNotices } from './testing';
+
+// El cobro de un pedido de productos contra PostgreSQL, con Mercado Pago
+// simulado (docs/plan-cobro-pedidos.md, 4a-2). Todavía ningún pedido nace por
+// pagar desde la página pública (4e): aquí se crean con Prisma y su order con
+// ChargesService.start
+const prisma = new PrismaClient();
+const db = prisma as unknown as PrismaService;
+const key = randomBytes(32);
+const ENV: Record<string, string> = {
+  MP_CLIENT_ID: '123',
+  MP_CLIENT_SECRET: 'secreto',
+  PAYMENTS_ENC_KEY: key.toString('base64'),
+  FRONTEND_URL: 'https://reservahoy.cl',
+  MP_WEBHOOK_SECRET: 'secreto-avisos',
+};
+const config = { get: (k: string) => ENV[k] } as unknown as ConfigService;
+const notifications = {
+  paymentAccountDisconnected: () => Promise.resolve(),
+} as unknown as NotificationsService;
+
+const run = Date.now().toString(36);
+const { mp, http } = fakeMercadoPago(run);
+const payments = new PaymentsService(db, notifications, config);
+payments.http = http;
+const charges = new ChargesService(db, payments, notifications, config);
+const { notices, calls } = recordedOrderNotices();
+const storage = { urlFor: () => null } as unknown as StorageService;
+// Registra el aviso del pedido pagado en ChargesService
+const publicOrders = new PublicOrdersService(
+  db,
+  new AvailabilityService(db, storage),
+  notices,
+  charges,
+);
+const panelOrders = new OrdersService(db, notices);
+const exports = new BusinessExportService(db);
+const customers = new CustomersService(db);
+
+let businessId: string;
+let ownerUserId: string;
+let productId: string;
+let n = 0;
+
+const connect = () =>
+  prisma.paymentAccount.upsert({
+    where: { businessId },
+    create: {
+      businessId,
+      mpUserId: SELLER,
+      accessToken: encryptToken(key, 'access'),
+      refreshToken: encryptToken(key, 'refresh'),
+      expiresAt: new Date(Date.now() + 100 * 24 * 3600 * 1000),
+    },
+    update: {
+      accessToken: encryptToken(key, 'access'),
+      refreshToken: encryptToken(key, 'refresh'),
+      disconnectedAt: null,
+    },
+  });
+
+// Un pedido por pagar, como lo dejará PublicOrdersService.create en la 4e:
+// 2 × $5.000 con abono del 30%
+async function pendingOrder(email = `order-charge-${n++}-${run}@test.local`) {
+  const customer = await prisma.customer.upsert({
+    where: { businessId_email: { businessId, email } },
+    update: {},
+    create: { businessId, email, name: 'Clienta Pérez', phone: '+56911112222' },
+  });
+  const order = await prisma.order.create({
+    data: {
+      businessId,
+      customerId: customer.id,
+      status: 'PENDING',
+      items: {
+        create: { productId, position: 0, quantity: 2, unitPrice: 5000 },
+      },
+    },
+  });
+  const payment = await prisma.payment.create({
+    data: {
+      businessId,
+      productOrderId: order.id,
+      amount: 3000,
+      total: 10000,
+      policyText: 'Se devuelve si no se preparó.',
+      expiresAt: new Date(Date.now() + HOLD_MS),
+    },
+  });
+  const checkoutUrl = await charges.start(payment.id);
+  return { order, payment, checkoutUrl, customer };
+}
+const orderRow = (id: string) =>
+  prisma.order.findUniqueOrThrow({ where: { id } });
+const paymentRow = (id: string) =>
+  prisma.payment.findUniqueOrThrow({ where: { id } });
+const mpOrder = async (paymentId: string) =>
+  mp.orders.get((await paymentRow(paymentId)).orderId!)!;
+const pay = async (paymentId: string) => {
+  (await mpOrder(paymentId)).status = 'processed';
+};
+const announced = () => calls.filter(([kind]) => kind === 'received');
+
+beforeAll(async () => {
+  businessId = (
+    await prisma.business.create({
+      data: { name: 'Almacén Luna', slug: `int-order-charge-${run}` },
+    })
+  ).id;
+  ownerUserId = (
+    await prisma.user.create({
+      data: {
+        email: `order-charge-owner-${run}@test.local`,
+        name: 'Dueña',
+        password: 'x',
+        emailVerifiedAt: new Date(),
+      },
+    })
+  ).id;
+  await prisma.member.create({
+    data: {
+      role: 'OWNER',
+      displayName: 'Ana',
+      businessId,
+      userId: ownerUserId,
+    },
+  });
+  productId = (
+    await prisma.product.create({
+      data: { businessId, name: 'Pan amasado', price: 5000 },
+    })
+  ).id;
+});
+
+beforeEach(async () => {
+  calls.length = 0;
+  mp.created.length = 0;
+  mp.down = false;
+  mp.unauthorized = false;
+  mp.onCancel = null;
+  await connect();
+  await prisma.business.update({
+    where: { id: businessId },
+    data: {
+      depositPercent: 30,
+      paymentPolicy: 'Se devuelve si no se preparó.',
+    },
+  });
+});
+
+afterAll(async () => {
+  charges.onModuleDestroy();
+  await deleteBusiness(prisma, businessId);
+  await prisma.user.deleteMany({ where: { id: ownerUserId } });
+  await prisma.$disconnect();
+});
+
+describe('cobrar un pedido', () => {
+  it('a Mercado Pago van solo el monto y "Pedido en {negocio}"', async () => {
+    const { payment, order, checkoutUrl } = await pendingOrder();
+    expect(checkoutUrl).toMatch(/^https:\/\/mp\.test\/checkout\//);
+    expect(mp.created.at(-1)).toMatchObject({
+      total_amount: '3000',
+      external_reference: payment.id,
+      items: [{ title: 'Pedido en Almacén Luna', unit_price: '3000' }],
+    });
+    const sent = JSON.stringify(mp.created.at(-1));
+    expect(sent).not.toContain('Pérez');
+    expect(sent).not.toContain('@test.local');
+    expect(sent).not.toContain('Pan amasado');
+    expect(sent).not.toContain(order.manageToken);
+  });
+
+  it('al pagar queda recibido y avisa como pedido nuevo una sola vez', async () => {
+    const { payment, order } = await pendingOrder();
+    expect(await charges.sync(payment.id)).toBe('PENDING');
+    expect(announced()).toHaveLength(0);
+
+    await pay(payment.id);
+    expect(await charges.sync(payment.id)).toBe('APPROVED');
+    // El aviso de Mercado Pago repetido no vuelve a avisar
+    expect(await charges.sync(payment.id)).toBe('APPROVED');
+    expect((await orderRow(order.id)).status).toBe('NEW');
+    expect(announced()).toEqual([['received', order.id]]);
+    expect((await paymentRow(payment.id)).paidAt).not.toBeNull();
+  });
+
+  it('si Mercado Pago no responde al crear la order, el pedido se cancela (503)', async () => {
+    mp.down = true;
+    await expect(pendingOrder()).rejects.toThrow(ServiceUnavailableException);
+    const order = await prisma.order.findFirstOrThrow({
+      where: { businessId },
+      orderBy: { createdAt: 'desc' },
+      include: { payment: true },
+    });
+    expect(order.status).toBe('CANCELLED');
+    expect(order.closedAt).not.toBeNull();
+    expect(order.payment?.status).toBe('EXPIRED');
+    expect(calls).toHaveLength(0);
+  });
+});
+
+describe('vencimiento', () => {
+  it('sin pagar: cancela la order y el pedido, sin avisos', async () => {
+    const { payment, order } = await pendingOrder();
+    await charges.expire(payment.id);
+    expect((await mpOrder(payment.id)).status).toBe('canceled');
+    expect((await paymentRow(payment.id)).status).toBe('EXPIRED');
+    const row = await orderRow(order.id);
+    expect(row.status).toBe('CANCELLED');
+    expect(row.closedAt).not.toBeNull();
+    expect(calls).toHaveLength(0);
+  });
+
+  it('si se pagó a último minuto, queda recibido en vez de cancelarse', async () => {
+    const { payment, order } = await pendingOrder();
+    await pay(payment.id);
+    await charges.expire(payment.id);
+    expect((await paymentRow(payment.id)).status).toBe('APPROVED');
+    expect((await orderRow(order.id)).status).toBe('NEW');
+    expect(announced()).toEqual([['received', order.id]]);
+  });
+
+  it('un pago que llega después de vencer recupera el pedido y avisa una vez', async () => {
+    const { payment, order } = await pendingOrder();
+    await charges.expire(payment.id);
+    // Mercado Pago acreditó un pago hecho justo antes de anular la order
+    (await mpOrder(payment.id)).status = 'processed';
+    expect(await charges.sync(payment.id)).toBe('APPROVED');
+    expect(await charges.sync(payment.id)).toBe('APPROVED');
+    const row = await orderRow(order.id);
+    expect(row.status).toBe('NEW');
+    expect(row.closedAt).toBeNull();
+    expect(announced()).toEqual([['received', order.id]]);
+  });
+
+  it('al arrancar retoma los pedidos por pagar y vence los atrasados', async () => {
+    const { payment, order } = await pendingOrder();
+    await prisma.payment.update({
+      where: { id: payment.id },
+      data: { expiresAt: new Date(Date.now() - 1000) },
+    });
+    await charges.resume();
+    for (let i = 0; i < 100; i++) {
+      if ((await paymentRow(payment.id)).status !== 'PENDING') break;
+      await new Promise((r) => setTimeout(r, 20));
+    }
+    expect((await paymentRow(payment.id)).status).toBe('EXPIRED');
+    expect((await orderRow(order.id)).status).toBe('CANCELLED');
+  });
+});
+
+describe('cancelar un pedido por pagar con el enlace', () => {
+  it('primero la order, sin avisos; un pago que llegue después queda sin pedido', async () => {
+    const { payment, order } = await pendingOrder();
+    await expect(publicOrders.cancel(order.manageToken)).resolves.toEqual({
+      status: 'CANCELLED',
+    });
+    expect((await mpOrder(payment.id)).status).toBe('canceled');
+    expect((await paymentRow(payment.id)).status).toBe('CANCELLED');
+    expect((await orderRow(order.id)).status).toBe('CANCELLED');
+    expect(calls).toHaveLength(0);
+
+    (await mpOrder(payment.id)).status = 'processed';
+    expect(await charges.sync(payment.id)).toBe('UNMATCHED');
+    expect((await orderRow(order.id)).status).toBe('CANCELLED');
+    expect(announced()).toHaveLength(0);
+  });
+
+  it('si se paga justo al cancelar, queda pagado y se cancela como recibido', async () => {
+    const { payment, order } = await pendingOrder();
+    mp.onCancel = (o) => {
+      o.status = 'processed';
+    };
+    await publicOrders.cancel(order.manageToken);
+    expect((await paymentRow(payment.id)).status).toBe('APPROVED');
+    expect((await orderRow(order.id)).status).toBe('CANCELLED');
+    // Lo vio al pagarse: el aviso de nuevo y el de cancelado
+    expect(calls).toEqual([
+      ['received', order.id],
+      ['cancelledByCustomer', order.manageToken],
+    ]);
+  });
+
+  it('si Mercado Pago no responde, lo cancela igual (la order vence sola)', async () => {
+    const { payment, order } = await pendingOrder();
+    mp.down = true;
+    await publicOrders.cancel(order.manageToken);
+    expect((await paymentRow(payment.id)).status).toBe('CANCELLED');
+    expect((await orderRow(order.id)).status).toBe('CANCELLED');
+  });
+});
+
+describe('uno por pagar por cliente', () => {
+  it('pedir de nuevo suelta el pedido anterior por pagar', async () => {
+    const first = await pendingOrder();
+    const email = first.customer.email;
+    await charges.releaseCustomerPending(businessId, email, 'order');
+    expect((await mpOrder(first.payment.id)).status).toBe('canceled');
+    expect((await paymentRow(first.payment.id)).status).toBe('CANCELLED');
+    expect((await orderRow(first.order.id)).status).toBe('CANCELLED');
+  });
+
+  it('soltar las reservas por pagar no toca un pedido', async () => {
+    const { payment, order, customer } = await pendingOrder();
+    await charges.releaseCustomerPending(businessId, customer.email);
+    expect((await paymentRow(payment.id)).status).toBe('PENDING');
+    expect((await orderRow(order.id)).status).toBe('PENDING');
+    await charges.expire(payment.id);
+  });
+});
+
+describe('la cuenta de Mercado Pago', () => {
+  it('desconectar anula la order de un pedido por pagar y lo cancela', async () => {
+    const { payment, order } = await pendingOrder();
+    await payments.disconnect(ownerUserId);
+    expect((await mpOrder(payment.id)).status).toBe('canceled');
+    expect((await paymentRow(payment.id)).status).toBe('EXPIRED');
+    expect((await orderRow(order.id)).status).toBe('CANCELLED');
+  });
+
+  it('al reconectar, un pago que llegó mientras no había token recupera el pedido', async () => {
+    const { payment, order } = await pendingOrder();
+    // Mercado Pago rechaza el token: el pedido vence sin poder revisarlo
+    mp.unauthorized = true;
+    await charges.sync(payment.id);
+    const { disconnectedAt } = await prisma.paymentAccount.findUniqueOrThrow({
+      where: { businessId },
+    });
+    expect(disconnectedAt).not.toBeNull();
+    await charges.expire(payment.id);
+    expect((await orderRow(order.id)).status).toBe('CANCELLED');
+
+    mp.unauthorized = false;
+    (await mpOrder(payment.id)).status = 'processed';
+    await connect();
+    await charges.recheckSince(businessId, disconnectedAt!);
+    expect((await paymentRow(payment.id)).status).toBe('APPROVED');
+    expect((await orderRow(order.id)).status).toBe('NEW');
+    expect(announced()).toEqual([['received', order.id]]);
+  });
+});
+
+describe('devoluciones y contracargos', () => {
+  it('devuelto entero queda REFUNDED y el pedido no cambia', async () => {
+    const { payment, order } = await pendingOrder();
+    await pay(payment.id);
+    await charges.sync(payment.id);
+    (await mpOrder(payment.id)).status = 'refunded';
+    expect(await charges.sync(payment.id)).toBe('REFUNDED');
+    expect((await paymentRow(payment.id)).refundedAmount).toBe(3000);
+    expect((await orderRow(order.id)).status).toBe('NEW');
+  });
+
+  it('un contracargo queda CHARGED_BACK', async () => {
+    const { payment } = await pendingOrder();
+    await pay(payment.id);
+    await charges.sync(payment.id);
+    (await mpOrder(payment.id)).status = 'charged_back';
+    expect(await charges.sync(payment.id)).toBe('CHARGED_BACK');
+  });
+});
+
+describe('lo que no se pagó no está para el negocio', () => {
+  it('ni en la lista de pedidos, ni en la de cancelados, ni en la planilla', async () => {
+    const unpaid = await pendingOrder();
+    const expired = await pendingOrder();
+    await charges.expire(expired.payment.id);
+    const paidCancelled = await pendingOrder();
+    await pay(paidCancelled.payment.id);
+    await charges.sync(paidCancelled.payment.id);
+    await publicOrders.cancel(paidCancelled.order.manageToken);
+    // Uno de antes del cobro, sin pago: se ve como siempre
+    const plain = await prisma.order.create({
+      data: {
+        businessId,
+        customerId: unpaid.customer.id,
+        status: 'CANCELLED',
+        closedAt: new Date(),
+      },
+    });
+
+    const open = await panelOrders.list(ownerUserId);
+    expect(open.map((o) => o.id)).not.toContain(unpaid.order.id);
+    const cancelled = (await panelOrders.list(ownerUserId, 'CANCELLED')).map(
+      (o) => o.id,
+    );
+    expect(cancelled).toContain(paidCancelled.order.id);
+    expect(cancelled).toContain(plain.id);
+    expect(cancelled).not.toContain(expired.order.id);
+    expect(cancelled).not.toContain(unpaid.order.id);
+
+    const { csv } = await exports.orders(ownerUserId);
+    const rows = csv.trim().split('\n');
+    // El pagado y cancelado y el de antes del cobro; los otros dos no
+    const before = await prisma.order.count({
+      where: {
+        businessId,
+        OR: [{ payment: null }, { payment: { paidAt: { not: null } } }],
+      },
+    });
+    expect(rows).toHaveLength(before + 1);
+    await charges.expire(unpaid.payment.id);
+  });
+
+  it('borrar a un cliente con un pedido por pagar responde 409', async () => {
+    const { payment, customer } = await pendingOrder();
+    await expect(customers.erase(ownerUserId, customer.id)).rejects.toThrow(
+      new ConflictException(
+        'Tiene un pedido pagándose en Mercado Pago: vuelve a intentarlo en 20 minutos',
+      ),
+    );
+    await charges.expire(payment.id);
+    await expect(
+      customers.erase(ownerUserId, customer.id),
+    ).resolves.toBeDefined();
+  });
+});
