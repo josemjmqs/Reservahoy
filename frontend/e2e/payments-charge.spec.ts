@@ -145,6 +145,8 @@ test("un negocio que cobra: el cliente paga en Mercado Pago y la reserva se conf
   expect((await (await anon.get(`/public/${slug}`)).json()).deposit).toEqual({
     percent: 30,
     policy: "Se devuelve avisando 24 h antes.",
+    // Los pedidos todavía se pagan al retirar (docs/plan-cobro-pedidos.md, 4e)
+    orders: false,
   });
 
   // El cliente reserva: queda por pagar, con la página de pago del simulador
