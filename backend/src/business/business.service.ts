@@ -25,6 +25,7 @@ const SELECT = {
   logoFullKey: true,
   depositPercent: true,
   paymentPolicy: true,
+  cancelNoticeMinutes: true,
 } as const;
 
 // Datos del negocio que ven los clientes (página pública y correos)
@@ -83,6 +84,9 @@ export class BusinessService {
           }),
           ...(dto.paymentPolicy !== undefined && {
             paymentPolicy: dto.paymentPolicy,
+          }),
+          ...(dto.cancelNoticeMinutes !== undefined && {
+            cancelNoticeMinutes: dto.cancelNoticeMinutes,
           }),
         },
         select: SELECT,

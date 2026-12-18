@@ -60,3 +60,10 @@ export function cancelNoticeText(minutes: number | null): string {
   }
   return `hasta ${minutes} minutos antes`;
 }
+
+// Cómo se ve cada opción en Ajustes
+export function cancelNoticeLabel(minutes: number | null): string {
+  if (minutes === null) return "No pueden: solo hablando con el negocio";
+  const text = cancelNoticeText(minutes);
+  return text.charAt(0).toUpperCase() + text.slice(1);
+}

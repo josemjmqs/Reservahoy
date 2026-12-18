@@ -74,6 +74,10 @@ export interface PublicBusiness {
   // política que acepta el cliente; null si no. Opcional mientras responda un
   // backend anterior (docs/plan-pagos.md, 2b)
   deposit?: { percent: number; policy: string } | null;
+  // Hasta cuántos minutos antes se cancela con el enlace (0, hasta que
+  // empieza; null, solo hablando con el negocio; docs/plan-cancelacion.md).
+  // Sin el campo (un backend anterior), el formulario no dice nada
+  cancelNoticeMinutes?: number | null;
   services: Omit<Service, "active">[];
   // Los productos activos, en su orden (docs/plan-productos.md, 2a), que el
   // cliente suma a su reserva (2e). Opcional mientras responda un backend
@@ -319,6 +323,10 @@ export interface BusinessInfo {
   // Pago al reservar; sin los campos (backend anterior), en el local
   depositPercent?: number | null;
   paymentPolicy?: string | null;
+  // Hasta cuántos minutos antes el cliente cancela con su enlace (0, hasta que
+  // empieza; null, solo hablando con el negocio). Sin el campo, un backend
+  // anterior
+  cancelNoticeMinutes?: number | null;
 }
 
 // GET /payments/account: la cuenta de Mercado Pago del negocio (solo un dueño)

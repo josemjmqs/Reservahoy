@@ -118,6 +118,27 @@ describe('AvailabilityService.getBusiness (página pública)', () => {
     }
   });
 
+  // El formulario dice hasta cuándo se puede cancelar (docs/plan-cancelacion.md)
+  it('trae el plazo para cancelar con el enlace', async () => {
+    expect((await availability.getBusiness(slug)).cancelNoticeMinutes).toBe(
+      120,
+    );
+    await prisma.business.update({
+      where: { slug },
+      data: { cancelNoticeMinutes: null },
+    });
+    try {
+      expect(
+        (await availability.getBusiness(slug)).cancelNoticeMinutes,
+      ).toBeNull();
+    } finally {
+      await prisma.business.update({
+        where: { slug },
+        data: { cancelNoticeMinutes: 120 },
+      });
+    }
+  });
+
   it('en canchas no muestra la duración total que quedó de otro rubro', async () => {
     const extra = await prisma.service.create({
       data: {
@@ -229,6 +250,7 @@ describe('AvailabilityService.getBusiness (página pública)', () => {
         'acceptsBookings',
         'address',
         'brandColor',
+        'cancelNoticeMinutes',
         'closedDays',
         'demo',
         'deposit',

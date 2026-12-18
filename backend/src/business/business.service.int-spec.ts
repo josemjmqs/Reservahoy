@@ -115,6 +115,7 @@ describe('BusinessService', () => {
       kind: 'OTHER',
       depositPercent: null,
       paymentPolicy: null,
+      cancelNoticeMinutes: 120,
       logoUrl: null,
       logoFullUrl: null,
     });
@@ -215,6 +216,31 @@ describe('BusinessService: rubro', () => {
       service.update(userIds.staff, { kind: 'COURTS' }),
     ).rejects.toBeInstanceOf(ForbiddenException);
     expect((await service.get(userIds.owner)).kind).toBe('OTHER');
+  });
+});
+
+// Hasta cuándo el cliente puede cancelar con su enlace (docs/plan-cancelacion.md)
+describe('BusinessService: plazo para cancelar', () => {
+  it('el dueño elige el plazo sin tocar el otro negocio, y null es solo hablando con el negocio', async () => {
+    expect(
+      await service.update(userIds.owner, { cancelNoticeMinutes: 1440 }),
+    ).toMatchObject({ cancelNoticeMinutes: 1440, name: 'Taller Pérez' });
+    expect((await service.get(userIds.staff)).cancelNoticeMinutes).toBe(1440);
+    expect((await service.get(userIds.other)).cancelNoticeMinutes).toBe(120);
+    await service.update(userIds.owner, { cancelNoticeMinutes: null });
+    expect((await service.get(userIds.owner)).cancelNoticeMinutes).toBeNull();
+    // Cambiar otro dato no lo toca
+    await service.update(userIds.owner, { phone: null });
+    expect((await service.get(userIds.owner)).cancelNoticeMinutes).toBeNull();
+    await service.update(userIds.owner, { cancelNoticeMinutes: 120 });
+    expect((await service.get(userIds.owner)).cancelNoticeMinutes).toBe(120);
+  });
+
+  it('un profesional no cambia el plazo', async () => {
+    await expect(
+      service.update(userIds.staff, { cancelNoticeMinutes: 0 }),
+    ).rejects.toBeInstanceOf(ForbiddenException);
+    expect((await service.get(userIds.owner)).cancelNoticeMinutes).toBe(120);
   });
 });
 

@@ -360,6 +360,8 @@ describe('lo que es solo del dueño', () => {
       invitations.create(ritaUserId, anaId, `reception-ana-${run}@test.local`),
     );
     await forbidden(business.update(ritaUserId, { name: 'Otro' }));
+    // Ni el plazo para cancelar con el enlace (docs/plan-cancelacion.md)
+    await forbidden(business.update(ritaUserId, { cancelNoticeMinutes: null }));
     await forbidden(members.update(ritaUserId, ritaId, { bookable: true }));
     const rita = await prisma.member.findUniqueOrThrow({
       where: { id: ritaId },
