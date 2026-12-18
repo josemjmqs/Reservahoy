@@ -18,7 +18,7 @@ import {
   workdayFrom,
   slotButtons,
 } from "./helpers";
-import { fakeBooking, PAY_TOKEN, PAYMENT_STATES, savePaymentReturn } from "./payment-states";
+import { bookingIn, fakeBooking, PAY_TOKEN, PAYMENT_STATES, savePaymentReturn } from "./payment-states";
 
 // Cada página se ve completa en celulares de todo tamaño, sin zoom.
 // - Anchos: 280 (pantalla de afuera de un plegable), 320 (iPhone SE de primera
@@ -467,6 +467,11 @@ for (const width of WIDTHS) {
         await expect(page.getByText(state.reserva).first()).toBeVisible();
         await check(page, `reserva ${state.name}`);
       }
+      // Fuera del plazo para cancelar: el aviso con el teléfono del negocio
+      await fakeBooking(page, bookingIn(60, 120));
+      await page.goto(`/reserva/${PAY_TOKEN}`);
+      await expect(page.getByText(/^Ya no se puede cancelar por el enlace/)).toBeVisible();
+      await check(page, "reserva fuera del plazo para cancelar");
     });
 
     test("panel del profesional", async ({ page }) => {

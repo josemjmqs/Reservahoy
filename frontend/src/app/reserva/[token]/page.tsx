@@ -6,6 +6,7 @@ import { PhoneLink } from '@/components/PhoneLink';
 import { Button, buttonClass, Card } from '@/components/ui';
 import { capitalize, formatTime, formatTotal } from '@/lib/format';
 import { mapsUrl } from '@/lib/maps';
+import { cancelDeadline, canCustomerCancel } from '@/lib/cancel-notice';
 import { productLine } from '@/lib/booking-products';
 import { formatPrice, payBy } from '@/lib/payments';
 import type { BookingStatus, ManagedBooking } from '@/lib/types';
@@ -95,6 +96,8 @@ export default function ManageBookingPage({
       setBooking((b) => next ?? (b ? { ...b, status: 'CANCELLED' } : b));
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Error inesperado');
+      // Pudo vencer el plazo con la página abierta: deja de ofrecer cancelar
+      setNow(Date.now());
     } finally {
       setLoading(false);
     }
@@ -123,12 +126,23 @@ export default function ManageBookingPage({
     timeZone: tz,
   });
   const time = formatTime(booking.startsAt, tz);
-  const canCancel =
-    (booking.status === 'CONFIRMED' || booking.status === 'PENDING') &&
-    new Date(booking.startsAt).getTime() > now;
   // Por pagar: la reserva espera el pago (sin pago, PENDING sigue "Pendiente")
   const unpaid =
     booking.status === 'PENDING' && booking.payment?.status === 'PENDING';
+  // El plazo del negocio para cancelar con el enlace (docs/plan-cancelacion.md;
+  // el backend aplica la misma regla)
+  const notice =
+    booking.business.cancelNoticeMinutes === undefined
+      ? 0
+      : booking.business.cancelNoticeMinutes;
+  const canCancel = canCustomerCancel(booking, notice, now);
+  // Activa y sin empezar, pero fuera del plazo: que hable con el negocio
+  const tooLate =
+    !canCancel &&
+    (booking.status === 'CONFIRMED' || booking.status === 'PENDING') &&
+    new Date(booking.startsAt).getTime() > now;
+  // Una por pagar se cancela hasta que empieza: el plazo para pagar ya lo dice
+  const deadline = canCancel && !unpaid ? cancelDeadline(booking, notice) : null;
 
   return (
     <main className="mx-auto max-w-md px-6 py-10">
@@ -205,18 +219,55 @@ export default function ManageBookingPage({
 
       {error && <p className="mt-3 text-sm text-red-600">{error}</p>}
 
+      {deadline && (
+        <p className="mt-4 text-sm text-gray-600">
+          Puedes cancelarla hasta el {midSentenceDay(deadline, tz)} a las{' '}
+          <span className="time">{formatTime(deadline.toISOString(), tz)}</span>
+          .
+        </p>
+      )}
+
       {canCancel && (
         <Button
           variant="danger"
           onClick={cancel}
           disabled={loading}
-          className="mt-4 w-full"
+          className={`${deadline ? 'mt-3' : 'mt-4'} w-full`}
         >
           {loading ? 'Cancelando...' : 'Cancelar reserva'}
         </Button>
       )}
+
+      {tooLate && !error && (
+        <div className="mt-4 text-sm text-gray-600">
+          <p>
+            {notice === null
+              ? 'Las reservas no se cancelan por el enlace'
+              : 'Ya no se puede cancelar por el enlace'}
+            : si necesitas cancelarla, comunícate con {booking.business.name}.
+          </p>
+          {booking.business.phone && (
+            <PhoneLink
+              phone={booking.business.phone}
+              className="mt-2 inline-flex items-center gap-1 font-medium text-indigo-700 underline underline-offset-2 hover:text-indigo-900"
+            />
+          )}
+        </div>
+      )}
     </main>
   );
+}
+
+// "jueves 17 de diciembre", sin la coma que es-CL pone tras el día de la
+// semana, para ir en medio de una frase
+function midSentenceDay(date: Date, timeZone: string): string {
+  const weekday = date.toLocaleDateString('es-CL', { weekday: 'long', timeZone });
+  const day = date.toLocaleDateString('es-CL', {
+    day: 'numeric',
+    month: 'long',
+    timeZone,
+  });
+  return `${weekday} ${day}`;
 }
 
 // El cobro de la reserva, bajo el día y la hora: cuánto se pagó (o falta
