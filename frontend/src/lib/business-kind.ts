@@ -25,7 +25,8 @@ export interface KindFeatures {
   // tiene "Invitar" (las personas con acceso sí)
   inviteBookable: boolean;
   // Duración total del servicio, además del tiempo de atención: en canchas
-  // no, el arriendo tiene una sola duración ("Duración")
+  // no, el arriendo tiene una sola duración ("Duración"); en barbería y
+  // peluquería tampoco, solo el tiempo de atención
   totalDuration: boolean;
   // Si quien atiende y se agrega parte con el horario de los que ya atienden
   // (en canchas sí: la cancha nueva queda lista para arrendarse)
@@ -64,6 +65,9 @@ const DEFAULT_FEATURES: KindFeatures = {
 };
 
 const FEATURES_BY_KIND: Partial<Record<BusinessKind, Partial<KindFeatures>>> = {
+  HAIR: {
+    totalDuration: false,
+  },
   COURTS: {
     completedEmail: false,
     inviteBookable: false,

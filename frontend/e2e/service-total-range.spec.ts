@@ -1,6 +1,12 @@
 import { expect, test } from "@playwright/test";
 import { loginAsDemo } from "./helpers";
 
+// La prueba pasa el negocio demo a Estética: al final vuelve a peluquería,
+// aunque falle
+test.afterEach(async ({ page }) => {
+  await page.request.patch("/api/business", { data: { kind: "HAIR" } });
+});
+
 // La duración total puede ser un rango ("2 a 3 días"): informativa para el
 // cliente, la agenda sigue bloqueando solo el tiempo de atención
 test("la duración total se puede indicar como rango y quitar al editar", async ({
@@ -8,6 +14,9 @@ test("la duración total se puede indicar como rango y quitar al editar", async 
 }) => {
   const name = `Rango E2E ${Date.now().toString(36)}`;
   await loginAsDemo(page);
+  // El negocio demo es una peluquería, que tiene solo tiempo de atención
+  // (kindFeatures.totalDuration)
+  await page.request.patch("/api/business", { data: { kind: "BEAUTY" } });
   await page.goto("/dashboard/services");
   await page.getByRole("button", { name: "Nuevo servicio" }).click();
 

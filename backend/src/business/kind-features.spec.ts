@@ -30,9 +30,16 @@ describe('kindFeatures', () => {
     });
   });
 
+  it('en barbería y peluquería hay solo tiempo de atención, sin duración total', () => {
+    expect(kindFeatures('HAIR')).toEqual({
+      ...kindFeatures(undefined),
+      totalDuration: false,
+    });
+  });
+
   it('los demás rubros, como siempre', () => {
     for (const kind of Object.values(BusinessKind)) {
-      if (kind === 'COURTS') continue;
+      if (kind === 'COURTS' || kind === 'HAIR') continue;
       expect(kindFeatures(kind)).toEqual(kindFeatures(undefined));
     }
   });

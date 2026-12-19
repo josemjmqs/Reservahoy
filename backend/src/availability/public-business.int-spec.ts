@@ -139,7 +139,7 @@ describe('AvailabilityService.getBusiness (página pública)', () => {
     }
   });
 
-  it('en canchas no muestra la duración total que quedó de otro rubro', async () => {
+  it('en canchas y en peluquería no muestra la duración total que quedó de otro rubro', async () => {
     const extra = await prisma.service.create({
       data: {
         name: 'Permanente',
@@ -155,11 +155,10 @@ describe('AvailabilityService.getBusiness (página pública)', () => {
         .map((s) => [s.durationMin, s.totalMin, s.totalMaxMin]);
     try {
       expect(await totals()).toEqual([[60, 120, 180]]);
-      await prisma.business.update({
-        where: { slug },
-        data: { kind: 'COURTS' },
-      });
-      expect(await totals()).toEqual([[60, null, null]]);
+      for (const kind of ['COURTS', 'HAIR'] as const) {
+        await prisma.business.update({ where: { slug }, data: { kind } });
+        expect(await totals()).toEqual([[60, null, null]]);
+      }
     } finally {
       await prisma.business.update({
         where: { slug },
