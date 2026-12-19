@@ -83,6 +83,9 @@ export class PublicOrdersService {
         businessId: business.id,
         customer: { email: dto.email },
         createdAt: { gte: new Date(Date.now() - 60 * 60 * 1000) },
+        // Los que no se pagaron no cuentan: el cliente puede reintentar (como
+        // las reservas en BookingsService.create)
+        NOT: { payment: { status: { in: ['EXPIRED', 'CANCELLED'] } } },
       },
     });
     if (recent >= ORDERS_PER_EMAIL_PER_HOUR) {

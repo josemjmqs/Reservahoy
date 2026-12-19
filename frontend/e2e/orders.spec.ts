@@ -105,7 +105,8 @@ test("el dueño ve la franja en la Agenda, marca un pedido listo, lo vuelve a re
   await expect(ana).toHaveCount(0);
   await page.getByRole("button", { name: "Retirados" }).click();
   await expect(page.getByRole("button", { name: "Retirados" })).toHaveAttribute("aria-pressed", "true");
-  await expect(card(page, name)).toContainText(/Retirado el \w+ \d+ de \w+ a las \d{2}:\d{2}/);
+  // \p{L} y no \w: "sábado" y "miércoles" llevan tilde (\w no la toma)
+  await expect(card(page, name)).toContainText(/Retirado el \p{L}+ \d+ de \p{L}+ a las \d{2}:\d{2}/u);
   await expect(card(page, name).getByRole("button")).toHaveCount(0);
 });
 

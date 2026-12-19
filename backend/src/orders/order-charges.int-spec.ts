@@ -19,7 +19,10 @@ import { encryptToken } from '../payments/token-cipher';
 import type { PrismaService } from '../prisma/prisma.service';
 import type { StorageService } from '../storage/storage.service';
 import { OrdersService } from './orders.service';
-import { PublicOrdersService } from './public-orders.service';
+import {
+  ORDERS_PER_EMAIL_PER_HOUR,
+  PublicOrdersService,
+} from './public-orders.service';
 import { recordedOrderNotices } from './testing';
 
 // El cobro de un pedido de productos contra PostgreSQL, con Mercado Pago
@@ -298,6 +301,43 @@ describe('pedir en un negocio que cobra', () => {
     expect((await orderRow(first.id)).status).toBe('CANCELLED');
     expect((await orderRow(second.id)).status).toBe('PENDING');
     expect(calls).toEqual([]);
+  });
+
+  it(`los que no se pagaron no cuentan para los ${ORDERS_PER_EMAIL_PER_HOUR} por hora: puede reintentar`, async () => {
+    const email = mail('reintenta');
+    const slug = `int-order-charge-${run}`;
+    // Vuelve sin pagar varias veces: cada uno suelta el anterior
+    for (let i = 0; i < ORDERS_PER_EMAIL_PER_HOUR; i++) {
+      await publicOrders.create(slug, dto(email));
+    }
+    // Y una vez Mercado Pago no responde (503)
+    mp.down = true;
+    await expect(publicOrders.create(slug, dto(email))).rejects.toThrow(
+      ServiceUnavailableException,
+    );
+    mp.down = false;
+
+    const again = await publicOrders.create(slug, dto(email));
+    expect(again.status).toBe('PENDING');
+    expect(
+      await prisma.order.count({ where: { businessId, customer: { email } } }),
+    ).toBe(ORDERS_PER_EMAIL_PER_HOUR + 2);
+  });
+
+  it(`uno pagado sí cuenta para los ${ORDERS_PER_EMAIL_PER_HOUR} por hora`, async () => {
+    const email = mail('pagados');
+    const slug = `int-order-charge-${run}`;
+    for (let i = 0; i < ORDERS_PER_EMAIL_PER_HOUR; i++) {
+      const created = await publicOrders.create(slug, dto(email));
+      const payment = await prisma.payment.findUniqueOrThrow({
+        where: { productOrderId: created.id },
+      });
+      await pay(payment.id);
+      await publicOrders.syncPayment(created.manageToken);
+    }
+    await expect(publicOrders.create(slug, dto(email))).rejects.toMatchObject({
+      status: 429,
+    });
   });
 
   it('si Mercado Pago no responde, responde 503 y el pedido queda cancelado, sin avisos', async () => {
