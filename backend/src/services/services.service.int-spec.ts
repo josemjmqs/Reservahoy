@@ -390,6 +390,39 @@ describe('duración total en canchas', () => {
   });
 });
 
+describe('duración total en barbería y peluquería', () => {
+  // Solo el tiempo de atención (kindFeatures.totalDuration)
+  beforeAll(async () => {
+    await prisma.business.update({
+      where: { id: businessId },
+      data: { kind: 'HAIR' },
+    });
+  });
+
+  afterAll(async () => {
+    await prisma.business.update({
+      where: { id: businessId },
+      data: { kind: 'OTHER' },
+    });
+  });
+
+  it('rechaza la duración total al crear y al editar, y deja quitar la que quedó', async () => {
+    await expect(
+      service.create(userId, { name: 'Corte', durationMin: 30, totalMin: 60 }),
+    ).rejects.toThrow(
+      new BadRequestException('En este rubro hay una sola duración'),
+    );
+    const s = await prisma.service.create({
+      data: { name: 'Tintura', durationMin: 60, totalMin: 120, businessId },
+    });
+    await expect(
+      service.update(userId, s.id, { totalMin: 150 }),
+    ).rejects.toThrow(BadRequestException);
+    const none = await service.update(userId, s.id, { totalMin: null });
+    expect([none.durationMin, none.totalMin]).toEqual([60, null]);
+  });
+});
+
 describe('foto de servicios', () => {
   let serviceId: string;
 
