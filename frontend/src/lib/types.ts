@@ -247,7 +247,7 @@ export interface TeamMember {
   bookable: boolean;
   active: boolean;
   services: { serviceId: string }[];
-  // Foto de quien atiende (en canchas, kindFeatures.memberPhotos). Opcional
+  // Foto de quien atiende (kindFeatures.memberPhotos). Opcional
   // mientras responda un backend anterior
   imageUrl?: string | null;
   // 'active': tiene cuenta; 'invited': invitación vigente; 'none': sin cuenta

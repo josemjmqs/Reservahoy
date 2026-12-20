@@ -7,7 +7,7 @@ export const metadata = { title: 'Política de privacidad' };
 export default function PrivacyPage() {
   const contact = <a href={`mailto:${CONTACT_EMAIL}`}>{CONTACT_EMAIL}</a>;
   return (
-    <LegalPage title="Política de privacidad" updated="18 de diciembre de 2026">
+    <LegalPage title="Política de privacidad" updated="20 de diciembre de 2026">
       <p>
         Reservahoy es una plataforma que permite a negocios recibir reservas
         online. Esta política explica qué datos personales se tratan, para qué,
@@ -66,11 +66,12 @@ export default function PrivacyPage() {
         <li>
           <strong>Negocios y su equipo:</strong> nombre, correo, contraseña
           (guardada con un cifrado irreversible), el nombre con que cada
-          profesional aparece en la página pública, sus horarios y bloqueos, y
-          los datos del negocio: nombre, teléfono, dirección, usuario de
-          Instagram, color, logo, fotos de los servicios y de los productos y,
-          en un negocio de canchas, fotos de las canchas. El logo y esas fotos son públicos,
-          porque se muestran en la página del negocio.
+          profesional aparece en la página pública, su foto si el negocio la
+          sube, sus horarios y bloqueos, y los datos del negocio: nombre,
+          teléfono, dirección, usuario de Instagram, color, logo, fotos de los
+          servicios y de los productos y, en un negocio de canchas, fotos de
+          las canchas. El logo y esas fotos, también la de cada profesional,
+          son públicos, porque se muestran en la página del negocio.
         </li>
         <li>
           <strong>Cuenta de Mercado Pago del negocio:</strong> si el negocio la
@@ -156,8 +157,8 @@ export default function PrivacyPage() {
         </li>
         <li>
           Cloudflare: dominio, reenvío del correo de contacto, almacenamiento
-          del logo, las fotos de los servicios, de los productos y de las
-          canchas, y de los
+          del logo, las fotos de los servicios, de los productos, de los
+          profesionales y de las canchas, y de los
           respaldos cifrados.
         </li>
         <li>

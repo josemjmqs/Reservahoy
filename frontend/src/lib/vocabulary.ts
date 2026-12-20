@@ -132,7 +132,7 @@ export const DEFAULT_VOCABULARY: Vocabulary = {
     "Tienen acceso al panel, pero no aparecen para reservar ni tienen horario.",
   nonBookableNamePlaceholder: "Nombre de la persona",
   memberPhotoHint:
-    "Opcional. Aparece al elegir quién atiende en tu página. JPG, PNG o WebP; se ajusta de tamaño automáticamente",
+    "Opcional, con su permiso. Aparece al elegir quién atiende en tu página. JPG, PNG o WebP; se ajusta de tamaño automáticamente",
   memberPhotoAlt: "Foto del profesional",
   hoursTitle: "Horario de atención",
   hoursIntro:

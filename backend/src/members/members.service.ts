@@ -198,10 +198,10 @@ export class MembersService {
     });
   }
 
-  // Foto de quien atiende (kindFeatures.memberPhotos: en canchas, la de cada
-  // cancha). Solo el dueño, y solo de quien atiende en un rubro que la usa:
-  // nunca la de una persona con acceso. El rol se revisa antes que R2: un
-  // profesional recibe 403, no 503
+  // Foto de quien atiende (kindFeatures.memberPhotos: la del profesional o,
+  // en canchas, la de la cancha). Solo el dueño, y solo de quien atiende en
+  // un rubro que la usa: nunca la de una persona con acceso. El rol se revisa
+  // antes que R2: un profesional recibe 403, no 503
   async setImage(userId: string, id: string, file?: { buffer: Buffer }) {
     const m = await getMembership(this.prisma, userId);
     assertOwner(m);
@@ -256,7 +256,9 @@ export class MembersService {
     });
     if (!member) throw new NotFoundException('Profesional no encontrado');
     if (!kindFeatures(member.business.kind).memberPhotos || !member.bookable) {
-      throw new BadRequestException('Solo se puede poner foto a una cancha');
+      throw new BadRequestException(
+        'Solo se puede poner foto a quien atiende',
+      );
     }
     return member;
   }

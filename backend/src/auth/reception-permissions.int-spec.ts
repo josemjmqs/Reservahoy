@@ -382,7 +382,7 @@ describe('lo que es solo del dueño', () => {
     );
     await forbidden(members.create(ritaUserId, { displayName: 'Intrusa' }));
     await forbidden(members.update(ritaUserId, anaId, { active: false }));
-    // La foto de una cancha, tampoco (403 antes que R2, aunque no esté)
+    // La foto de quien atiende, tampoco (403 antes que R2, aunque no esté)
     await forbidden(
       members.setImage(ritaUserId, anaId, { buffer: Buffer.from('x') }),
     );

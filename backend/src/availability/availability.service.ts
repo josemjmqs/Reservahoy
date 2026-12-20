@@ -219,8 +219,7 @@ export class AvailabilityService {
       ...p,
       imageUrl: this.storage.urlFor(imageKey),
     }));
-    // La foto de quien atiende, solo en un rubro que la usa (canchas): una
-    // que haya quedado de antes de cambiar de rubro no se muestra
+    // La foto de quien atiende, solo en un rubro que la usa (memberPhotos)
     const members = business.members.map(({ imageKey, ...m }) => ({
       ...m,
       imageUrl: memberPhotos ? this.storage.urlFor(imageKey) : null,

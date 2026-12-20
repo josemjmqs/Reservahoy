@@ -207,7 +207,7 @@ describe('AvailabilityService.getBusiness (página pública)', () => {
     }
   });
 
-  it('muestra la foto de quien atiende solo en canchas, con su URL pública y nunca su ruta', async () => {
+  it('muestra la foto de quien atiende en cualquier rubro, con su URL pública y nunca su ruta', async () => {
     const owner = await prisma.member.findFirstOrThrow({
       where: { businessId, displayName: 'Dueña' },
     });
@@ -218,15 +218,12 @@ describe('AvailabilityService.getBusiness (página pública)', () => {
     const photo = async () =>
       (await availability.getBusiness(slug)).members.map((m) => m.imageUrl);
     try {
-      // Una que quedó de otro rubro no se muestra
-      expect(await photo()).toEqual([null]);
-      await prisma.business.update({
-        where: { slug },
-        data: { kind: 'COURTS' },
-      });
-      expect(await photo()).toEqual([
-        `https://img.test/members/${run}/cancha.webp`,
-      ]);
+      for (const kind of ['OTHER', 'HAIR', 'COURTS'] as const) {
+        await prisma.business.update({ where: { slug }, data: { kind } });
+        expect(await photo()).toEqual([
+          `https://img.test/members/${run}/cancha.webp`,
+        ]);
+      }
       expect(
         (await availability.getBusiness(slug)).members[0],
       ).not.toHaveProperty('imageKey');

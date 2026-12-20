@@ -37,8 +37,8 @@ export default function TeamPage() {
   // "Invitar" ni "Sin cuenta" (las personas con acceso sí se invitan)
   const features = kindFeatures(membership.business.kind);
   const invitable = (m: TeamMember) => !m.bookable || features.inviteBookable;
-  // Foto de quien atiende: en canchas, la de cada cancha (nunca de una
-  // persona con acceso). El backend también lo revisa
+  // Foto de quien atiende: la del profesional o, en canchas, la de cada
+  // cancha (nunca de una persona con acceso). El backend también lo revisa
   const hasPhoto = (m: TeamMember) => features.memberPhotos && m.bookable;
   const isMe = (m: TeamMember) => m.id === membership.memberId;
   const [members, setMembers] = useState<TeamMember[]>([]);

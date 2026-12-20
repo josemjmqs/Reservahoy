@@ -7,7 +7,7 @@ type Pickable = { id: string; displayName: string; imageUrl?: string | null };
 
 // Elegir con quién se reserva en la página pública ("" es "Sin preferencia").
 // Sin fotos, botones en filas que se acomodan al ancho. Si alguno tiene foto
-// (en canchas, kindFeatures.memberPhotos: el backend la manda solo ahí), una
+// (la del profesional o la de la cancha, kindFeatures.memberPhotos), una
 // grilla de tarjetas con la foto arriba y el nombre abajo; la de "Sin
 // preferencia" muestra un mosaico con las fotos de hasta cuatro de ellos,
 // porque es "cualquiera de estos"

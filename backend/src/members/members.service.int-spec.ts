@@ -476,7 +476,7 @@ describe('en canchas nadie pasa de un bloque al otro', () => {
   });
 });
 
-describe('foto de una cancha', () => {
+describe('foto de quien atiende', () => {
   let courtId: string;
   let personId: string;
   const asCourts = (kind: 'COURTS' | 'OTHER') =>
@@ -528,18 +528,38 @@ describe('foto de una cancha', () => {
     );
   });
 
-  it('nunca a una persona con acceso, ni fuera de un rubro que la usa', async () => {
+  it('nunca a una persona con acceso que no atiende', async () => {
     await expect(
       members.setImage(ownerUserId, personId, { buffer: JPG }),
-    ).rejects.toBeInstanceOf(BadRequestException);
-    await asCourts('OTHER');
-    try {
-      await expect(
-        members.setImage(ownerUserId, courtId, { buffer: JPG }),
-      ).rejects.toBeInstanceOf(BadRequestException);
-    } finally {
-      await asCourts('COURTS');
+    ).rejects.toThrow(
+      new BadRequestException('Solo se puede poner foto a quien atiende'),
+    );
+    expect(bucket.size).toBe(1);
+  });
+
+  it('también la de un profesional en los demás rubros (la persona que atiende)', async () => {
+    const staffId = (
+      await members.create(ownerUserId, { displayName: 'Profesional' })
+    ).id;
+    for (const kind of ['HAIR', 'OTHER'] as const) {
+      await prisma.business.update({
+        where: { id: businessId },
+        data: { kind },
+      });
+      try {
+        const res = await members.setImage(ownerUserId, staffId, {
+          buffer: JPG,
+        });
+        expect(res.imageUrl).toMatch(
+          new RegExp(`^https://img\\.test/members/${businessId}/${staffId}/`),
+        );
+      } finally {
+        await asCourts('COURTS');
+      }
     }
+    // la segunda subida borró la primera; quitarla la borra del bucket
+    expect(bucket.size).toBe(2);
+    await members.removeImage(ownerUserId, staffId);
     expect(bucket.size).toBe(1);
   });
 

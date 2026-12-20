@@ -24,9 +24,9 @@ export interface KindFeatures {
   // En canchas sí: suelen abrir todas a la misma hora, y una cancha sin
   // horario no se puede arrendar
   copyHoursToNew: boolean;
-  // Foto de quien atiende (en el panel y al elegirlo en la página pública).
-  // En canchas sí: una foto de la cancha ayuda a elegirla. En los demás no,
-  // porque sería la foto de una persona (un dato personal más que guardar)
+  // Foto de quien atiende (en Equipo y al elegirlo en la página pública):
+  // la del profesional o, en canchas, la de la cancha. Hoy todos los rubros
+  // la usan; nunca la de una persona con acceso que no atiende
   memberPhotos: boolean;
   // Solo de la página pública (el backend no la usa; está para que las dos
   // tablas sean iguales): tocar cualquier parte de la tarjeta de un servicio
@@ -52,7 +52,7 @@ const DEFAULTS: KindFeatures = {
   inviteBookable: true,
   totalDuration: true,
   copyHoursToNew: false,
-  memberPhotos: false,
+  memberPhotos: true,
   cardSelects: false,
   servicePhotos: true,
   switchBookable: true,
@@ -68,7 +68,6 @@ const BY_KIND: Partial<Record<BusinessKind, Partial<KindFeatures>>> = {
     inviteBookable: false,
     totalDuration: false,
     copyHoursToNew: true,
-    memberPhotos: true,
     cardSelects: true,
     servicePhotos: false,
     switchBookable: false,
