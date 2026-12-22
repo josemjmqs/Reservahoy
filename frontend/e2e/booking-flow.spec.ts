@@ -576,7 +576,7 @@ test("los servicios llevan su título y el aviso del máximo no corre la lista",
   // lado): se mide desde el borde de lo que trae la categoría
   await page.setViewportSize({ width: 375, height: 812 });
   await openPelo(page);
-  const title = page.getByRole("heading", { name: "Selecciona tus servicios" });
+  const title = page.getByRole("heading", { name: "Selecciona servicio(s)" });
   await expect(title).toBeVisible();
   // dónde está la lista en la página (no en la pantalla, que puede desplazarse)
   const first = page.getByRole("button", { name: /^Cortes/ });
