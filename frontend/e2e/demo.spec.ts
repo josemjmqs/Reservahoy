@@ -486,6 +486,12 @@ test("la página pública de la demo deja probar la reserva sin guardarla", asyn
   await page.goto(`/${DEMO_SLUG}`);
   await expect(page.getByText("Negocio de demostración.")).toBeVisible();
 
+  // Con el estilo Vitrina, sin la franja de color arriba
+  await expect(page.locator("[data-public-style]")).toHaveAttribute(
+    "data-public-style",
+    "showcase",
+  );
+
   // Solo dos servicios, sin categorías: los dos a la vista
   const main = page.locator("main");
   await expect(

@@ -27,6 +27,8 @@ export interface BusinessSpec {
   // Solo en la peluquería: deja nada más que "Corte de pelo" y "Perfilado de
   // barba", sin categorías ni los tipos de corte con foto
   basicServices?: boolean;
+  // Solo en la peluquería: el estilo de su página pública (sin él, Clásico)
+  publicStyle?: 'CLASSIC' | 'SHOWCASE' | 'COVER';
 }
 
 // La demo de peluquería de producción: reservahoy.cl/demo. Las de los demás
@@ -39,6 +41,8 @@ export const DEMO: BusinessSpec = {
   password: null,
   bookingsToday: true,
   basicServices: true,
+  // Vitrina: sin la franja de color arriba
+  publicStyle: 'SHOWCASE',
 };
 
 export async function removeBusiness(prisma: PrismaClient, spec: BusinessSpec) {
@@ -128,6 +132,7 @@ export async function createBusiness(prisma: PrismaClient, spec: BusinessSpec) {
       slug: spec.slug,
       kind: 'HAIR',
       demo: spec.demo,
+      publicStyle: spec.publicStyle,
       phone: '+56 9 1234 5678',
       address: 'Av. Providencia 1234, Providencia',
     },
