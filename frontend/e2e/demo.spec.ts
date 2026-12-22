@@ -483,16 +483,16 @@ test("la página pública de la demo deja probar la reserva sin guardarla", asyn
   await page.goto(`/${DEMO_SLUG}`);
   await expect(page.getByText("Negocio de demostración.")).toBeVisible();
 
-  // Solo dos servicios: el corte (en Cortes, que parte abierta) y la barba
+  // Solo dos servicios, sin categorías: los dos a la vista
   const main = page.locator("main");
   const select = main.getByRole("button", { name: /^Seleccionar / });
-  await expect(select).toHaveCount(1);
+  await expect(select).toHaveCount(2);
   await expect(
     main.getByRole("button", { name: "Seleccionar Corte de pelo", exact: true }),
   ).toBeVisible();
-  await expect(main.getByRole("button", { name: /^Pelo/ })).toHaveCount(0);
-  await main.getByRole("button", { name: /^Barba/ }).click();
-  await expect(select).toHaveCount(1);
+  await expect(
+    main.getByRole("button", { name: /^(Cortes|Pelo|Barba|Otros)/ }),
+  ).toHaveCount(0);
   await main
     .getByRole("button", { name: "Seleccionar Perfilado de barba", exact: true })
     .click();

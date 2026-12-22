@@ -25,7 +25,7 @@ export interface BusinessSpec {
   password: string | null;
   bookingsToday: boolean;
   // Solo en la peluquería: deja nada más que "Corte de pelo" y "Perfilado de
-  // barba", sin Pelo ni los tipos de corte con foto
+  // barba", sin categorías ni los tipos de corte con foto
   basicServices?: boolean;
 }
 
@@ -158,7 +158,8 @@ export async function createBusiness(prisma: PrismaClient, spec: BusinessSpec) {
     name: string,
     durationMin: number,
     price: number,
-    // la categoría y, si tiene, sus subcategorías: ['Cortes', 'Corto']
+    // la categoría y, si tiene, sus subcategorías: ['Cortes', 'Corto'] ([]:
+    // sin categoría)
     [category, ...subcategories]: string[],
     memberIds: string[],
     extra: { description?: string; imageKey?: string } = {},
@@ -177,14 +178,14 @@ export async function createBusiness(prisma: PrismaClient, spec: BusinessSpec) {
       },
     });
 
-  // Las categorías salen en el orden de su primer servicio: Cortes, Pelo (si
-  // no son solo los básicos) y Barba
+  // Las categorías salen en el orden de su primer servicio: Cortes, Pelo y
+  // Barba. Con solo los básicos no hay categorías: los dos quedan a la vista
   const CUTS = 'Cortes';
   const corte = await service(
     'Corte de pelo',
     45,
     12000,
-    [CUTS],
+    spec.basicServices ? [] : [CUTS],
     [camila.id, diego.id],
     { description: 'A tijera o máquina, a tu gusto.' },
   );
@@ -194,10 +195,13 @@ export async function createBusiness(prisma: PrismaClient, spec: BusinessSpec) {
   const lavado = spec.basicServices
     ? null
     : await service('Lavado y peinado', 30, 10000, ['Pelo'], [camila.id]);
-  const barba = await service('Perfilado de barba', 30, 8000, ['Barba'], [
-    camila.id,
-    diego.id,
-  ]);
+  const barba = await service(
+    'Perfilado de barba',
+    30,
+    8000,
+    spec.basicServices ? [] : ['Barba'],
+    [camila.id, diego.id],
+  );
 
   // Estilos de corte con foto, en Cortes después del corte genérico (que va
   // sin foto), separados por largo en las subcategorías Corto y "Medio y
