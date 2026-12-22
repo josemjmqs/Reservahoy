@@ -1055,7 +1055,7 @@ export default function PublicPage({
                 <h2 className="sr-only">{v.services}</h2>
               )}
               {serviceIds.length >= MAX_SERVICES && (
-                <p className="absolute right-0 bottom-full text-xs min-[22rem]:bottom-1 text-gray-500">
+                <p className="absolute right-0 bottom-full text-xs min-[23rem]:bottom-1 text-gray-500">
                   Máximo {MAX_SERVICES} por reserva
                 </p>
               )}
