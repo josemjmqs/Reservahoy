@@ -222,6 +222,9 @@ test("la portada lleva a la página de ejemplo de cada rubro", async ({
   const main = page.locator("main");
   const courts = main.getByRole("button", { name: "Canchas", exact: true });
   const extras = main.getByRole("button", { name: "Implementos", exact: true });
+  await expect(
+    main.getByRole("heading", { name: "Seleccione arriendo" }),
+  ).toBeVisible();
   await expect(courts).toHaveAttribute("aria-expanded", "true");
   await expect(extras).toHaveAttribute("aria-expanded", "false");
   for (const name of ["Futbolito sintético", "Futbolito pasto", "Fútbol 9"]) {
@@ -485,6 +488,9 @@ test("la página pública de la demo deja probar la reserva sin guardarla", asyn
 
   // Solo dos servicios, sin categorías: los dos a la vista
   const main = page.locator("main");
+  await expect(
+    main.getByRole("heading", { name: "Seleccione servicio" }),
+  ).toBeVisible();
   const select = main.getByRole("button", { name: /^Seleccionar / });
   await expect(select).toHaveCount(2);
   await expect(
