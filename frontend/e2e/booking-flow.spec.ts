@@ -557,7 +557,7 @@ test("en la Vitrina sin logo, el nombre se alinea con la grilla de servicios", a
 
 // La lista de servicios va sin título visible (queda para los lectores de
 // pantalla); el aviso del máximo aparece sin correr la lista
-test("los servicios van sin título visible y el aviso del máximo no corre la lista", async ({
+test("los servicios llevan su título y el aviso del máximo no corre la lista", async ({
   page,
 }) => {
   // tres servicios más en Pelo para llegar al máximo (5), todos con su "+"
@@ -576,9 +576,8 @@ test("los servicios van sin título visible y el aviso del máximo no corre la l
   // lado): se mide desde el borde de lo que trae la categoría
   await page.setViewportSize({ width: 375, height: 812 });
   await openPelo(page);
-  await expect(page.getByRole("heading", { name: "Servicios" })).toHaveClass(
-    /sr-only/,
-  );
+  const title = page.getByRole("heading", { name: "Selecciona servicio(s)" });
+  await expect(title).toBeVisible();
   // dónde está la lista en la página (no en la pantalla, que puede desplazarse)
   const first = page.getByRole("button", { name: /^Cortes/ });
   const top = () =>
@@ -596,6 +595,22 @@ test("los servicios van sin título visible y el aviso del máximo no corre la l
   await page.getByRole("button", { name: "Seleccionar Extra tres" }).click();
   await expect(notice).toBeVisible();
   expect(await top()).toBe(before);
+
+  // el aviso no pisa el texto del título, ni en el celular más angosto
+  for (const width of [375, 368, 360, 280]) {
+    await page.setViewportSize({ width, height: 812 });
+    const text = await title.evaluate((h) => {
+      const range = document.createRange();
+      range.selectNodeContents(h);
+      const { right, top } = range.getBoundingClientRect();
+      return { right, top };
+    });
+    const box = (await notice.boundingBox())!;
+    expect(
+      box.x >= text.right || box.y + box.height <= text.top,
+      `a ${width} px`,
+    ).toBe(true);
+  }
 });
 
 // Sin foto ni descripción no hay detalle que ver: la fila no es un botón (sin

@@ -222,6 +222,9 @@ test("la portada lleva a la página de ejemplo de cada rubro", async ({
   const main = page.locator("main");
   const courts = main.getByRole("button", { name: "Canchas", exact: true });
   const extras = main.getByRole("button", { name: "Implementos", exact: true });
+  await expect(
+    main.getByRole("heading", { name: "Selecciona arriendo(s)" }),
+  ).toBeVisible();
   await expect(courts).toHaveAttribute("aria-expanded", "true");
   await expect(extras).toHaveAttribute("aria-expanded", "false");
   for (const name of ["Futbolito sintético", "Futbolito pasto", "Fútbol 9"]) {
@@ -483,10 +486,27 @@ test("la página pública de la demo deja probar la reserva sin guardarla", asyn
   await page.goto(`/${DEMO_SLUG}`);
   await expect(page.getByText("Negocio de demostración.")).toBeVisible();
 
-  // abre Pelo (la que parte abierta es la primera)
-  await page.getByRole("button", { name: /^Pelo/ }).click();
-  await page
-    .getByRole("button", { name: "Seleccionar Color completo", exact: true })
+  // Con el estilo Vitrina, sin la franja de color arriba
+  await expect(page.locator("[data-public-style]")).toHaveAttribute(
+    "data-public-style",
+    "showcase",
+  );
+
+  // Solo dos servicios, sin categorías: los dos a la vista
+  const main = page.locator("main");
+  await expect(
+    main.getByRole("heading", { name: "Selecciona servicio(s)" }),
+  ).toBeVisible();
+  const select = main.getByRole("button", { name: /^Seleccionar / });
+  await expect(select).toHaveCount(2);
+  await expect(
+    main.getByRole("button", { name: "Seleccionar Corte de pelo", exact: true }),
+  ).toBeVisible();
+  await expect(
+    main.getByRole("button", { name: /^(Cortes|Pelo|Barba|Otros)/ }),
+  ).toHaveCount(0);
+  await main
+    .getByRole("button", { name: "Seleccionar Perfilado de barba", exact: true })
     .click();
   // Una fecha lejos de hoy, para que haya horas libres a cualquier hora del día
   const date = new Date(Date.now() + 9 * 86_400_000);

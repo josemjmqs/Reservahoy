@@ -91,6 +91,7 @@ export interface Vocabulary {
   // Página pública y de la reserva
   todayOpenFrom: string; // "Hoy atiende de 10:00 a 19:00"
   todayClosed: string;
+  chooseService: string; // el título de arriba de la lista de servicios
   // [singular, plural] con mayúscula: la fila "Servicios" del comprobante
   serviceLabel: [string, string];
   servicesInRow: string; // "2 servicios seguidos · 1 h 30 min"
@@ -177,6 +178,7 @@ export const DEFAULT_VOCABULARY: Vocabulary = {
   bookingCreated: "Reserva anotada: {day} a las {time}, con {member}.",
   todayOpenFrom: "Hoy atiende de",
   todayClosed: "Hoy no atiende",
+  chooseService: "Selecciona servicio(s)",
   serviceLabel: ["Servicio", "Servicios"],
   servicesInRow: "servicios seguidos",
   sameMemberNote:
@@ -258,6 +260,7 @@ const COURTS: Partial<Vocabulary> = {
   bookingCreated: "Arriendo anotado: {day} a las {time}, en {member}.",
   todayOpenFrom: "Hoy abre de",
   todayClosed: "Hoy cerrado",
+  chooseService: "Selecciona arriendo(s)",
   serviceLabel: ["Arriendo", "Arriendos"],
   servicesInRow: "arriendos seguidos",
   sameMemberNote: "Se juegan seguidos, en este orden y en la misma cancha.",

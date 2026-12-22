@@ -1041,15 +1041,21 @@ export default function PublicPage({
           cardSelects={kindFeatures(business.kind).cardSelects}
           emptyText={v.noServicesAvailable}
           serviceNoun={v.serviceNoun}
-          // Sin título visible: debajo del encabezado se entiende que son los
-          // servicios. Queda para los lectores de pantalla. El aviso del
-          // máximo va en el espacio de arriba de la lista (sin alto propio: al
-          // aparecer no corre la lista bajo el dedo)
+          // El aviso del máximo va a la derecha del título o, en un celular
+          // muy angosto donde no caben los dos, encima de él (sin alto propio:
+          // al aparecer no corre la lista bajo el dedo). Sin servicios no hay
+          // nada que elegir: el título queda para los lectores de pantalla
           title={
             <div className="relative mt-8 mb-3">
-              <h2 className="sr-only">{v.services}</h2>
+              {business.services.length > 0 ? (
+                <h2 className="text-base font-semibold text-gray-900">
+                  {v.chooseService}
+                </h2>
+              ) : (
+                <h2 className="sr-only">{v.services}</h2>
+              )}
               {serviceIds.length >= MAX_SERVICES && (
-                <p className="absolute right-0 bottom-0 text-xs text-gray-500">
+                <p className="absolute right-0 bottom-full text-xs min-[23rem]:bottom-1 text-gray-500">
                   Máximo {MAX_SERVICES} por reserva
                 </p>
               )}
