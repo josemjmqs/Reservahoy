@@ -6,7 +6,7 @@ Hoy hay una sola demo en producción, la peluquería de `reservahoy.cl/demo`. Qu
 
 | Rubro | Página | Negocio | Panel: dueño | Panel: la otra cuenta |
 |---|---|---|---|---|
-| Peluquería (`HAIR`) | `/demo` (la de siempre) | Peluquería Demo, con fotos de cortes | Camila | Diego, profesional |
+| Peluquería (`HAIR`) | `/demo` (la de siempre) | Peluquería Demo, solo con corte de pelo y perfilado de barba | Camila | Diego, profesional |
 | Estética (`BEAUTY`) | `/demo-estetica` | Estética Demo: rostro, uñas (manos y pies), depilación, cejas y pestañas, masajes | Antonia | Sofía, profesional |
 | Dentista (`DENTAL`) | `/demo-dentista` | Clínica Dental Demo: general, urgencias, estética dental, ortodoncia | Dra. Paula | Dr. Andrés, profesional (ortodoncia) |
 | Mecánico (`MECHANIC`) | `/demo-mecanico` | Taller Mecánico Demo: servicios con duración total de horas o días (se deja el auto) | Jorge | Luis, profesional |
@@ -14,7 +14,7 @@ Hoy hay una sola demo en producción, la peluquería de `reservahoy.cl/demo`. Qu
 
 - "Otro" (`OTHER`) no tiene demo.
 - `/demo` sigue siendo la peluquería: hay enlaces a ella que ya circulan.
-- Sin fotos, salvo la peluquería (los cortes). Clientes, correos y teléfonos ficticios (`@ejemplo.cl`).
+- Sin fotos de servicios. Clientes, correos y teléfonos ficticios (`@ejemplo.cl`).
 - Las reservas van de ayer a unos días más, según el horario de cada uno: el workflow "Demo" las vuelve a crear a diario.
 
 ## Cómo se arma

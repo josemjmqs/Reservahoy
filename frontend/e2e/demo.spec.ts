@@ -483,10 +483,18 @@ test("la página pública de la demo deja probar la reserva sin guardarla", asyn
   await page.goto(`/${DEMO_SLUG}`);
   await expect(page.getByText("Negocio de demostración.")).toBeVisible();
 
-  // abre Pelo (la que parte abierta es la primera)
-  await page.getByRole("button", { name: /^Pelo/ }).click();
-  await page
-    .getByRole("button", { name: "Seleccionar Color completo", exact: true })
+  // Solo dos servicios: el corte (en Cortes, que parte abierta) y la barba
+  const main = page.locator("main");
+  const select = main.getByRole("button", { name: /^Seleccionar / });
+  await expect(select).toHaveCount(1);
+  await expect(
+    main.getByRole("button", { name: "Seleccionar Corte de pelo", exact: true }),
+  ).toBeVisible();
+  await expect(main.getByRole("button", { name: /^Pelo/ })).toHaveCount(0);
+  await main.getByRole("button", { name: /^Barba/ }).click();
+  await expect(select).toHaveCount(1);
+  await main
+    .getByRole("button", { name: "Seleccionar Perfilado de barba", exact: true })
     .click();
   // Una fecha lejos de hoy, para que haya horas libres a cualquier hora del día
   const date = new Date(Date.now() + 9 * 86_400_000);
